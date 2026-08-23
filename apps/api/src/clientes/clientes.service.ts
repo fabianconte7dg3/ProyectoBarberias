@@ -12,12 +12,18 @@ export class ClientesService {
     const tenantId = TenantContext.getTenantId();
 
     try {
-      const [nuevoCliente] = await db.insert(schema.clientes).values({
-        tenantId,
-        telefonoWhatsapp: dto.telefonoWhatsapp,
-        nombreCompleto: dto.nombreCompleto,
-        notasPreferencia: dto.notasPreferencia,
-      }).returning();
+      // SAVEPOINT (nested transaction): si el insert falla por teléfono duplicado,
+      // solo se revierte este punto, no la transacción externa — así el caller
+      // (ver ClientesController.createPublico) puede seguir consultando en la
+      // misma tx para buscar el cliente existente en vez de heredar una tx abortada.
+      const [nuevoCliente] = await db.transaction(async (tx: any) => {
+        return tx.insert(schema.clientes).values({
+          tenantId,
+          telefonoWhatsapp: dto.telefonoWhatsapp,
+          nombreCompleto: dto.nombreCompleto,
+          notasPreferencia: dto.notasPreferencia,
+        }).returning();
+      });
 
       return nuevoCliente;
     } catch (error: any) {
