@@ -613,6 +613,30 @@ FECHA: ${new Date().toISOString()}
   }
 
   /**
+   * Catálogo de planes activos, ordenado por precio.
+   *
+   * Existe para que la consola SuperAdmin no tenga que hardcodear nombres y precios:
+   * ya se desincronizaron una vez (los selectores mostraban $29 y $79 cuando la tabla
+   * y Estrategia_Precios.md decían otra cosa, y el plan `pro` no aparecía). Con esto,
+   * agregar o repreciar un plan es una fila en `planes`.
+   *
+   * `planes` es catálogo de plataforma: no tiene RLS ni tenant_id, así que se lee
+   * directo del pool sin runInTenantScope.
+   */
+  async listarPlanes() {
+    return await this.db
+      .select({
+        id: schema.planes.id,
+        nombre: schema.planes.nombre,
+        precioMensual: schema.planes.precioMensual,
+        limiteEmpleados: schema.planes.limiteEmpleados,
+      })
+      .from(schema.planes)
+      .where(eq(schema.planes.activo, true))
+      .orderBy(schema.planes.precioMensual);
+  }
+
+  /**
    * Marcar un tenant como pagante (o devolverlo a prueba) con Audit Log.
    *
    * Es el paso de conversión: el negocio pagó la primera mensualidad (más el fee de

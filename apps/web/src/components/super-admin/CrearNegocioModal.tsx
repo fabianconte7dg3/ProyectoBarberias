@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { usePlanes, etiquetaPlan } from '@/hooks/usePlanes';
 import { fetchApi } from '@/lib/api';
 import { Store, User, Mail, Link as LinkIcon, Check, Copy, AlertTriangle, X } from 'lucide-react';
 
@@ -28,7 +29,14 @@ export default function CrearNegocioModal({ isOpen, onClose, onSuccess }: CrearN
   const [slug, setSlug] = useState('');
   const [adminNombre, setAdminNombre] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
-  const [planId, setPlanId] = useState<'independiente' | 'basico' | 'pro' | 'premium'>('independiente');
+  const [planId, setPlanId] = useState<string>('');
+  const { planes, loading: planesLoading, error: planesError } = usePlanes();
+
+  // El plan por defecto es el más barato del catálogo, no uno hardcodeado: así el
+  // formulario sigue funcionando si mañana cambian los planes en la base.
+  useEffect(() => {
+    if (!planId && planes.length > 0) setPlanId(planes[0].id);
+  }, [planes, planId]);
   const [industria, setIndustria] = useState<Industria>('barberia');
   const [terminologiaEmpleado, setTerminologiaEmpleado] = useState(TERMINOLOGIA_POR_INDUSTRIA.barberia.empleado);
   const [terminologiaServicio, setTerminologiaServicio] = useState(TERMINOLOGIA_POR_INDUSTRIA.barberia.servicio);
@@ -293,17 +301,24 @@ export default function CrearNegocioModal({ isOpen, onClose, onSuccess }: CrearN
               </label>
               <select
                 value={planId}
+                disabled={planesLoading}
                 onChange={(e) => setPlanId(e.target.value as any)}
                 className="w-full px-3 py-2.5 bg-background border border-border rounded-lg text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
               >
-                {/* Etiquetas y precios alineados con la tabla `planes` (migración 0023) y con
-                    docs/01-vision-y-plan/Estrategia_Precios.md. Al cambiar precios hay que tocar los
-                    tres lados: el documento comercial, la tabla y estas opciones. */}
-                <option value="independiente">Plan Individual ($6.00/mo - 1 Empleado)</option>
-                <option value="basico">Plan Starter ($29.99/mo - Hasta 3 Empleados)</option>
-                <option value="pro">Plan Pro ($49.99/mo - Hasta 8 Empleados)</option>
-                <option value="premium">Plan Elite ($79.99/mo - 9+ Empleados)</option>
+                {/* Nombres y precios vienen de la tabla `planes` vía GET /super-admin/planes:
+                    agregar o repreciar un plan no requiere tocar este componente. */}
+                {planesLoading && <option value="">Cargando planes...</option>}
+                {planes.map((plan) => (
+                  <option key={plan.id} value={plan.id}>
+                    {etiquetaPlan(plan)}
+                  </option>
+                ))}
               </select>
+              {planesError && (
+                <p className="text-[11px] text-destructive mt-1">
+                  No se pudieron cargar los planes: {planesError}
+                </p>
+              )}
             </div>
 
             <div className="flex gap-2 pt-2">

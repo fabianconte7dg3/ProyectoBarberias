@@ -175,6 +175,13 @@ export class SuperAdminController {
 
   @Public()
   @UseGuards(SuperAdminGuard)
+  @Get('planes')
+  async listarPlanes() {
+    return this.superAdminService.listarPlanes();
+  }
+
+  @Public()
+  @UseGuards(SuperAdminGuard)
   @Patch('tenants/:id/pagante')
   async marcarPagante(
     @Param('id') id: string,

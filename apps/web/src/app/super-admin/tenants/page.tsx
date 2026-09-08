@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
+import { usePlanes, etiquetaPlanCorta } from '@/hooks/usePlanes';
 import { Store, Search, RefreshCw, ExternalLink, Power } from 'lucide-react';
 import CrearNegocioModal from '@/components/super-admin/CrearNegocioModal';
 
@@ -30,6 +31,7 @@ export default function SuperAdminTenantsPage() {
   const [filterState, setFilterState] = useState<'todos' | 'activo' | 'suspendido_pago' | 'bloqueado_plataforma'>('todos');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [modalCrearOpen, setModalCrearOpen] = useState(false);
+  const { planes, loading: planesLoading } = usePlanes();
 
   const loadTenants = async () => {
     setLoading(true);
@@ -243,14 +245,22 @@ export default function SuperAdminTenantsPage() {
                     <td className="py-4 px-4">
                       <select
                         value={t.planSuscripcion}
-                        disabled={actionLoading === t.id}
+                        disabled={actionLoading === t.id || planesLoading}
                         onChange={(e) => handleCambiarPlan(t.id, e.target.value as any)}
                         className="bg-background border border-border rounded-lg text-xs px-2.5 py-1 font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
                       >
-                        <option value="independiente">Individual ($6.00/mo)</option>
-                        <option value="basico">Starter ($29.99/mo)</option>
-                        <option value="pro">Pro ($49.99/mo)</option>
-                        <option value="premium">Elite ($79.99/mo)</option>
+                        {/* Catálogo desde GET /super-admin/planes. Si la carga falla, se deja
+                            al menos el plan actual del tenant para no mostrar un select vacío
+                            ni cambiarle el plan sin querer al primer submit. */}
+                        {planes.length > 0 ? (
+                          planes.map((plan) => (
+                            <option key={plan.id} value={plan.id}>
+                              {etiquetaPlanCorta(plan)}
+                            </option>
+                          ))
+                        ) : (
+                          <option value={t.planSuscripcion}>{t.planSuscripcion}</option>
+                        )}
                       </select>
                     </td>
 
