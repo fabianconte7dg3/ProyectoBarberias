@@ -30,10 +30,8 @@
     "js-yaml": "^5.2.2",
     "uuid": "^11.1.1",
     "brace-expansion": "^5.0.8",
-    "@eslint/eslintrc": {
-      "minimatch": {
-        "brace-expansion": "^1.1.7"
-      }
+    "minimatch@3": {
+      "brace-expansion": "^1.1.7"
     }
   },
   "dependencies": {
