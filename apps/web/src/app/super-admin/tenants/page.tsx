@@ -10,7 +10,7 @@ interface TenantSummary {
   id: string;
   nombreComercial: string;
   slug: string;
-  planSuscripcion: 'independiente' | 'basico' | 'premium';
+  planSuscripcion: 'independiente' | 'basico' | 'pro' | 'premium';
   estadoBarberia: 'activo' | 'suspendido_pago' | 'cancelado';
   bloqueadoPorPlataforma: boolean;
   adminEmail: string;
@@ -65,7 +65,7 @@ export default function SuperAdminTenantsPage() {
     }
   };
 
-  const handleCambiarPlan = async (tenantId: string, nuevoPlan: 'independiente' | 'basico' | 'premium') => {
+  const handleCambiarPlan = async (tenantId: string, nuevoPlan: 'independiente' | 'basico' | 'pro' | 'premium') => {
     setActionLoading(tenantId);
     try {
       await fetchApi(`/super-admin/tenants/${tenantId}/plan`, {
@@ -247,9 +247,10 @@ export default function SuperAdminTenantsPage() {
                         onChange={(e) => handleCambiarPlan(t.id, e.target.value as any)}
                         className="bg-background border border-border rounded-lg text-xs px-2.5 py-1 font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
                       >
-                        <option value="independiente">Individual ($6/mo)</option>
-                        <option value="basico">Básico ($29/mo)</option>
-                        <option value="premium">Premium ($79/mo)</option>
+                        <option value="independiente">Individual ($6.00/mo)</option>
+                        <option value="basico">Starter ($29.99/mo)</option>
+                        <option value="pro">Pro ($49.99/mo)</option>
+                        <option value="premium">Elite ($79.99/mo)</option>
                       </select>
                     </td>
 

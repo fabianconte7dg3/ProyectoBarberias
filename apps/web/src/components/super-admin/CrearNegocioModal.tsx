@@ -28,7 +28,7 @@ export default function CrearNegocioModal({ isOpen, onClose, onSuccess }: CrearN
   const [slug, setSlug] = useState('');
   const [adminNombre, setAdminNombre] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
-  const [planId, setPlanId] = useState<'independiente' | 'basico' | 'premium'>('independiente');
+  const [planId, setPlanId] = useState<'independiente' | 'basico' | 'pro' | 'premium'>('independiente');
   const [industria, setIndustria] = useState<Industria>('barberia');
   const [terminologiaEmpleado, setTerminologiaEmpleado] = useState(TERMINOLOGIA_POR_INDUSTRIA.barberia.empleado);
   const [terminologiaServicio, setTerminologiaServicio] = useState(TERMINOLOGIA_POR_INDUSTRIA.barberia.servicio);
@@ -296,9 +296,13 @@ export default function CrearNegocioModal({ isOpen, onClose, onSuccess }: CrearN
                 onChange={(e) => setPlanId(e.target.value as any)}
                 className="w-full px-3 py-2.5 bg-background border border-border rounded-lg text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
               >
-                <option value="independiente">Plan Individual ($6/mo - Empleado Solo-preneur)</option>
-                <option value="basico">Plan Básico ($29/mo - Hasta 3 Empleados)</option>
-                <option value="premium">Plan Premium ($79/mo - Hasta 10 Empleados)</option>
+                {/* Etiquetas y precios alineados con la tabla `planes` (migración 0023) y con
+                    docs/01-vision-y-plan/Estrategia_Precios.md. Al cambiar precios hay que tocar los
+                    tres lados: el documento comercial, la tabla y estas opciones. */}
+                <option value="independiente">Plan Individual ($6.00/mo - 1 Empleado)</option>
+                <option value="basico">Plan Starter ($29.99/mo - Hasta 3 Empleados)</option>
+                <option value="pro">Plan Pro ($49.99/mo - Hasta 8 Empleados)</option>
+                <option value="premium">Plan Elite ($79.99/mo - 9+ Empleados)</option>
               </select>
             </div>
 

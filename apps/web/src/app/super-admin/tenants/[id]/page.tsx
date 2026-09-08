@@ -20,8 +20,8 @@ interface TenantDetail {
     nombreComercial: string;
     slug: string;
     estado: 'activo' | 'suspendido_pago' | 'cancelado';
-    planId: 'basico' | 'premium';
-    planSuscripcion: 'basico' | 'premium';
+    planId: 'independiente' | 'basico' | 'pro' | 'premium';
+    planSuscripcion: 'independiente' | 'basico' | 'pro' | 'premium';
     bloqueadoPorPlataforma: boolean;
     createdAt: string;
   };
