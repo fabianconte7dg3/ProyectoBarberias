@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { usePlanes, etiquetaPlan } from '@/hooks/usePlanes';
 import { fetchApi } from '@/lib/api';
 import { Store, User, Mail, Link as LinkIcon, Check, Copy, AlertTriangle, X } from 'lucide-react';
@@ -29,14 +29,14 @@ export default function CrearNegocioModal({ isOpen, onClose, onSuccess }: CrearN
   const [slug, setSlug] = useState('');
   const [adminNombre, setAdminNombre] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
-  const [planId, setPlanId] = useState<string>('');
+  const [planElegido, setPlanElegido] = useState<string>('');
   const { planes, loading: planesLoading, error: planesError } = usePlanes();
 
-  // El plan por defecto es el más barato del catálogo, no uno hardcodeado: así el
-  // formulario sigue funcionando si mañana cambian los planes en la base.
-  useEffect(() => {
-    if (!planId && planes.length > 0) setPlanId(planes[0].id);
-  }, [planes, planId]);
+  // El plan por defecto es el más barato del catálogo (viene ordenado por precio), no uno
+  // hardcodeado: así el formulario sigue funcionando si mañana cambian los planes en la base.
+  // Se deriva en vez de setearlo en un useEffect, que provocaría un render de más y además
+  // pisaría la elección del usuario si el catálogo se recargara.
+  const planId = planElegido || planes[0]?.id || '';
   const [industria, setIndustria] = useState<Industria>('barberia');
   const [terminologiaEmpleado, setTerminologiaEmpleado] = useState(TERMINOLOGIA_POR_INDUSTRIA.barberia.empleado);
   const [terminologiaServicio, setTerminologiaServicio] = useState(TERMINOLOGIA_POR_INDUSTRIA.barberia.servicio);
@@ -302,7 +302,7 @@ export default function CrearNegocioModal({ isOpen, onClose, onSuccess }: CrearN
               <select
                 value={planId}
                 disabled={planesLoading}
-                onChange={(e) => setPlanId(e.target.value as any)}
+                onChange={(e) => setPlanElegido(e.target.value)}
                 className="w-full px-3 py-2.5 bg-background border border-border rounded-lg text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
               >
                 {/* Nombres y precios vienen de la tabla `planes` vía GET /super-admin/planes:
