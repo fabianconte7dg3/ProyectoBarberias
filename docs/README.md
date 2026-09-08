@@ -30,7 +30,7 @@ docs/
 
 > **Nota sobre esta reorganización (2026-07-24):** varios documentos que existían antes se movieron a
 > `archives/` por estar duplicados entre sí o superados por versiones más nuevas y precisas (un ERD que
-> documentaba 12 tablas cuando hay 19 reales, 3 roadmaps distintos apuntándose entre sí, docs de ideación
+> documentaba 12 tablas cuando hay 24 reales, 3 roadmaps distintos apuntándose entre sí, docs de ideación
 > que recomendaban Supabase — nunca usado). Cada archivo movido tiene un banner al inicio explicando qué
 > lo reemplaza. Si buscas algo que solía estar en `01-vision-y-plan/` o `02-arquitectura-y-db/` y no
 > aparece en el índice de abajo, probablemente está en `archives/`.
@@ -48,7 +48,7 @@ docs/
 - [Estrategia de Precios](./01-vision-y-plan/Estrategia_Precios.md) — Estrategia comercial oficial (anula pricing de documentos anteriores).
 
 ### 📍 [02. Arquitectura & Base de Datos](./02-arquitectura-y-db/)
-- [Modelo de Datos — Panorama Relacional](./02-arquitectura-y-db/Modelo_Base_Datos_ERD.md) — Las 19 tablas reales, propósito y relaciones (no un diccionario de campos — eso vive en `schema.ts`).
+- [Modelo de Datos — Panorama Relacional](./02-arquitectura-y-db/Modelo_Base_Datos_ERD.md) — Las 24 tablas reales, propósito y relaciones (no un diccionario de campos — eso vive en `schema.ts`).
 - [Consideraciones de Seguridad de Aplicación](./02-arquitectura-y-db/Consideraciones_Seguridad.md) — Auth, PWA, enlaces tokenizados (no RLS — eso está en `CLAUDE.md`).
 - [Catálogo de 30 Casos Límite Operativos](./02-arquitectura-y-db/Manejo_de_Errores.md) — Casos de negocio reales (pagos, concurrencia, errores humanos) y su solución de diseño.
 - [Stack Web](./02-arquitectura-y-db/Stack_Web.md) — Elección de tecnologías (NestJS, Next.js, BullMQ, Tailwind) con correcciones sobre qué se adoptó realmente.

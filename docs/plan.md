@@ -1183,3 +1183,47 @@ documenta como gap real, mismo criterio que el resto de la Fase 6.
       `reset_pin_staff` con `payloadAntes: {"nombreCompleto": "QA Empleado"}` y
       `payloadDespues: {"pinReseteado": true}` — sin el PIN en ningún campo. Botón "Resetear PIN" ausente
       para "QA Admin" (rol admin), confirmando que el guard de rol también se refleja en la UI.
+
+## Fase 7 — Sincronía docs↔código y rate limiting realmente activo ✅ Completo
+
+Ejecutado el 2026-09-08. Pasada de verificación de la documentación contra el código real (la auditoría
+del 2026-08-23 había corregido los notes de referencia pero dejó desincronizados el MOC, el ERD y varios
+snapshots). Al verificar la Matriz de Guards apareció un bug de seguridad real, no solo drift de docs.
+
+- [x] **Bug: el rate limiting estaba inactivo.** `CustomThrottlerGuard` existía en
+      `apps/api/src/common/guards/custom-throttler.guard.ts` pero no estaba registrado en ningún lado —
+      ni `APP_GUARD` en `app.module.ts`, ni `@UseGuards`, ni nada en `main.ts`. `ThrottlerModule.forRoot()`
+      por sí solo no aplica ningún guard en NestJS. Consecuencia: el PIN de staff de 4 dígitos (10.000
+      combinaciones) no tenía ningún freno de fuerza bruta y la alerta `rate_limit_superadmin` nunca se
+      disparó desde que se escribió.
+  - Registrado como **primer** `APP_GUARD` (antes de `JwtAuthGuard`), para que el límite se aplique antes
+    de tocar Postgres — los otros tres guards consultan la DB.
+  - Límite global subido de **10/min a 120/min** por IP: 10/min habría devuelto 429 en uso normal del
+    panel admin (varias llamadas por pantalla). El valor viejo nunca se había ejercitado porque el guard
+    no corría.
+  - `@Throttle({ default: { limit: 5, ttl: 60000 } })` en `POST /auth/login/admin` y
+    `POST /auth/login/staff` — los 5 intentos/minuto que la documentación ya afirmaba tener.
+  - Alerta de `alertas_seguridad` extendida de solo `/super-admin` a también los logins
+    (`rate_limit_login`), para que un intento de fuerza bruta deje rastro en la consola SuperAdmin.
+- [x] **Matriz de Guards corregida**: el diagrama ponía `KillSwitchGuard` antes de `JwtAuthGuard`. Es al
+      revés — `KillSwitchGuard` lee `request.user?.rol`/`tenantId`, que solo existen después del JWT. Con
+      el orden dibujado, la excepción "el admin nunca queda bloqueado por su propia pausa" no funcionaría.
+- [x] **ERD actualizado de 19 a 24 tablas** (`Modelo_Base_Datos_ERD.md`): faltaban `pacientes`,
+      `notas_clinicas`, `combos`, `combo_servicios` e `inasistencias`, que además figuraban en una sección
+      "esquema propuesto, no implementado aún" pese a llevar meses en producción. Corregida también la
+      fila de `transacciones`, que seguía diciendo que `comisionBarbero`/`propinaBarbero` estaban sin
+      renombrar (se renombraron en la Fase 2.4). Conteos de `docs/README.md` y
+      `README_Arquitectura_Datos.md` alineados.
+- [x] **Snapshot `docs/06-referencias-tecnicas/citas.service.ts` resincronizado**: el resync anterior
+      (`30d6f2a4`) fue *antes* de `354f81d6`, así que documentaba la semántica vieja de
+      `resolverEmpleadoId` ("si hay más de un empleado, error") en vez de la autoasignación por
+      disponibilidad que hay hoy.
+- [x] **`docs/06-referencias-tecnicas/drizzle.config.ts` eliminado**: documentaba un archivo borrado en
+      `c0979631` junto con la dependencia `drizzle-kit`. El note del vault se reescribió como la política
+      de migraciones a mano en vez de una referencia a un archivo inexistente.
+- [x] **Afirmación falsa corregida**: el informe de discrepancias decía que `notas_clinicas` tenía
+      "encriptación de datos clínicos". No la tiene — `diagnostico`/`tratamiento` son `text` plano; la
+      confidencialidad es de aplicación (403 a quien no es el autor) + `GRANT` append-only. Si algún día
+      se vende a una clínica que exija cifrado en reposo, es trabajo pendiente.
+- [x] Verificado: `tsc --noEmit` limpio en `apps/api` y `apps/web`; `npm test` de `apps/api` en verde
+      (13/13 suites, 77 tests).

@@ -1,5 +1,5 @@
 import { Injectable, ConflictException, NotFoundException, BadRequestException, ForbiddenException, Inject } from '@nestjs/common';
-import { eq, and, lte, gte, or, between, ne, inArray, desc, sql } from 'drizzle-orm';
+import { eq, and, lt, gt, lte, gte, or, between, ne, inArray, desc, sql } from 'drizzle-orm';
 import { citas, bloqueosTemporales, servicios, combos, clientes, usuarios, pacientes, barberias, inasistencias } from '../database/schema';
 import { TenantContext } from '../database/tenant/tenant-context';
 import { runInTenantScope } from '../database/tenant/tenant.utils';
@@ -56,24 +56,37 @@ export class CitasService {
   }
 
   /**
-   * Auto-resolver empleadoId si no viene en el request (caso Solo-preneur).
-   * Se busca el único empleado activo del tenant; si hay más de uno y no se
-   * especificó, se lanza un error descriptivo para que el frontend lo maneje.
+   * "Cualquiera disponible" (empleadoId no especificado): en vez de exigir
+   * selección manual apenas hay 2+ empleados activos, autoasigna el primero
+   * que no tenga una cita solapada (no cancelada) en [inicio, fin). El
+   * EXCLUDE constraint de la tabla `citas` sigue siendo la red de seguridad
+   * final contra condiciones de carrera (ver catch de 23P01 en crearCita).
    */
-  private async resolverEmpleadoId(db: any, empleadoId?: string): Promise<string> {
+  private async resolverEmpleadoId(db: any, empleadoId: string | undefined, inicio: Date, fin: Date): Promise<string> {
     if (empleadoId) return empleadoId;
 
     const staff = await db
       .select({ id: usuarios.id })
       .from(usuarios)
-      .where(and(
-        eq(usuarios.activo, true),
-      ))
-      .limit(2);
+      .where(eq(usuarios.activo, true));
 
-    if (staff.length === 1) return staff[0].id;
-    if (staff.length > 1) throw new NotFoundException('Debes seleccionar un empleado para continuar con la reserva.');
-    throw new NotFoundException('No hay empleados disponibles en esta barbería.');
+    if (staff.length === 0) throw new NotFoundException('No hay empleados disponibles en esta barbería.');
+
+    const ocupados = await db
+      .selectDistinct({ empleadoId: citas.empleadoId })
+      .from(citas)
+      .where(and(
+        inArray(citas.empleadoId, staff.map((s: { id: string }) => s.id)),
+        ne(citas.estado, 'cancelada'),
+        lt(citas.inicioEstimado, fin),
+        gt(citas.finEstimado, inicio),
+      ));
+    const idsOcupados = new Set(ocupados.map((o: { empleadoId: string }) => o.empleadoId));
+
+    const libre = staff.find((s: { id: string }) => !idsOcupados.has(s.id));
+    if (!libre) throw new ConflictException('No hay empleados disponibles en ese horario.');
+
+    return libre.id;
   }
 
   /**
@@ -151,15 +164,15 @@ export class CitasService {
     }
 
     const duracionMinutos = await this.resolverDuracionMinutos(db, data);
-    const resolvedEmpleadoId = await this.resolverEmpleadoId(db, data.empleadoId);
+    const inicio = new Date(data.inicioEstimado);
+    const fin = new Date(inicio.getTime() + duracionMinutos * 60000);
+    const resolvedEmpleadoId = await this.resolverEmpleadoId(db, data.empleadoId, inicio, fin);
     const { horasAntesConfirmacion, industria } = await this.resolverConfigTenant(db, tenantId);
 
     if (CitasService.INDUSTRIAS_QUE_EXIGEN_MOTIVO.includes(industria) && !data.notas?.trim()) {
       throw new BadRequestException('Indica el motivo de la visita para continuar.');
     }
 
-    const inicio = new Date(data.inicioEstimado);
-    const fin = new Date(inicio.getTime() + duracionMinutos * 60000);
     const camposConfirmacion = this.construirCamposConfirmacion(inicio, horasAntesConfirmacion);
 
     // 2. Limpieza oportunista de bloqueos temporales expirados (fire and forget)
@@ -296,9 +309,9 @@ export class CitasService {
         for (let i = 0; i < data.citas.length; i++) {
           const citaData = data.citas[i];
           const duracionMinutos = await this.resolverDuracionMinutos(tx, citaData);
-          const resolvedEmpleadoId = await this.resolverEmpleadoId(tx, citaData.empleadoId);
           const inicio = new Date(citaData.inicioEstimado);
           const fin = new Date(inicio.getTime() + duracionMinutos * 60000);
+          const resolvedEmpleadoId = await this.resolverEmpleadoId(tx, citaData.empleadoId, inicio, fin);
           const camposConfirmacion = this.construirCamposConfirmacion(inicio, horasAntesConfirmacion);
 
           const [nuevaCita] = await tx

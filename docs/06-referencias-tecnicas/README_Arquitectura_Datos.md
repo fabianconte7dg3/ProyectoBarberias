@@ -5,7 +5,7 @@
 > `meta/_journal.json` de Drizzle está desincronizado del esquema real, así que esos comandos intentarían
 > reconciliar todo el drift acumulado en vez de aplicar solo un cambio puntual. `drizzle-kit` ya fue
 > **eliminado del proyecto por completo** (ver `Auditoria_Stack_Tecnologico.md`) — ni siquiera está
-> instalado. También corregido: el esquema real tiene **19 tablas**, no 12 — la referencia de campo por
+> instalado. También corregido: el esquema real tiene **24 tablas**, no 12 — la referencia de campo por
 > campo vive en `apps/api/src/database/schema/schema.ts`, no en este documento (para no duplicar algo que
 > se desincroniza solo).
 
@@ -22,7 +22,7 @@ npm install
 ```
 src/database/
 ├── schema/
-│   ├── schema.ts          # Las 19 tablas + enums + relations — fuente de verdad
+│   ├── schema.ts          # Las 24 tablas + 19 enums + relations — fuente de verdad
 │   └── index.ts
 ├── migrations/
 │   └── 0001_rls_policies.sql, 0002_..., ... 0011_...   # SQL escrito a mano, uno por cambio
