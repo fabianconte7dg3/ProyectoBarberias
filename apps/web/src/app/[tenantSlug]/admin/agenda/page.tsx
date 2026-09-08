@@ -86,7 +86,7 @@ export default function AdminAgendaPage() {
   }, [selectedDate]);
 
   useEffect(() => {
-    loadCitas();
+    void (async () => { await loadCitas(); })();
 
     // Auto-polling cada 30s sólo si la pestaña está visible (Page Visibility API)
     const interval = setInterval(() => {
@@ -300,9 +300,7 @@ export default function AdminAgendaPage() {
           />
         ) : (
           <ListaTurnosView
-            empleados={empleadosFiltrados}
             citas={citasFiltradas}
-            selectedDate={selectedDate}
             currentUserId={currentUser.id}
             currentUserRole={currentUser.rol}
             onStatusChange={handleStatusChange}
@@ -312,14 +310,12 @@ export default function AdminAgendaPage() {
       </main>
 
       {/* Modal de Registro Rápido Walk-in */}
-      <QuickWalkInModal
-        tenantSlug={tenantSlug}
-        isOpen={isWalkInOpen}
+      {isWalkInOpen && <QuickWalkInModal
         onClose={() => setIsWalkInOpen(false)}
         onSuccess={loadCitas}
         empleados={empleados}
         initialDate={selectedDate}
-      />
+      />}
 
       {/* Modal de Cobro de Citas */}
       <CobrarCitaModal

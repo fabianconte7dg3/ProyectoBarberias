@@ -31,28 +31,30 @@ export default function FechaPage() {
   const itemPrecio = useBookingStore(state => state.itemPrecio);
   const empleadoNombre = useBookingStore(state => state.empleadoNombre);
 
-  // Estado Local (inicializado con store si existe, sino 'Hoy')
-  const [selectedDate, setSelectedDate] = useState<string | undefined>(undefined);
-  const [selectedTime, setSelectedTime] = useState<string | undefined>(undefined);
+  // Elección de esta pantalla. `null` = el usuario todavía no tocó el calendario,
+  // así que manda lo que haya en el store (una reserva a medio hacer) o, si no hay
+  // nada, hoy. Se deriva en el render en vez de copiarse con un efecto: el store no
+  // se puede leer antes de hidratar sin romper el HTML del servidor, y hacerlo en un
+  // efecto costaba un render extra en cada visita al paso 2.
+  const [eleccionLocal, setEleccionLocal] = useState<{ fecha: string; hora?: string } | null>(null);
   const [slots, setSlots] = useState<string[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(true);
 
   const eventSourcesRef = useRef<EventSource[]>([]);
 
-  // Sincronización e Hidratación
+  const selectedDate = eleccionLocal
+    ? eleccionLocal.fecha
+    : (isHydrated ? (fechaStore || format(new Date(), 'yyyy-MM-dd')) : undefined);
+  const selectedTime = eleccionLocal ? eleccionLocal.hora : (isHydrated ? horaStore : undefined);
+
+  // Redirección de seguridad: no se puede agendar hora sin servicio/combo.
+  // (Bug encontrado y corregido en esta fase: antes solo miraba servicioId, así que
+  // reservar un combo rebotaba de inmediato a este mismo paso.)
   useEffect(() => {
-    if (isHydrated) {
-      if (!servicioId && !comboId) {
-        // Redirección de seguridad: no se puede agendar hora sin servicio/combo.
-        // (Bug encontrado y corregido en esta fase: antes solo miraba servicioId,
-        // así que reservar un combo rebotaba de inmediato a este mismo paso.)
-        router.replace(`/${tenantSlug}/reservar`);
-        return;
-      }
-      setSelectedDate(fechaStore || format(new Date(), 'yyyy-MM-dd'));
-      setSelectedTime(horaStore);
+    if (isHydrated && !servicioId && !comboId) {
+      router.replace(`/${tenantSlug}/reservar`);
     }
-  }, [isHydrated, servicioId, comboId, fechaStore, horaStore, router, tenantSlug]);
+  }, [isHydrated, servicioId, comboId, router, tenantSlug]);
 
   const cargarSlots = useCallback(async () => {
     if (!selectedDate) return;
@@ -82,7 +84,7 @@ export default function FechaPage() {
   }, [selectedDate, empleadoIdStore, duracionMinutos, tenantSlug]);
 
   useEffect(() => {
-    cargarSlots();
+    void (async () => { await cargarSlots(); })();
   }, [cargarSlots]);
 
   // Calendario en tiempo real (ver Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §1):
@@ -128,10 +130,14 @@ export default function FechaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDate, empleadoIdStore, tenantSlug]);
 
+  // Buena UX: si cambias de día, se limpia la hora seleccionada.
   const handleDateSelect = (date: string) => {
-    setSelectedDate(date);
-    // Buena UX: Si cambias de día, se limpia la hora seleccionada
-    setSelectedTime(undefined);
+    setEleccionLocal({ fecha: date, hora: undefined });
+  };
+
+  const handleTimeSelect = (hora: string) => {
+    if (!selectedDate) return;
+    setEleccionLocal({ fecha: selectedDate, hora });
   };
 
   // Zod Validation (En vivo)
@@ -173,7 +179,7 @@ export default function FechaPage() {
           <TimeSlotGrid
             slots={slots}
             selectedTime={selectedTime}
-            onSelect={setSelectedTime}
+            onSelect={handleTimeSelect}
             duracionMinutos={duracionMinutos}
             loading={loadingSlots}
           />

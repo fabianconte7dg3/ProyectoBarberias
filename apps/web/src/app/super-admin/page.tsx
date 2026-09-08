@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
@@ -25,7 +25,7 @@ export default function SuperAdminDashboard() {
   const [stats, setStats] = useState<PlatformStats | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadStats = async () => {
+  const loadStats = useCallback(async (): Promise<void> => {
     setLoading(true);
     try {
       const data = await fetchApi<PlatformStats>('/super-admin/stats');
@@ -38,11 +38,13 @@ export default function SuperAdminDashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [router]);
 
   useEffect(() => {
-    loadStats();
-  }, []);
+    void (async () => {
+      await loadStats();
+    })();
+  }, [loadStats]);
 
   return (
     <div className="max-w-7xl mx-auto px-6 py-8 space-y-8">

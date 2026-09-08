@@ -42,8 +42,6 @@ interface Acompanante {
 }
 
 interface QuickWalkInModalProps {
-  tenantSlug: string;
-  isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
   empleados: Empleado[];
@@ -51,8 +49,6 @@ interface QuickWalkInModalProps {
 }
 
 export function QuickWalkInModal({
-  tenantSlug,
-  isOpen,
   onClose,
   onSuccess,
   empleados,
@@ -68,8 +64,14 @@ export function QuickWalkInModal({
   const [empleadoId, setEmpleadoId] = useState(empleados[0]?.id || '');
   const [notas, setNotas] = useState('');
 
-  const [fecha, setFecha] = useState(format(new Date(), 'yyyy-MM-dd'));
-  const [inicioHora, setInicioHora] = useState('12:00');
+  // Prellenado de la apertura: el día que el admin está mirando en la agenda (o hoy)
+  // y la hora actual. Antes lo hacía un efecto al abrir; ahora que el modal se monta
+  // recién cuando se abre, el valor inicial alcanza.
+  const [fecha, setFecha] = useState(() => format(initialDate || new Date(), 'yyyy-MM-dd'));
+  const [inicioHora, setInicioHora] = useState(() => {
+    const ahora = new Date();
+    return `${String(ahora.getHours()).padStart(2, '0')}:${String(ahora.getMinutes()).padStart(2, '0')}`;
+  });
 
   const [servicios, setServicios] = useState<Servicio[]>([]);
   const [pacientesDelCliente, setPacientesDelCliente] = useState<Paciente[]>([]);
@@ -80,36 +82,27 @@ export function QuickWalkInModal({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // Solo la carga del catálogo: el resto del formulario ya nace prellenado en los
+  // useState de arriba. El padre monta este modal únicamente cuando está abierto,
+  // así que cada apertura es un montaje nuevo y no hace falta ningún efecto que
+  // resetee el formulario (que era lo que provocaba renders en cascada).
   useEffect(() => {
-    if (isOpen) {
-      // 1. Cargar lista de servicios (solo activos — /servicios ahora retorna
-      // también inactivos para que el catálogo admin pueda reactivarlos)
-      fetchApi<Servicio[]>('/servicios')
-        .then((data) => {
-          const activos = data.filter((s) => s.activo);
-          setServicios(activos);
-          if (activos.length > 0) setServicioId(activos[0].id);
-        })
-        .catch((err) => console.error('Error cargando servicios:', err));
-
-      // 2. Prellenar Fecha seleccionada y Hora actual
-      const baseDate = initialDate || new Date();
-      setFecha(format(baseDate, 'yyyy-MM-dd'));
-
-      const now = new Date();
-      const hh = String(now.getHours()).padStart(2, '0');
-      const mm = String(now.getMinutes()).padStart(2, '0');
-      setInicioHora(`${hh}:${mm}`);
-
-      setPacientesDelCliente([]);
-      setPacienteId('');
-      setClienteExistenteId('');
-      setClienteEncontrado(null);
-      setAcompanantes([]);
-    }
-  }, [isOpen, initialDate]);
-
-  if (!isOpen) return null;
+    let cancelado = false;
+    (async () => {
+      try {
+        // Solo activos — /servicios retorna también inactivos para que el catálogo
+        // admin pueda reactivarlos.
+        const data = await fetchApi<Servicio[]>('/servicios');
+        if (cancelado) return;
+        const activos = data.filter((s) => s.activo);
+        setServicios(activos);
+        if (activos.length > 0) setServicioId(activos[0].id);
+      } catch (err) {
+        console.error('Error cargando servicios:', err);
+      }
+    })();
+    return () => { cancelado = true; };
+  }, []);
 
   const handleTelefonoBlur = async () => {
     if (!telefonoWhatsapp.trim()) return;

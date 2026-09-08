@@ -36,20 +36,20 @@ export function VentaMostradorModal({ isOpen, onClose, onSuccess }: VentaMostrad
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (isOpen) {
-      loadProductos();
-    }
-  }, [isOpen]);
 
-  const loadProductos = async () => {
+  async function loadProductos() {
     try {
       const res = await fetchApi<ProductoCatalog[]>('/productos');
       setCatalogProductos(res.filter(p => p.activo && p.stockActual > 0));
     } catch (err) {
       console.error('Error cargando catálogo de productos:', err);
     }
-  };
+  }
+  useEffect(() => {
+    if (isOpen) {
+      void (async () => { await loadProductos(); })();
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

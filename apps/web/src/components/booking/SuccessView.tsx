@@ -1,7 +1,6 @@
 'use client';
 import { CheckCircle2, MessageCircle } from 'lucide-react';
 import Link from 'next/link';
-import { es } from 'date-fns/locale';
 import { useTenant } from '@/lib/tenant-context';
 
 interface Props {

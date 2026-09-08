@@ -163,7 +163,7 @@ export default function AdminDashboardPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadDashboard = async (desde: string, hasta: string) => {
+  async function loadDashboard(desde: string, hasta: string) {
     setLoading(true);
     setError('');
     try {
@@ -175,7 +175,7 @@ export default function AdminDashboardPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const handlePresetSelect = (newPreset: PeriodoPreset) => {
     setPreset(newPreset);

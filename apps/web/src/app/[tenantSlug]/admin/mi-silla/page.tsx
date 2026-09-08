@@ -55,7 +55,7 @@ export default function MiSillaPage() {
   }, []);
 
   useEffect(() => {
-    loadData();
+    void (async () => { await loadData(); })();
 
     // Mismo patrón de polling que la agenda operativa: refresca cada 30s
     // solo si la pestaña está visible.
@@ -373,14 +373,12 @@ export default function MiSillaPage() {
       </main>
 
       {/* Modal de Registro Rápido Walk-in (bloqueado a mi propio usuario) */}
-      <QuickWalkInModal
-        tenantSlug={tenantSlug}
-        isOpen={isWalkInOpen}
+      {isWalkInOpen && <QuickWalkInModal
         onClose={() => setIsWalkInOpen(false)}
         onSuccess={loadData}
         empleados={[{ id: currentUser.id, nombreCompleto: currentUser.nombreCompleto }]}
         initialDate={new Date()}
-      />
+      />}
 
       {/* Modal de Cobro */}
       <CobrarCitaModal

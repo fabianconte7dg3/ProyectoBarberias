@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { fetchApi } from '@/lib/api';
 import { ShieldCheck, AlertTriangle, ShieldAlert, CheckCircle2, RefreshCw } from 'lucide-react';
@@ -23,7 +23,7 @@ export default function AlertasSeguridadPanel() {
   const [filtro, setFiltro] = useState<'todas' | 'pendientes'>('pendientes');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
-  const loadAlertas = async () => {
+  const loadAlertas = useCallback(async (): Promise<void> => {
     setLoading(true);
     try {
       const param = filtro === 'pendientes' ? '?atendida=false' : '';
@@ -34,11 +34,11 @@ export default function AlertasSeguridadPanel() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filtro]);
 
   useEffect(() => {
-    loadAlertas();
-  }, [filtro]);
+    void (async () => { await loadAlertas(); })();
+  }, [loadAlertas]);
 
   const handleMarcarAtendida = async (id: string) => {
     setActionLoading(id);

@@ -28,7 +28,6 @@ export default function AdminDatosPage() {
   // Estados de Formulario de Importación
   const [tipoImportacion, setTipoImportacion] = useState<TipoImportacion>('clientes');
   const [csvText, setCsvText] = useState('');
-  const [fileSelected, setFileSelected] = useState<File | null>(null);
   const [importing, setImporting] = useState(false);
   const [reporteResult, setReporteResult] = useState<ReporteImportacion | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
@@ -41,7 +40,6 @@ export default function AdminDatosPage() {
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      setFileSelected(file);
       const reader = new FileReader();
       reader.onload = (event) => {
         setCsvText(event.target?.result as string || '');

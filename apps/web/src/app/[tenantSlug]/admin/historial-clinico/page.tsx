@@ -33,10 +33,9 @@ export default function HistorialClinicoPage() {
 
   useEffect(() => {
     loadNotas();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadNotas = async () => {
+  async function loadNotas() {
     setLoading(true);
     setError('');
     try {
@@ -48,7 +47,7 @@ export default function HistorialClinicoPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const selected = notas.find((n) => n.id === selectedId) || null;
 

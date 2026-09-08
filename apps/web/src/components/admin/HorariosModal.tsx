@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { mensajeDeError } from '@/lib/errores';
-import { X, Clock, Calendar, Save, Plus, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { X, Clock, Calendar, Save, Plus, CheckCircle2, AlertTriangle, RefreshCw } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { useTenant } from '@/lib/tenant-context';
 
@@ -76,13 +76,7 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
   const [bloqueoTipo, setBloqueoTipo] = useState('vacaciones');
   const [bloqueoNotas, setBloqueoNotas] = useState('');
 
-  useEffect(() => {
-    if (isOpen && empleadoId) {
-      loadHorarioAndBloqueos();
-    }
-  }, [isOpen, empleadoId]);
-
-  const loadHorarioAndBloqueos = async () => {
+  const loadHorarioAndBloqueos = useCallback(async (): Promise<void> => {
     setLoading(true);
     setError('');
     setSuccessMsg('');
@@ -124,7 +118,12 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
     } finally {
       setLoading(false);
     }
-  };
+  }, [empleadoId]);
+
+  useEffect(() => {
+    if (!isOpen || !empleadoId) return;
+    void (async () => { await loadHorarioAndBloqueos(); })();
+  }, [isOpen, empleadoId, loadHorarioAndBloqueos]);
 
   if (!isOpen) return null;
 
@@ -269,7 +268,14 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
           )}
 
           {/* TAB 1: PLANTILLA SEMANAL */}
-          {activeTab === 'semanal' && (
+          {loading && (
+            <div className="py-8 flex items-center justify-center gap-2 text-muted-foreground text-xs font-semibold">
+              <RefreshCw className="animate-spin text-primary" size={16} />
+              Cargando horario del empleado...
+            </div>
+          )}
+
+          {!loading && activeTab === 'semanal' && (
             <form onSubmit={handleSaveHorarioSemanal} className="space-y-4">
               <p className="text-xs text-muted-foreground">
                 Define los días laborables, el rango de horas de atención y el receso de almuerzo para {empleadoNombre}.
@@ -366,7 +372,7 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
           )}
 
           {/* TAB 2: BLOQUEOS Y VACACIONES */}
-          {activeTab === 'bloqueos' && (
+          {!loading && activeTab === 'bloqueos' && (
             <div className="space-y-6">
               
               {/* Formulario Crear Bloqueo */}

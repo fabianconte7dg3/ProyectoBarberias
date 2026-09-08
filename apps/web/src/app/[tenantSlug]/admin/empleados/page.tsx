@@ -51,10 +51,9 @@ export default function AdminEmpleadosPage() {
   // Cargar datos al montar (sepärado del guard de auth para evitar hoisting issues)
   useEffect(() => {
     loadStaff();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadStaff = async () => {
+  async function loadStaff() {
     setLoading(true);
     setError('');
     try {
@@ -66,7 +65,7 @@ export default function AdminEmpleadosPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const handleSaveComision = async (usuarioId: string) => {
     const valServicio = parseFloat(comisionServicioInput);

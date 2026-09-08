@@ -26,11 +26,10 @@ export default function SuperAdminLayout({ children }: { children: ReactNode }) 
   const setupChecked = useRef(false);
 
   useEffect(() => {
-    if (isAuthScreen) {
-      setCheckingSetup(false);
-      return;
-    }
-    if (setupChecked.current) return;
+    // En las pantallas de login/setup el render retorna antes de leer `checkingSetup`
+    // (ver el early return de abajo), así que no hace falta apagarlo acá: hacerlo solo
+    // provocaba un render en cascada.
+    if (isAuthScreen || setupChecked.current) return;
     setupChecked.current = true;
 
     fetchApi<{ necesitaSetup: boolean }>('/super-admin/setup/status')

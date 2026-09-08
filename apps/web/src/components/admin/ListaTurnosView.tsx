@@ -3,16 +3,8 @@ import { CitaAgenda, CitaCard } from './CitaCard';
 import { Clock, Calendar } from 'lucide-react';
 import { useTenant } from '@/lib/tenant-context';
 
-interface EmpleadoColumn {
-  id: string;
-  nombreCompleto: string;
-  rol: string;
-}
-
 interface ListaTurnosViewProps {
-  empleados: EmpleadoColumn[];
   citas: CitaAgenda[];
-  selectedDate: Date;
   currentUserId: string;
   currentUserRole: string;
   onStatusChange: (citaId: string, nuevoEstado: CitaAgenda['estado']) => void;
@@ -20,9 +12,7 @@ interface ListaTurnosViewProps {
 }
 
 export function ListaTurnosView({
-  empleados,
   citas,
-  selectedDate,
   currentUserId,
   currentUserRole,
   onStatusChange,

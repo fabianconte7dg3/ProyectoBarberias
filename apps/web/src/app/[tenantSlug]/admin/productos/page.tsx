@@ -45,10 +45,9 @@ export default function AdminProductosPage() {
   // Cargar datos al montar
   useEffect(() => {
     loadProductos();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadProductos = async () => {
+  async function loadProductos() {
     setLoading(true);
     setError('');
     try {
@@ -60,7 +59,7 @@ export default function AdminProductosPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const handleOpenModal = (prod?: Producto) => {
     if (prod) {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
@@ -37,7 +37,7 @@ export default function SuperAdminTenantsPage() {
   const [modalCrearOpen, setModalCrearOpen] = useState(false);
   const { planes, loading: planesLoading } = usePlanes();
 
-  const loadTenants = async () => {
+  const loadTenants = useCallback(async (): Promise<void> => {
     setLoading(true);
     try {
       const data = await fetchApi<TenantSummary[]>('/super-admin/tenants');
@@ -50,11 +50,11 @@ export default function SuperAdminTenantsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [router]);
 
   useEffect(() => {
-    loadTenants();
-  }, []);
+    void (async () => { await loadTenants(); })();
+  }, [loadTenants]);
 
   const handleCambiarEstado = async (tenantId: string, nuevoEstado: EstadoTenant) => {
     setActionLoading(tenantId);

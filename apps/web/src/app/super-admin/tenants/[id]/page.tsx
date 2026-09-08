@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, use } from 'react';
+import React, { useEffect, useState, use, useCallback } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
@@ -63,7 +63,7 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const loadDetail = async () => {
+  const loadDetail = useCallback(async (): Promise<void> => {
     setLoading(true);
     setError('');
     try {
@@ -75,11 +75,11 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
-    loadDetail();
-  }, [id]);
+    void (async () => { await loadDetail(); })();
+  }, [loadDetail]);
 
   const [impersonando, setImpersonando] = useState(false);
 

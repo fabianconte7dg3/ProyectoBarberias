@@ -14,6 +14,12 @@ import { useHydration } from '@/hooks/useHydration';
 import { fetchPublic } from '@/lib/api';
 import { useTenant } from '@/lib/tenant-context';
 
+type SeleccionReserva = {
+  servicioId?: string;
+  comboId?: string;
+  empleadoId?: string | null;
+};
+
 export default function ReservarPage() {
   const router = useRouter();
   const params = useParams();
@@ -34,10 +40,12 @@ export default function ReservarPage() {
   const [empleadosList, setEmpleadosList] = useState<Empleado[]>([]);
   const [loadingData, setLoadingData] = useState(true);
 
-  // Estado local para la interfaz rápida, inicializado con el store
-  const [servicioId, setServicioId] = useState<string | undefined>();
-  const [comboId, setComboId] = useState<string | undefined>();
-  const [empleadoId, setEmpleadoId] = useState<string | null | undefined>();
+  // Selección de esta pantalla. `null` = el usuario todavía no tocó nada, así que
+  // lo que manda es lo que haya en el store (una reserva a medio hacer que vuelve
+  // desde el paso 2, por ejemplo). Se guarda como un solo objeto y no como tres
+  // useState sueltos porque elegir servicio y elegir combo son mutuamente
+  // excluyentes: en piezas separadas hacía falta acordarse de limpiar la otra.
+  const [seleccionLocal, setSeleccionLocal] = useState<SeleccionReserva | null>(null);
 
   // Cargar Servicios, Combos y Empleados en vivo desde el Backend
   useEffect(() => {
@@ -63,11 +71,9 @@ export default function ReservarPage() {
           }));
 
         setEmpleadosList(empleadosMapped);
-
-        // Si es Solo-preneur (1 solo profesional activo), se selecciona automáticamente
-        if (empleadosMapped.length === 1) {
-          setEmpleadoId(empleadosMapped[0].id);
-        }
+        // La autoselección del caso solo-preneur (1 solo profesional) ya no se hace
+        // acá: se deriva del propio `empleadosList` más abajo, así vale igual si la
+        // lista cambia por cualquier otro motivo.
       } catch (err) {
         console.error('Error cargando catálogo público de la barbería:', err);
       } finally {
@@ -78,35 +84,52 @@ export default function ReservarPage() {
     loadPublicCatalog();
   }, [tenantSlug]);
 
-  // Sincronizar estado local con el global cuando la página carga e hidrata
-  useEffect(() => {
-    if (isHydrated) {
-      setServicioId(servicioIdStore);
-      setComboId(comboIdStore);
-      if (empleadosList.length > 1) {
-        setEmpleadoId(empleadoIdStore);
-      }
-    }
-  }, [isHydrated, servicioIdStore, comboIdStore, empleadoIdStore, empleadosList.length]);
+  // Todo lo de abajo se deriva en el render en vez de sincronizarse con efectos:
+  // antes eran dos useEffect que copiaban el store al estado local (y el store
+  // no se puede leer antes de hidratar sin romper el HTML del servidor), lo que
+  // costaba un render extra por cada uno.
+  //
+  //  - Sin selección local todavía: manda el store, pero solo una vez hidratado.
+  //  - Con un único empleado (solo-preneur) no hay nada que elegir: se fuerza,
+  //    y así el botón de continuar no queda bloqueado esperando una elección
+  //    que la interfaz ni siquiera muestra.
+  const empleadoUnicoId = empleadosList.length === 1 ? empleadosList[0].id : undefined;
 
-  // Si pasa a tener 1 solo empleado, asegurar selección
-  useEffect(() => {
-    if (empleadosList.length === 1) {
-      setEmpleadoId(empleadosList[0].id);
-    }
-  }, [empleadosList]);
-  
+  // El store de reserva vive en sessionStorage y NO está particionado por tenant: si
+  // alguien mira la reserva de un negocio y después abre la de otro, arrastra el
+  // servicio y el empleado del primero. Antes eso dejaba el botón "Continuar"
+  // habilitado con un servicioId de otro negocio, y el error recién aparecía al final
+  // del wizard, cuando el backend no encontraba ese servicio bajo el tenant actual.
+  // Se acepta del store únicamente lo que exista en el catálogo ya cargado.
+  const seleccionDelStore: SeleccionReserva = {
+    servicioId: serviciosList.some((s) => s.id === servicioIdStore) ? servicioIdStore : undefined,
+    comboId: combosList.some((c) => c.id === comboIdStore) ? comboIdStore : undefined,
+    // `null` es la opción "Cualquiera", válida en cualquier negocio.
+    empleadoId:
+      empleadosList.length <= 1 ? undefined
+      : empleadoIdStore === null ? null
+      : empleadosList.some((e) => e.id === empleadoIdStore) ? empleadoIdStore
+      : undefined,
+  };
+  const seleccion = seleccionLocal ?? (isHydrated ? seleccionDelStore : {});
+
+  const servicioId = seleccion.servicioId;
+  const comboId = seleccion.comboId;
+  const empleadoId = empleadoUnicoId ?? seleccion.empleadoId;
+
   // Zod Validation (Estado derivado sincrónico)
   const isValid = reservaSeleccionSchema.safeParse({ servicioId, comboId, empleadoId }).success;
 
   const handleSelectServicio = (id: string) => {
-    setServicioId(id);
-    setComboId(undefined);
+    setSeleccionLocal({ servicioId: id, comboId: undefined, empleadoId });
   };
 
   const handleSelectCombo = (id: string) => {
-    setComboId(id);
-    setServicioId(undefined);
+    setSeleccionLocal({ servicioId: undefined, comboId: id, empleadoId });
+  };
+
+  const handleSelectEmpleado = (id: string | null) => {
+    setSeleccionLocal({ servicioId, comboId, empleadoId: id });
   };
 
   const handleContinue = () => {
@@ -184,7 +207,7 @@ export default function ReservarPage() {
             <BarberSelection
               empleados={empleadosList}
               selectedId={empleadoId}
-              onSelect={setEmpleadoId}
+              onSelect={handleSelectEmpleado}
             />
           )}
         </div>

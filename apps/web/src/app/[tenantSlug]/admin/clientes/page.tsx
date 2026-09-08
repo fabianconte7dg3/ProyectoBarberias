@@ -58,10 +58,9 @@ export default function AdminClientesPage() {
   // Cargar datos al montar
   useEffect(() => {
     loadClientes();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadClientes = async () => {
+  async function loadClientes() {
     setLoading(true);
     setError('');
     try {
@@ -73,7 +72,7 @@ export default function AdminClientesPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const handleOpenCreateModal = () => {
     setFormNombre('');
@@ -195,6 +194,20 @@ export default function AdminClientesPage() {
       {/* Main Content */}
       <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6">
         
+        {/* El error de carga se seteaba pero no se mostraba en ninguna parte: si
+            /clientes fallaba, el admin veía un directorio vacío sin explicación. */}
+        {error && (
+          <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-xl text-destructive text-xs font-medium flex items-center justify-between gap-3">
+            <span>{error}</span>
+            <button
+              onClick={() => void (async () => { await loadClientes(); })()}
+              className="px-3 py-1.5 rounded-lg bg-destructive/10 hover:bg-destructive/20 font-bold shrink-0"
+            >
+              Reintentar
+            </button>
+          </div>
+        )}
+
         {loading && clientesList.length === 0 ? (
           <div className="py-12 flex flex-col items-center justify-center gap-3 text-muted-foreground">
             <RefreshCw className="animate-spin text-primary" size={24} />

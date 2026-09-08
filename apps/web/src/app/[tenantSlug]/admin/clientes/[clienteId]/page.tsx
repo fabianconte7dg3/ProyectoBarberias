@@ -114,12 +114,8 @@ export default function PerfilClientePage() {
   const [formNotas, setFormNotas] = useState('');
   const [savingNotas, setSavingNotas] = useState(false);
 
-  useEffect(() => {
-    loadCliente();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
-  const loadCliente = async () => {
+  async function loadCliente() {
     setLoading(true);
     setError('');
     try {
@@ -139,7 +135,11 @@ export default function PerfilClientePage() {
     } finally {
       setLoading(false);
     }
-  };
+  }
+  useEffect(() => {
+    void (async () => { await loadCliente(); })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const loadCitas = async () => {
     setLoadingCitas(true);
@@ -166,8 +166,8 @@ export default function PerfilClientePage() {
   };
 
   useEffect(() => {
-    if (tab === 'historial' && citasList === null) loadCitas();
-    if (tab === 'pacientes' && mostrarPacientes) loadPacientes();
+    if (tab === 'historial' && citasList === null) void (async () => { await loadCitas(); })();
+    if (tab === 'pacientes' && mostrarPacientes) void (async () => { await loadPacientes(); })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 

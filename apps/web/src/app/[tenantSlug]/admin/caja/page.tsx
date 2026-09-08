@@ -36,10 +36,9 @@ export default function AdminCajaPage() {
   // Cargar datos al montar
   useEffect(() => {
     fetchBalance();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const fetchBalance = async () => {
+  async function fetchBalance() {
     setLoading(true);
     setError('');
     try {
@@ -51,7 +50,7 @@ export default function AdminCajaPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   // Cálculo de diferencia en centavos
   const esperadoCentavos = Math.round((balance?.efectivoEsperado || 0) * 100);

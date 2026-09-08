@@ -95,7 +95,7 @@ export default function AdminFinanzasPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadFinanzas = async (desde: string, hasta: string) => {
+  async function loadFinanzas(desde: string, hasta: string) {
     setLoading(true);
     setError('');
     try {
@@ -107,7 +107,7 @@ export default function AdminFinanzasPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const handlePresetSelect = (newPreset: PeriodoPreset) => {
     setPreset(newPreset);

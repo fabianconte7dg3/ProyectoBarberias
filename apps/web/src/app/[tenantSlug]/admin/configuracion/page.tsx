@@ -73,7 +73,6 @@ export default function AdminConfiguracionPage() {
   const [killSwitchActivo, setKillSwitchActivo] = useState(false);
 
   const [activeTab, setActiveTab] = useState<ConfigTab>('operacion');
-  const [identidad, setIdentidad] = useState<IdentidadNegocio | null>(null);
   const [identidadForm, setIdentidadForm] = useState({ nombreComercial: '', ruc: '', telefonoNegocio: '', colorPrimario: '#b0004a', logoUrl: '' });
   const [savingIdentidad, setSavingIdentidad] = useState(false);
 
@@ -93,10 +92,9 @@ export default function AdminConfiguracionPage() {
   // Cargar datos al montar
   useEffect(() => {
     loadData();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadData = async () => {
+  async function loadData() {
     setLoading(true);
     setError('');
     try {
@@ -109,7 +107,6 @@ export default function AdminConfiguracionPage() {
       setStaff(resStaff || []);
       setAuditLogs(resAudit || []);
       setHistorialBloqueos(resBloqueos || []);
-      setIdentidad(resIdentidad);
       setIdentidadForm({
         nombreComercial: resIdentidad.nombreComercial || '',
         ruc: resIdentidad.ruc || '',
@@ -123,7 +120,7 @@ export default function AdminConfiguracionPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   // 0. Actualizar Identidad del Negocio (nombre comercial, RUC, teléfono, color, logo)
   const handleSaveIdentidad = async (e: React.FormEvent) => {
@@ -133,7 +130,7 @@ export default function AdminConfiguracionPage() {
     setSuccessMsg('');
 
     try {
-      const res = await fetchApi<IdentidadNegocio>('/usuarios/configuracion/identidad', {
+      await fetchApi<IdentidadNegocio>('/usuarios/configuracion/identidad', {
         method: 'PATCH',
         body: JSON.stringify({
           nombreComercial: identidadForm.nombreComercial.trim(),
@@ -143,7 +140,6 @@ export default function AdminConfiguracionPage() {
           logoUrl: identidadForm.logoUrl.trim() || undefined,
         }),
       });
-      setIdentidad(res);
       setSuccessMsg('Identidad del negocio actualizada. Los cambios se reflejarán en el portal público al recargar.');
     } catch (err) {
       setError(mensajeDeError(err) || 'Error al actualizar la identidad del negocio.');

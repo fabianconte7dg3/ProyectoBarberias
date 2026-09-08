@@ -59,20 +59,20 @@ export function CobrarCitaModal({ cita, citasDelGrupo, isOpen, onClose, onSucces
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (isOpen) {
-      loadProductos();
-    }
-  }, [isOpen]);
 
-  const loadProductos = async () => {
-    try {
-      const res = await fetchApi<ProductoCatalog[]>('/productos');
-      setCatalogProductos(res.filter(p => p.activo && p.stockActual > 0));
-    } catch (err) {
-      console.error('Error cargando catálogo de productos:', err);
-    }
-  };
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelado = false;
+    (async () => {
+      try {
+        const res = await fetchApi<ProductoCatalog[]>('/productos');
+        if (!cancelado) setCatalogProductos(res.filter(p => p.activo && p.stockActual > 0));
+      } catch (err) {
+        console.error('Error cargando catálogo de productos:', err);
+      }
+    })();
+    return () => { cancelado = true; };
+  }, [isOpen]);
 
   if (!isOpen || !cita) return null;
 

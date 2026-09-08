@@ -65,10 +65,9 @@ export default function AdminServiciosPage() {
 
   useEffect(() => {
     loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadData = async () => {
+  async function loadData() {
     setLoading(true);
     setError('');
     try {
@@ -84,7 +83,7 @@ export default function AdminServiciosPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const handleOpenModal = (servicio?: Servicio) => {
     if (servicio) {

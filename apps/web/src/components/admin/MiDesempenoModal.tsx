@@ -35,13 +35,8 @@ export function MiDesempenoModal({ isOpen, onClose }: MiDesempenoModalProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (isOpen) {
-      loadDesempeno();
-    }
-  }, [isOpen]);
 
-  const loadDesempeno = async () => {
+  async function loadDesempeno() {
     setLoading(true);
     setError('');
     try {
@@ -53,7 +48,12 @@ export function MiDesempenoModal({ isOpen, onClose }: MiDesempenoModalProps) {
     } finally {
       setLoading(false);
     }
-  };
+  }
+  useEffect(() => {
+    if (isOpen) {
+      void (async () => { await loadDesempeno(); })();
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
