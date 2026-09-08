@@ -1227,3 +1227,42 @@ snapshots). Al verificar la Matriz de Guards apareció un bug de seguridad real,
       se vende a una clínica que exija cifrado en reposo, es trabajo pendiente.
 - [x] Verificado: `tsc --noEmit` limpio en `apps/api` y `apps/web`; `npm test` de `apps/api` en verde
       (13/13 suites, 77 tests).
+
+## Fase 8 — Planes alineados al modelo comercial y suscripción de prueba ✅ Completo
+
+Ejecutado el 2026-09-08. Migración `0023_planes_alineados_y_trial.sql` (idempotente, aplicada a
+`volumetrix` y reproducida desde cero en `volumetrix_test`).
+
+- [x] **`planes` alineada con [`Estrategia_Precios.md`](./01-vision-y-plan/Estrategia_Precios.md)**:
+      de 2 planes ($29.00 / $79.00) a los 4 del modelo comercial — `independiente` $6.00 (1 empleado),
+      `basico` $29.99 (3), `pro` $49.99 (8), `premium` $79.99 (999, "9+" sin techo real). Se conservan
+      los ids de la base porque los referencia `barberias.plan_suscripcion`; los nombres comerciales
+      viven en `planes.nombre`.
+- [x] **Drift encontrado al hacerlo:** `independiente` estaba declarado en `schema.ts` y dado por
+      implementado en `IDEAS_FUTURAS_EXPANSION_Y_SOLO_PRENEUR.md`, pero **nunca existió en el enum real
+      de Postgres** — asignarle ese plan a un tenant habría fallado en runtime. Agregado, junto con el
+      nuevo `pro`.
+- [x] **Suscripción de prueba de 30 días** (el "gancho" de la §2 del documento comercial, que hasta
+      ahora no existía en ningún lado):
+  - `barberias.trial_termina_en` + `barberias.es_pagante`. La segunda columna es necesaria porque
+    `estado='activo'` no distingue "activo porque está en prueba" de "activo porque paga", y sin eso el
+    job suspendería también a los clientes reales. Los tenants preexistentes se marcaron pagantes.
+  - Alta en prueba tanto por registro público (`POST /auth/barberias`) como por onboarding asistido del
+    SuperAdmin.
+  - `PATCH /super-admin/tenants/:id/pagante` para convertir; reactiva al tenant si había quedado en
+    `suspendido_pago`, para no tener que tocar dos endpoints al cobrar.
+  - Job diario 03:00 (`SUSCRIPCIONES_QUEUE`) que suspende pruebas vencidas sin pago, con alerta
+    `trial_vencido` y `audit_logs.suspender_trial_vencido` por cada una. La suspensión es reversible y
+    no borra datos.
+  - `get_all_tenants_summary()` extendida: la consola SuperAdmin ve `trialTerminaEn`, `esPagante` y
+    `diasRestantesTrial`.
+- [x] **Bug propio encontrado y corregido durante la verificación:** la primera versión del job hacía el
+      `UPDATE` global sin tenant scope. Como la API se conecta como `app_user` y `barberias` tiene RLS
+      **forzado** (`id = current_tenant_id()`), la consulta devolvía 0 filas **en silencio** — el job
+      corría "bien" sin suspender nunca a nadie. Corregido con `get_trials_vencidos()` (SECURITY
+      DEFINER, solo ids y slugs) + `runInTenantScope` por tenant para el `UPDATE` real. Es el mismo
+      patrón de `auth_get_tenant_by_slug()` y `get_all_tenants_summary()`.
+- [x] Verificado end-to-end contra la API real: alta nueva nace con 30 días de prueba y
+      `es_pagante=false`; forzando el vencimiento, el job suspende, deja la alerta y el audit log; una
+      segunda corrida no reprocesa nada. `tsc --noEmit` limpio, 14/14 suites (84 tests) y las 3 suites
+      de integración en verde, y `volumetrix_test` reconstruida desde cero reproduce todo.

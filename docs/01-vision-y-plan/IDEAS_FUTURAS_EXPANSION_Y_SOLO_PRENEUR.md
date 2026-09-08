@@ -17,7 +17,11 @@ La arquitectura Multi-tenant basada en PostgreSQL RLS y Next.js dinámico soport
 
 ### Estado de Implementación: 🚀 COMPLETADO & EN PRODUCCIÓN
 
-- **Plan Individual ($6.00 USD/mes):** Registrado en la base de datos PostgreSQL, enum `plan_suscripcion` ('independiente') y en los selectores del SuperAdmin con límite estricto de 1 barbero activo.
+- **Plan Individual ($6.00 USD/mes):** En los selectores del SuperAdmin con límite estricto de 1
+  empleado activo. **Corrección (2026-09-08):** esta línea decía que el plan estaba "registrado en la
+  base de datos" — no lo estaba. El valor `independiente` existía en `schema.ts` pero **nunca** en el
+  enum real de Postgres, y no había fila en `planes`, así que asignarle este plan a un tenant habría
+  fallado en runtime. Ambas cosas se crearon recién en la migración `0023_planes_alineados_y_trial.sql`.
 - **Reserva Pública Express (`/[tenantSlug]/reservar`):** Detección automática de 1 barbero activo ➔ Muestra la card personalizada `BarberProfileCard` ("Tu Especialista de Hoy") y auto-selecciona al barbero sin selector redundante.
 - **Auto-Resolución de `barberoId` en Backend:** Manejo resiliente en `POST /citas/publica` donde `barberoId` es opcional en DTO y se auto-asigna al único barbero activo si no viene especificado en la reserva pública.
 - **Agenda Admin Adaptativa:** Saludo personalizado *"¡Buen día, [Nombre]! 👋"*, ocultamiento dinámico de toggles de equipo cuando se detecta 1 solo barbero y vista limpia por defecto de *Lista de Turnos*.

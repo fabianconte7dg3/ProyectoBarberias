@@ -20,7 +20,7 @@ import { relations, sql } from 'drizzle-orm';
 // ENUMS
 // ============================================================================
 
-export const planSuscripcionEnum = pgEnum('plan_suscripcion', ['independiente', 'basico', 'premium']);
+export const planSuscripcionEnum = pgEnum('plan_suscripcion', ['independiente', 'basico', 'pro', 'premium']);
 export const estadoTenantEnum = pgEnum('estado_barberia', ['activo', 'suspendido_pago', 'cancelado']);
 export const rolUsuarioEnum = pgEnum('rol_usuario', ['superadmin', 'admin', 'empleado', 'recepcion']);
 export const diaSemanaEnum = pgEnum('dia_semana', [
@@ -41,6 +41,7 @@ export const accionAuditEnum = pgEnum('accion_audit', [
   'kill_switch', 'cambio_comision', 'cierre_emergencia', 'conciliacion_yappy',
   'crear_tenant', 'cambiar_estado_tenant', 'cambiar_plan_tenant', 'kill_switch_plataforma',
   'impersonacion', 'actualizar_identidad', 'reset_pin_staff',
+  'marcar_pagante', 'suspender_trial_vencido',
 ]);
 export const estadoWhatsappEnum = pgEnum('estado_whatsapp', [
   'conectado', 'desconectado', 'pendiente_qr', 'suspendido',
@@ -85,6 +86,13 @@ export const barberias = pgTable('barberias', {
   slug: varchar('slug', { length: 255 }).notNull().unique(),
   killSwitchActivo: boolean('kill_switch_activo').notNull().default(false),
   bloqueadoPorPlataforma: boolean('bloqueado_por_plataforma').notNull().default(false),
+  // Suscripción de prueba (migración 0023 — ver docs/01-vision-y-plan/Estrategia_Precios.md §2):
+  // `trialTerminaEn` es la fecha de corte de la prueba gratis (NULL = nunca tuvo prueba).
+  // `esPagante` distingue "activo porque está en prueba" de "activo porque paga" — con solo
+  // `estado='activo'` no se puede diferenciar, y el job que suspende pruebas vencidas
+  // suspendería también a los clientes reales.
+  trialTerminaEn: timestamp('trial_termina_en', { withTimezone: true }),
+  esPagante: boolean('es_pagante').notNull().default(false),
   colorPrimario: varchar('color_primario', { length: 7 }),
   logoUrl: text('logo_url'),
   // Multi-industria (Fase 1 — ver docs/02-arquitectura-y-db/Plan_Multi_Industria_Schema.md):

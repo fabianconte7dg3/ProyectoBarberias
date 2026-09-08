@@ -8,6 +8,7 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { verificarCodigoTotp, cifrarSecret, generarSecretBase32 } from './totp.util';
 import { runInTenantScope } from '../database/tenant/tenant.utils';
+import { calcularFinDeTrial, diasRestantesDeTrial } from '../common/constants/suscripcion.constants';
 import { AuditService } from '../audit/audit.service';
 import { CreateTenantDto } from './dto/create-tenant.dto';
 import { ActivateAdminDto } from './dto/activate-admin.dto';
@@ -284,6 +285,9 @@ FECHA: ${new Date().toISOString()}
       totalEmpleados: Number(row.total_empleados || 0),
       totalCitasMes: Number(row.total_citas_mes || 0),
       totalFacturadoMes: Number(row.total_facturado_mes || 0),
+      trialTerminaEn: row.trial_termina_en,
+      esPagante: row.es_pagante,
+      diasRestantesTrial: diasRestantesDeTrial(row.trial_termina_en, row.es_pagante),
     }));
   }
 
@@ -333,6 +337,8 @@ FECHA: ${new Date().toISOString()}
         ...(dto.terminologiaCliente && { terminologiaCliente: dto.terminologiaCliente }),
         configCamposPersonalizados: PLANTILLA_CAMPOS_PERSONALIZADOS_POR_INDUSTRIA[dto.industria || ''] || [],
         configWidgetsDestacados: PLANTILLA_WIDGETS_POR_INDUSTRIA[dto.industria || ''] || PLANTILLA_WIDGETS_DEFAULT,
+        // Onboarding asistido: el tenant nace en prueba igual que por alta pública.
+        trialTerminaEn: calcularFinDeTrial(),
       });
 
       await tx.insert(schema.usuarios).values({
@@ -575,8 +581,8 @@ FECHA: ${new Date().toISOString()}
   /**
    * Cambiar Plan de Suscripción con Audit Log
    */
-  async cambiarPlanTenant(tenantId: string, plan: 'independiente' | 'basico' | 'premium') {
-    if (!['independiente', 'basico', 'premium'].includes(plan)) {
+  async cambiarPlanTenant(tenantId: string, plan: 'independiente' | 'basico' | 'pro' | 'premium') {
+    if (!['independiente', 'basico', 'pro', 'premium'].includes(plan)) {
       throw new BadRequestException('Plan de suscripción inválido.');
     }
 
@@ -600,6 +606,46 @@ FECHA: ${new Date().toISOString()}
         accion: 'cambiar_plan_tenant',
         payloadAntes: { planId: anterior?.planId },
         payloadDespues: { planId: plan },
+      });
+
+      return barberia;
+    });
+  }
+
+  /**
+   * Marcar un tenant como pagante (o devolverlo a prueba) con Audit Log.
+   *
+   * Es el paso de conversión: el negocio pagó la primera mensualidad (más el fee de
+   * instalación, ver Estrategia_Precios.md §4) y deja de estar en prueba. Mientras
+   * `esPagante` sea false, el job diario lo suspende al vencerse `trialTerminaEn`.
+   *
+   * Marcar como pagante también reactiva al tenant si había quedado en
+   * `suspendido_pago`: si no, alguien tendría que acordarse de tocar dos endpoints
+   * distintos para cobrar y reactivar, y el negocio quedaría bloqueado ya habiendo pagado.
+   */
+  async marcarComoPagante(tenantId: string, pagante: boolean) {
+    return await runInTenantScope(this.db, tenantId, async (tx) => {
+      const [anterior] = await tx
+        .select({ esPagante: schema.barberias.esPagante, estado: schema.barberias.estado })
+        .from(schema.barberias)
+        .where(eq(schema.barberias.id, tenantId));
+
+      if (!anterior) throw new NotFoundException('Negocio no encontrado.');
+
+      const reactivar = pagante && anterior.estado === 'suspendido_pago';
+
+      const [barberia] = await tx
+        .update(schema.barberias)
+        .set({ esPagante: pagante, ...(reactivar && { estado: 'activo' as const }) })
+        .where(eq(schema.barberias.id, tenantId))
+        .returning();
+
+      await this.auditService.logAction({
+        tenantId,
+        tablaAfectada: 'barberias',
+        accion: 'marcar_pagante',
+        payloadAntes: { esPagante: anterior.esPagante, estado: anterior.estado },
+        payloadDespues: { esPagante: pagante, ...(reactivar && { estado: 'activo' }) },
       });
 
       return barberia;

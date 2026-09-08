@@ -168,9 +168,19 @@ export class SuperAdminController {
   @Patch('tenants/:id/plan')
   async cambiarPlan(
     @Param('id') id: string,
-    @Body('plan') plan: 'independiente' | 'basico' | 'premium'
+    @Body('plan') plan: 'independiente' | 'basico' | 'pro' | 'premium'
   ) {
     return this.superAdminService.cambiarPlanTenant(id, plan);
+  }
+
+  @Public()
+  @UseGuards(SuperAdminGuard)
+  @Patch('tenants/:id/pagante')
+  async marcarPagante(
+    @Param('id') id: string,
+    @Body('pagante') pagante: boolean
+  ) {
+    return this.superAdminService.marcarComoPagante(id, pagante);
   }
 
   @Public()

@@ -12,6 +12,23 @@ Estos locales tienen alto volumen de clientes, facturan bien, pero sufren un cao
 - Acceso al 100% de las funciones desde el día 1.
 - Rompe la fricción de entrada y permite que el dueño vea el valor real (cómo le cuadra la caja perfectamente a fin de mes) antes de sacar su billetera.
 
+### Cómo está implementada (migración `0023`)
+Todo negocio nuevo nace en prueba, tanto por alta pública (`POST /auth/barberias`) como por el
+onboarding asistido del SuperAdmin:
+
+| Pieza | Dónde |
+| :--- | :--- |
+| Fecha de corte | `barberias.trial_termina_en`, 30 días desde el alta (`DIAS_TRIAL` en `common/constants/suscripcion.constants.ts`) |
+| Pago confirmado | `barberias.es_pagante` — distingue "activo porque está en prueba" de "activo porque paga" |
+| Conversión | `PATCH /super-admin/tenants/:id/pagante`, que además reactiva al tenant si había quedado suspendido |
+| Vencimiento | Job diario a las 03:00 (`SUSCRIPCIONES_QUEUE`) que pasa a `suspendido_pago` las pruebas vencidas sin pago |
+| Visibilidad | La lista de tenants del SuperAdmin muestra `diasRestantesTrial` por negocio |
+
+La suspensión es **reversible y no borra nada**: marcar al negocio como pagante lo reactiva con todos
+sus datos intactos, para el caso normal de que pague unos días tarde. Cada suspensión automática deja
+una alerta `trial_vencido` en la consola y un registro `suspender_trial_vencido` en `audit_logs`, para
+que una conversión perdida sea visible y no algo que pasó en silencio.
+
 ## 3. Modelo de Precios (Suscripción Fija Escalonada)
 El modelo no restringe funciones. Todos los planes incluyen las funcionalidades premium (WhatsApp Evolution API, Facturación DGI, Pagos Yappy). El precio **solo escala según la cantidad de empleados** registrados en el local (el término que ve
 cada tenant depende de su `terminologia_empleado`: Barbero, Groomer, Doctor…).
@@ -78,18 +95,24 @@ El fee es la palanca de negociación, no un ingreso relevante en sí mismo:
   identidad completa y verificar el dominio propio del cliente.
 
 ### Cómo se cobra técnicamente (importante)
-**Fuera de la aplicación.** Hoy no existe ningún módulo de facturación de suscripciones: la tabla
-`planes` solo tiene `precio_mensual` y `limite_empleados`, no hay campo de fee único, ni fechas de
-trial, ni historial de cobros al tenant. El módulo de Yappy es para que la barbería le cobre a *su*
-cliente, no para que nosotros le cobremos a la barbería.
+**Fuera de la aplicación.** Sigue sin existir un módulo de facturación de suscripciones: no hay campo
+de fee único, ni historial de cobros al tenant, ni cobro automático. El módulo de Yappy es para que la
+barbería le cobre a *su* cliente, no para que nosotros le cobremos a la barbería.
+
+Lo que sí existe desde la migración `0023` es el **ciclo de la prueba** (§2): fecha de vencimiento,
+marca de pago confirmado y suspensión automática al vencer. O sea, el sistema sabe *a quién hay que
+cobrarle y desde cuándo*, pero el cobro en sí lo hacés vos.
 
 En la práctica: el fee y la mensualidad se cobran por Yappy/transferencia/efectivo y se registran a
-mano. La única palanca que el sistema sí tiene ante un impago es
-`estado = 'suspendido_pago'` + `bloqueadoPorPlataforma` desde la consola SuperAdmin.
+mano. Cuando entra el pago, el SuperAdmin marca al negocio como pagante
+(`PATCH /super-admin/tenants/:id/pagante`), que es lo que lo saca de la prueba y lo reactiva si ya
+había sido suspendido. Ante un impago posterior, las palancas siguen siendo
+`estado = 'suspendido_pago'` + `bloqueadoPorPlataforma` desde la misma consola.
 
-Si en algún momento queremos automatizar esto, hace falta trabajo que hoy no está en el roadmap:
-tabla de suscripciones con fechas de trial y de próximo cobro, historial de pagos del tenant, y un job
-que suspenda automáticamente. **No prometer facturación automática a un cliente hasta que eso exista.**
+Si en algún momento queremos automatizar el cobro, falta lo que `0023` no cubre: historial de pagos por
+tenant, fecha de próximo cobro y una pasarela de cobro recurrente de verdad.
+**No prometer facturación automática a un cliente hasta que eso exista** — hoy el sistema avisa y
+suspende, pero no cobra.
 
 ## 5. Upsell a Futuro (Fase 4)
 - **Marca Blanca (White-label):** Vender la app con el logo y colores de la barbería en lugar de "Volumetrix" por $99 adicionales al mes.
@@ -97,18 +120,25 @@ que suspenda automáticamente. **No prometer facturación automática a un clien
 
 ---
 
-## 6. Nota de sincronía: este documento vs. la base de datos (2026-09-08)
+## 6. Sincronía con la base de datos (resuelto 2026-09-08)
 
-Los precios y nombres de arriba **no coinciden con lo que hay implementado**. Verificado contra la tabla
-`planes` y el enum `plan_suscripcion`:
+Este documento y la base **ya están alineados**. Antes no lo estaban: la base tenía solo 2 planes
+($29.00 y $79.00), el "Plan Pro" que este documento vende no existía en ningún lado, y el Plan
+Individual de $6.00 figuraba como implementado en
+[`IDEAS_FUTURAS_EXPANSION_Y_SOLO_PRENEUR.md`](./IDEAS_FUTURAS_EXPANSION_Y_SOLO_PRENEUR.md) sin tener
+fila en `planes` ni valor en el enum `plan_suscripcion` — asignárselo a un tenant habría fallado en
+runtime.
 
-| Aquí se documenta | En la base de datos hay |
-| :--- | :--- |
-| Starter $29.99 (1-3) | `basico` — "Plan Básico (Hasta 3 Empleados)", **$29.00**, límite 3 |
-| Pro $49.99 (4-8) | *no existe* — no hay plan intermedio, ni en `planes` ni en el enum |
-| Elite $79.99 (9+) | `premium` — "Plan Premium (Hasta 10 Empleados)", **$79.00**, límite 10 |
-| Plan Individual $6.00 (según `IDEAS_FUTURAS_EXPANSION_Y_SOLO_PRENEUR.md`) | el enum tiene `independiente`, pero **no hay fila en `planes`** |
+La migración `0023_planes_alineados_y_trial.sql` tomó este documento como fuente de verdad de precios
+y nombres. Estado real en `planes` hoy:
 
-Los 2 planes reales los siembra la migración `0008_superadmin_operatividad.sql`. Antes de publicar
-cualquier página de precios hay que decidir cuál de los dos lados es la verdad y alinear el otro —
-vender un "Plan Pro $49.99" que el SuperAdmin no puede asignar sería un problema el primer día.
+| Nivel comercial | `planes.id` | Precio | Límite de empleados |
+| :--- | :--- | ---: | ---: |
+| Individual | `independiente` | $6.00 | 1 |
+| Starter | `basico` | $29.99 | 3 |
+| Pro | `pro` | $49.99 | 8 |
+| Elite | `premium` | $79.99 | 999 (sin techo real) |
+
+Los ids de la base se conservaron (`basico`/`premium` no se renombraron a `starter`/`elite`) porque son
+los que referencia `barberias.plan_suscripcion` y el código; los nombres comerciales viven en
+`planes.nombre`. Al tocar precios, cambiar **los dos lados**: este documento y la tabla.

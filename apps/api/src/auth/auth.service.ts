@@ -3,6 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../database/schema';
+import { calcularFinDeTrial } from '../common/constants/suscripcion.constants';
 import { eq, and, inArray, sql } from 'drizzle-orm';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
@@ -44,6 +45,10 @@ export class AuthService {
         id: tenantId,
         nombreComercial: dto.nombreComercial,
         slug: dto.slug,
+        // Arranca en prueba gratis, sin tarjeta (Estrategia_Precios.md §2). `esPagante`
+        // queda en false hasta que el negocio efectivamente pague; el job de
+        // suscripciones suspende al vencimiento si sigue sin pagar.
+        trialTerminaEn: calcularFinDeTrial(),
       });
 
       await tx.insert(schema.usuarios).values({
