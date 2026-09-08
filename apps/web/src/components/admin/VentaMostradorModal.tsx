@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { X, DollarSign, CreditCard, QrCode, ShoppingBag, Plus, Minus, Package } from 'lucide-react';
+import { mensajeDeError } from '@/lib/errores';
+import { X, DollarSign, QrCode, ShoppingBag, Plus, Minus } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 
 interface VentaMostradorModalProps {
@@ -118,9 +119,9 @@ export function VentaMostradorModal({ isOpen, onClose, onSuccess }: VentaMostrad
 
       onSuccess();
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error procesando venta de mostrador:', err);
-      setError(err.message || 'Error al procesar la venta');
+      setError(mensajeDeError(err) || 'Error al procesar la venta');
     } finally {
       setIsLoading(false);
     }

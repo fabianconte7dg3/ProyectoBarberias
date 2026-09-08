@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { TrendingUp, Store, AlertOctagon, RefreshCw, DollarSign } from 'lucide-react';
@@ -29,9 +30,9 @@ export default function SuperAdminDashboard() {
     try {
       const data = await fetchApi<PlatformStats>('/super-admin/stats');
       setStats(data);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error cargando métricas de la plataforma:', err);
-      if (err.message?.includes('401') || err.message?.includes('403') || err.message?.includes('Token')) {
+      if (mensajeDeError(err)?.includes('401') || mensajeDeError(err)?.includes('403') || mensajeDeError(err)?.includes('Token')) {
         router.push('/super-admin/login');
       }
     } finally {

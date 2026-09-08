@@ -1,18 +1,22 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { usePlanes, etiquetaPlanCorta } from '@/hooks/usePlanes';
 import { Store, Search, RefreshCw, ExternalLink, Power } from 'lucide-react';
 import CrearNegocioModal from '@/components/super-admin/CrearNegocioModal';
 
+type PlanId = 'independiente' | 'basico' | 'pro' | 'premium';
+type EstadoTenant = 'activo' | 'suspendido_pago' | 'cancelado';
+
 interface TenantSummary {
   id: string;
   nombreComercial: string;
   slug: string;
-  planSuscripcion: 'independiente' | 'basico' | 'pro' | 'premium';
-  estadoBarberia: 'activo' | 'suspendido_pago' | 'cancelado';
+  planSuscripcion: PlanId;
+  estadoBarberia: EstadoTenant;
   bloqueadoPorPlataforma: boolean;
   adminEmail: string;
   adminNombre: string;
@@ -28,7 +32,7 @@ export default function SuperAdminTenantsPage() {
   const [tenants, setTenants] = useState<TenantSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [filterState, setFilterState] = useState<'todos' | 'activo' | 'suspendido_pago' | 'bloqueado_plataforma'>('todos');
+  const [filterState, setFilterState] = useState<'todos' | EstadoTenant | 'bloqueado_plataforma'>('todos');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [modalCrearOpen, setModalCrearOpen] = useState(false);
   const { planes, loading: planesLoading } = usePlanes();
@@ -38,9 +42,9 @@ export default function SuperAdminTenantsPage() {
     try {
       const data = await fetchApi<TenantSummary[]>('/super-admin/tenants');
       setTenants(data || []);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error cargando negocios:', err);
-      if (err.message?.includes('401') || err.message?.includes('403') || err.message?.includes('Token')) {
+      if (mensajeDeError(err)?.includes('401') || mensajeDeError(err)?.includes('403') || mensajeDeError(err)?.includes('Token')) {
         router.push('/super-admin/login');
       }
     } finally {
@@ -52,7 +56,7 @@ export default function SuperAdminTenantsPage() {
     loadTenants();
   }, []);
 
-  const handleCambiarEstado = async (tenantId: string, nuevoEstado: 'activo' | 'suspendido_pago' | 'cancelado') => {
+  const handleCambiarEstado = async (tenantId: string, nuevoEstado: EstadoTenant) => {
     setActionLoading(tenantId);
     try {
       await fetchApi(`/super-admin/tenants/${tenantId}/estado`, {
@@ -60,14 +64,14 @@ export default function SuperAdminTenantsPage() {
         body: JSON.stringify({ estado: nuevoEstado }),
       });
       await loadTenants();
-    } catch (err: any) {
-      alert('Error cambiando estado: ' + err.message);
+    } catch (err) {
+      alert('Error cambiando estado: ' + mensajeDeError(err));
     } finally {
       setActionLoading(null);
     }
   };
 
-  const handleCambiarPlan = async (tenantId: string, nuevoPlan: 'independiente' | 'basico' | 'pro' | 'premium') => {
+  const handleCambiarPlan = async (tenantId: string, nuevoPlan: PlanId) => {
     setActionLoading(tenantId);
     try {
       await fetchApi(`/super-admin/tenants/${tenantId}/plan`, {
@@ -75,8 +79,8 @@ export default function SuperAdminTenantsPage() {
         body: JSON.stringify({ plan: nuevoPlan }),
       });
       await loadTenants();
-    } catch (err: any) {
-      alert('Error cambiando plan: ' + err.message);
+    } catch (err) {
+      alert('Error cambiando plan: ' + mensajeDeError(err));
     } finally {
       setActionLoading(null);
     }
@@ -96,8 +100,8 @@ export default function SuperAdminTenantsPage() {
         body: JSON.stringify({ bloqueado: !bloqueadoActual }),
       });
       await loadTenants();
-    } catch (err: any) {
-      alert('Error ejecutando Kill Switch: ' + err.message);
+    } catch (err) {
+      alert('Error ejecutando Kill Switch: ' + mensajeDeError(err));
     } finally {
       setActionLoading(null);
     }
@@ -246,7 +250,7 @@ export default function SuperAdminTenantsPage() {
                       <select
                         value={t.planSuscripcion}
                         disabled={actionLoading === t.id || planesLoading}
-                        onChange={(e) => handleCambiarPlan(t.id, e.target.value as any)}
+                        onChange={(e) => handleCambiarPlan(t.id, e.target.value as PlanId)}
                         className="bg-background border border-border rounded-lg text-xs px-2.5 py-1 font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
                       >
                         {/* Catálogo desde GET /super-admin/planes. Si la carga falla, se deja
@@ -270,7 +274,7 @@ export default function SuperAdminTenantsPage() {
                         <select
                           value={t.estadoBarberia}
                           disabled={actionLoading === t.id}
-                          onChange={(e) => handleCambiarEstado(t.id, e.target.value as any)}
+                          onChange={(e) => handleCambiarEstado(t.id, e.target.value as EstadoTenant)}
                           className={`border rounded-lg text-xs px-2.5 py-1 font-extrabold focus:outline-none cursor-pointer ${
                             t.estadoBarberia === 'activo'
                               ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600'

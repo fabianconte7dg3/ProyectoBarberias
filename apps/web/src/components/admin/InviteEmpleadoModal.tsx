@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { X, UserPlus, CheckCircle2, AlertTriangle, Copy, Check } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { useTenant } from '@/lib/tenant-context';
@@ -44,9 +45,9 @@ export function InviteEmpleadoModal({ isOpen, tenantSlug, onClose, onSuccess }: 
       });
 
       setActivationToken(res.activationToken);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error invitando staff:', err);
-      setError(err.message || 'Error al invitar al integrante del equipo.');
+      setError(mensajeDeError(err) || 'Error al invitar al integrante del equipo.');
     } finally {
       setLoading(false);
     }

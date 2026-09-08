@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useParams, useRouter } from 'next/navigation';
-import { useAdminStore } from '@/lib/adminStore';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import {
@@ -128,7 +128,6 @@ export default function AdminDashboardPage() {
   const tenantSlug = params.tenantSlug as string;
   const { terminologiaEmpleado, terminologiaServicio, configWidgetsDestacados } = useTenant();
 
-  const currentUser = useAdminStore((state) => state.user);
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -164,16 +163,15 @@ export default function AdminDashboardPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-
   const loadDashboard = async (desde: string, hasta: string) => {
     setLoading(true);
     setError('');
     try {
       const res = await fetchApi<DashboardData>(`/reportes/dashboard?desde=${desde}&hasta=${hasta}`);
       setData(res);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error cargando métricas:', err);
-      setError(err.message || 'Error al conectar con el reporte de métricas.');
+      setError(mensajeDeError(err) || 'Error al conectar con el reporte de métricas.');
     } finally {
       setLoading(false);
     }
@@ -527,7 +525,7 @@ export default function AdminDashboardPage() {
                             <Cell key={`cell-${index}`} fill={COLORS_PRODUCTOS[index % COLORS_PRODUCTOS.length]} />
                           ))}
                         </Pie>
-                        <Tooltip formatter={(val: any) => [`$${Number(val).toFixed(2)}`, 'Recaudado']} />
+                        <Tooltip formatter={(val: unknown) => [`$${Number(val).toFixed(2)}`, 'Recaudado']} />
                         <Legend 
                           iconType="circle" 
                           wrapperStyle={{ fontSize: '11px', fontWeight: 'bold', paddingTop: '10px' }}
@@ -569,7 +567,7 @@ export default function AdminDashboardPage() {
                         <CartesianGrid strokeDasharray="3 3" opacity={0.1} />
                         <XAxis dataKey="nombreCompleto" stroke="#888888" fontSize={11} tickLine={false} />
                         <YAxis stroke="#888888" fontSize={11} tickLine={false} tickFormatter={(v) => `$${v}`} />
-                        <Tooltip contentStyle={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)', borderRadius: '12px', fontSize: '12px', fontWeight: 'bold' }} formatter={(v: any) => [`$${Number(v).toFixed(2)}`]} />
+                        <Tooltip contentStyle={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)', borderRadius: '12px', fontSize: '12px', fontWeight: 'bold' }} formatter={(v: unknown) => [`$${Number(v).toFixed(2)}`]} />
                         <Legend wrapperStyle={{ fontSize: '12px', fontWeight: 'bold' }} />
                         <Bar dataKey="facturadoServicios" stackId="a" fill="#3b82f6" name={`${terminologiaServicio}s ($)`} radius={[0, 0, 0, 0]} />
                         <Bar dataKey="facturadoProductos" stackId="a" fill="#10b981" name="Productos ($)" radius={[6, 6, 0, 0]} />

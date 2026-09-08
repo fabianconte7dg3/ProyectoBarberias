@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, Suspense } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { format } from 'date-fns';
 import { useBookingStore } from '@/lib/store';
@@ -70,9 +71,9 @@ function ConfirmarContent() {
           })
         });
         clienteId = nuevoCliente.id;
-      } catch (err: any) {
+      } catch (err) {
         console.error('Error asociando cliente en reserva pública:', err);
-        throw new Error(err.message || 'No se pudo asociar la ficha del cliente.');
+        throw new Error(mensajeDeError(err) || 'No se pudo asociar la ficha del cliente.');
       }
 
       // 2. Crear Cita Real en Backend (`POST /citas/publica`)
@@ -102,10 +103,10 @@ function ConfirmarContent() {
       router.replace(`/${tenantSlug}/reservar/confirmar?status=success`);
       setStatus('success');
 
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error al confirmar reserva:', error);
       setStatus('error');
-      setErrorMessage(error.message || 'Error al guardar la reserva en el calendario. Por favor intenta nuevamente.');
+      setErrorMessage(mensajeDeError(error) || 'Error al guardar la reserva en el calendario. Por favor intenta nuevamente.');
     }
   };
 

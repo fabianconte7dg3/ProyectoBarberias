@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { ShieldCheck, Lock, Mail, KeyRound, AlertTriangle, ArrowRight, CheckCircle2, Copy, Check } from 'lucide-react';
@@ -36,7 +37,7 @@ export default function SuperAdminSetupPage() {
         const setupData = await fetchApi<{ totpSecret: string; otpauthUrl: string }>('/super-admin/setup/iniciar');
         setTotpSecret(setupData.totpSecret);
         setOtpauthUrl(setupData.otpauthUrl);
-      } catch (err: any) {
+      } catch (err) {
         console.error('Error verificando estado de setup:', err);
       } finally {
         setCheckingStatus(false);
@@ -95,9 +96,9 @@ export default function SuperAdminSetupPage() {
       }
 
       router.push('/super-admin');
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error al completar setup de SuperAdmin:', err);
-      setError(err.message || 'Error al completar la instalación del SuperAdmin.');
+      setError(mensajeDeError(err) || 'Error al completar la instalación del SuperAdmin.');
     } finally {
       setLoading(false);
     }

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { ShieldCheck, Lock, Mail, ArrowRight, AlertTriangle, CheckCircle2 } from 'lucide-react';
@@ -46,9 +47,9 @@ export default function SuperAdminLoginPage() {
 
       setTempToken(res.tempToken);
       setStep(2);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error en Paso 1 SuperAdmin:', err);
-      setError(err.message || 'Credenciales de superadmin inválidas.');
+      setError(mensajeDeError(err) || 'Credenciales de superadmin inválidas.');
     } finally {
       setLoading(false);
     }
@@ -77,9 +78,9 @@ export default function SuperAdminLoginPage() {
 
       // Éxito: Redirigir a la Consola Super Admin
       router.push('/super-admin');
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error en Paso 2 TOTP:', err);
-      setError(err.message || 'Código 2FA incorrecto o expirado.');
+      setError(mensajeDeError(err) || 'Código 2FA incorrecto o expirado.');
     } finally {
       setLoading(false);
     }

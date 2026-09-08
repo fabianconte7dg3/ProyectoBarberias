@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useParams, useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import {
-  Search, Plus, UserCheck, AlertTriangle,
-  MessageSquare, Edit, Ban, RefreshCw, X,
+  Search, Plus, UserCheck, MessageSquare, Edit, Ban, RefreshCw, X,
 } from 'lucide-react';
 
 interface Cliente {
@@ -33,7 +33,6 @@ export default function AdminClientesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-
   // Filtros
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroMkt, setFiltroMkt] = useState<'todos' | 'ley81' | 'strikes' | 'bloqueados'>('todos');
@@ -56,13 +55,11 @@ export default function AdminClientesPage() {
   //    sesión causado por storage events de otras pestañas (ej. página de reservas)
   useAdminAuth({ tenantSlug });
 
-
   // Cargar datos al montar
   useEffect(() => {
     loadClientes();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
 
   const loadClientes = async () => {
     setLoading(true);
@@ -70,9 +67,9 @@ export default function AdminClientesPage() {
     try {
       const res = await fetchApi<Cliente[]>('/clientes');
       setClientesList(res);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error cargando clientes:', err);
-      setError(err.message || 'Error cargando la lista de clientes.');
+      setError(mensajeDeError(err) || 'Error cargando la lista de clientes.');
     } finally {
       setLoading(false);
     }
@@ -96,7 +93,7 @@ export default function AdminClientesPage() {
       try {
         const res = await fetchApi<{ fecha: string }[]>(`/clientes/${clienteId}/inasistencias`);
         setInasistenciasPorCliente((prev) => ({ ...prev, [clienteId]: res || [] }));
-      } catch (err: any) {
+      } catch (err) {
         console.error('Error cargando fechas de inasistencia:', err);
       }
     }
@@ -124,9 +121,9 @@ export default function AdminClientesPage() {
 
       setIsModalOpen(false);
       loadClientes();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error guardando cliente:', err);
-      setFormError(err.message || 'Error guardando datos del cliente.');
+      setFormError(mensajeDeError(err) || 'Error guardando datos del cliente.');
     } finally {
       setSaving(false);
     }
@@ -139,8 +136,8 @@ export default function AdminClientesPage() {
         body: JSON.stringify({ bloqueado: !c.bloqueado }),
       });
       loadClientes();
-    } catch (err: any) {
-      alert(err.message || 'Error al cambiar estado de bloqueo.');
+    } catch (err) {
+      alert(mensajeDeError(err) || 'Error al cambiar estado de bloqueo.');
     }
   };
 
@@ -151,8 +148,8 @@ export default function AdminClientesPage() {
         body: JSON.stringify({ aceptaMarketing: !c.aceptaMarketing }),
       });
       loadClientes();
-    } catch (err: any) {
-      alert(err.message || 'Error al actualizar preferencia Ley 81.');
+    } catch (err) {
+      alert(mensajeDeError(err) || 'Error al actualizar preferencia Ley 81.');
     }
   };
 
@@ -178,9 +175,6 @@ export default function AdminClientesPage() {
   const optInMktCount = clientesList.filter((c) => c.aceptaMarketing).length;
   const clientesFielesCount = clientesList.filter((c) => Number(c.totalGastado || 0) >= 50).length;
   const clientesStrikesCount = clientesList.filter((c) => c.ausenciasStrikes > 0).length;
-
-
-
 
   return (
     <div className="min-h-screen min-w-0 bg-background text-foreground flex flex-col font-sans">
@@ -321,7 +315,7 @@ export default function AdminClientesPage() {
                                 <span className="font-bold text-foreground block">{c.nombreCompleto || 'Cliente Registrado'}</span>
                                 {c.notasPreferencia && (
                                   <span className="text-[11px] text-muted-foreground italic truncate max-w-xs block">
-                                    "{c.notasPreferencia}"
+                                    &ldquo;{c.notasPreferencia}&rdquo;
                                   </span>
                                 )}
                               </div>
@@ -444,7 +438,7 @@ export default function AdminClientesPage() {
                       <tr>
                         <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground space-y-1">
                           <p className="font-semibold text-sm text-foreground">No se encontraron clientes con este filtro.</p>
-                          <p className="text-muted-foreground">Prueba modificando el término de búsqueda o seleccionando "Todos".</p>
+                          <p className="text-muted-foreground">Prueba modificando el término de búsqueda o seleccionando &ldquo;Todos&rdquo;.</p>
                         </td>
                       </tr>
                     )}

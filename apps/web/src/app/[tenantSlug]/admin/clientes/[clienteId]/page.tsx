@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useParams, useRouter } from 'next/navigation';
 import { useAdminStore } from '@/lib/adminStore';
 import { fetchApi } from '@/lib/api';
@@ -133,8 +134,8 @@ export default function PerfilClientePage() {
           .then((res) => setInasistencias(res || []))
           .catch(() => {});
       }
-    } catch (err: any) {
-      setError(err.message || 'Error cargando el cliente.');
+    } catch (err) {
+      setError(mensajeDeError(err) || 'Error cargando el cliente.');
     } finally {
       setLoading(false);
     }
@@ -145,7 +146,7 @@ export default function PerfilClientePage() {
     try {
       const res = await fetchApi<CitaHistorial[]>(`/clientes/${clienteId}/citas`);
       setCitasList(res || []);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error cargando historial de citas:', err);
     } finally {
       setLoadingCitas(false);
@@ -157,7 +158,7 @@ export default function PerfilClientePage() {
     try {
       const res = await fetchApi<Paciente[]>(`/pacientes?clienteId=${clienteId}`);
       setPacientesList(res || []);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error cargando pacientes:', err);
     } finally {
       setLoadingPacientes(false);
@@ -187,8 +188,8 @@ export default function PerfilClientePage() {
       setCliente(actualizado);
       setEditing(false);
       setSuccessMsg('Datos actualizados con éxito.');
-    } catch (err: any) {
-      setSaveError(err.message || 'Error guardando los datos.');
+    } catch (err) {
+      setSaveError(mensajeDeError(err) || 'Error guardando los datos.');
     } finally {
       setSaving(false);
     }
@@ -202,8 +203,8 @@ export default function PerfilClientePage() {
         body: JSON.stringify({ bloqueado: !cliente.bloqueado }),
       });
       setCliente(actualizado);
-    } catch (err: any) {
-      alert(err.message || 'Error al cambiar estado de bloqueo.');
+    } catch (err) {
+      alert(mensajeDeError(err) || 'Error al cambiar estado de bloqueo.');
     }
   };
 
@@ -216,8 +217,8 @@ export default function PerfilClientePage() {
       });
       setCliente(actualizado);
       setFormAceptaMkt(actualizado.aceptaMarketing);
-    } catch (err: any) {
-      alert(err.message || 'Error al actualizar preferencia Ley 81.');
+    } catch (err) {
+      alert(mensajeDeError(err) || 'Error al actualizar preferencia Ley 81.');
     }
   };
 
@@ -233,8 +234,8 @@ export default function PerfilClientePage() {
       });
       setCliente(actualizado);
       setSuccessMsg('Notas internas guardadas.');
-    } catch (err: any) {
-      setSaveError(err.message || 'Error guardando las notas.');
+    } catch (err) {
+      setSaveError(mensajeDeError(err) || 'Error guardando las notas.');
     } finally {
       setSavingNotas(false);
     }
@@ -266,8 +267,8 @@ export default function PerfilClientePage() {
       });
       resetFormPaciente();
       loadPacientes();
-    } catch (err: any) {
-      setPacienteErrorMsg(err.message || 'Error al registrar.');
+    } catch (err) {
+      setPacienteErrorMsg(mensajeDeError(err) || 'Error al registrar.');
     } finally {
       setSavingPaciente(false);
     }
@@ -283,7 +284,7 @@ export default function PerfilClientePage() {
       try {
         const res = await fetchApi<NotaClinicaMetadata[]>(`/notas-clinicas/metadata/paciente/${pacienteId}`);
         setNotasMetadataPorPaciente((prev) => ({ ...prev, [pacienteId]: res || [] }));
-      } catch (err: any) {
+      } catch (err) {
         console.error('Error cargando historial clínico (metadata):', err);
       }
     }
@@ -560,7 +561,7 @@ export default function PerfilClientePage() {
                       <ShieldCheck size={12} />
                       <span>Preferencias registradas</span>
                     </p>
-                    <p className="text-xs text-muted-foreground italic">"{cliente.notasPreferencia}"</p>
+                    <p className="text-xs text-muted-foreground italic">&ldquo;{cliente.notasPreferencia}&rdquo;</p>
                   </div>
                 )}
               </div>

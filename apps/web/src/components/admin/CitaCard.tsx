@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { format } from 'date-fns';
-import { CheckCircle2, Clock, MoreVertical, Phone, Scissors, User, AlertTriangle, XCircle, Play, DollarSign, Users } from 'lucide-react';
+import { Clock, MoreVertical, Phone, Scissors, User, AlertTriangle, XCircle, Play, DollarSign, Users } from 'lucide-react';
 
 export interface CitaAgenda {
   id: string;

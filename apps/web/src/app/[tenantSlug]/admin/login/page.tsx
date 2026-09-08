@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useParams, useRouter } from 'next/navigation';
 import { ProfileSelector } from '@/components/admin/ProfileSelector';
 import { NumpadLogin } from '@/components/admin/NumpadLogin';
@@ -36,7 +37,7 @@ export default function AdminLoginPage() {
         if (currentUser) {
           try {
             await fetchApi('/auth/me');
-          } catch (e) {
+          } catch {
             console.warn('La sesión expiró o es inválida, limpiando store local');
             logout();
           }
@@ -77,10 +78,10 @@ export default function AdminLoginPage() {
       // (Fase 6.5); admin/recepción siguen yendo a la agenda operativa.
       const destino = response.usuario.rol === 'empleado' ? 'mi-silla' : 'agenda';
       router.push(`/${tenantSlug}/admin/${destino}`);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Login error', err);
       setIsError(true);
-      setErrorMessage(err.message || 'PIN incorrecto');
+      setErrorMessage(mensajeDeError(err) || 'PIN incorrecto');
       setPin('');
     } finally {
       setIsLoading(false);
@@ -107,10 +108,10 @@ export default function AdminLoginPage() {
 
       login(response.usuario, tenantSlug);
       router.push(`/${tenantSlug}/admin/agenda`);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Admin login error', err);
       setIsError(true);
-      setErrorMessage(err.message || 'Credenciales inválidas de administrador');
+      setErrorMessage(mensajeDeError(err) || 'Credenciales inválidas de administrador');
     } finally {
       setIsLoading(false);
     }

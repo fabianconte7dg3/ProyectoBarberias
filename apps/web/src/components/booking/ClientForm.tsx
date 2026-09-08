@@ -14,7 +14,7 @@ export function ClientForm({ nombre, telefono, onChange }: Props) {
   if (telefono.length > 0) {
     try {
       isPhoneValid = parsePhoneNumberWithError(telefono, 'PA').isValid();
-    } catch (e) {
+    } catch {
       isPhoneValid = false;
     }
   }

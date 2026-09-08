@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
-import { useAdminStore } from '@/lib/adminStore';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import {
-  Plus, RefreshCw, AlertTriangle, Edit, Check, X, Package
+  Plus, RefreshCw, AlertTriangle, Edit, X, Package
 } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
@@ -25,7 +25,6 @@ export default function AdminProductosPage() {
   const params = useParams();
   const tenantSlug = params.tenantSlug as string;
 
-  const currentUser = useAdminStore((state) => state.user);
   const [productos, setProductos] = useState<Producto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -49,16 +48,15 @@ export default function AdminProductosPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-
   const loadProductos = async () => {
     setLoading(true);
     setError('');
     try {
       const res = await fetchApi<Producto[]>('/productos');
       setProductos(res);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error cargando productos:', err);
-      setError(err.message || 'Error al conectar con la API de productos.');
+      setError(mensajeDeError(err) || 'Error al conectar con la API de productos.');
     } finally {
       setLoading(false);
     }
@@ -119,8 +117,8 @@ export default function AdminProductosPage() {
 
       setIsModalOpen(false);
       loadProductos();
-    } catch (err: any) {
-      alert(err.message || 'Error al guardar producto');
+    } catch (err) {
+      alert(mensajeDeError(err) || 'Error al guardar producto');
     } finally {
       setSubmitting(false);
     }
@@ -133,8 +131,8 @@ export default function AdminProductosPage() {
         body: JSON.stringify({ activo: !prod.activo }),
       });
       loadProductos();
-    } catch (err: any) {
-      alert(err.message || 'Error al cambiar estado');
+    } catch (err) {
+      alert(mensajeDeError(err) || 'Error al cambiar estado');
     }
   };
 

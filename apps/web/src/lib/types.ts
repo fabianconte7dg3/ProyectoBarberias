@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { parse, isPast } from 'date-fns';
-import { toZonedTime } from 'date-fns-tz';
 import { parsePhoneNumberWithError } from 'libphonenumber-js';
 
 // MOCK: Tipos que posteriormente se autogenerarán desde OpenAPI (NestJS)
@@ -71,7 +70,7 @@ export const reservaClienteSchema = z.object({
       // Intentamos parsear asumiendo Panamá (+507) si no proveen código de país
       const phoneNumber = parsePhoneNumberWithError(val, 'PA');
       return phoneNumber.isValid();
-    } catch (e) {
+    } catch {
       return false;
     }
   }, {

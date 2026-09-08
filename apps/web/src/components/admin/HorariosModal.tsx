@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { X, Clock, Calendar, Save, Plus, Trash2, CheckCircle2, AlertTriangle, ShieldAlert } from 'lucide-react';
+import { mensajeDeError } from '@/lib/errores';
+import { X, Clock, Calendar, Save, Plus, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { useTenant } from '@/lib/tenant-context';
 
@@ -29,6 +30,17 @@ interface DiaState {
   horaFin: string;
   horaAlmuerzoInicio: string;
   horaAlmuerzoFin: string;
+}
+
+// Lo que devuelve GET /horarios/empleado/:id. Los horarios de almuerzo son opcionales:
+// el backend los deja en null cuando el empleado no tiene pausa configurada.
+interface HorarioApi {
+  diaSemana: string;
+  activo: boolean;
+  horaInicio?: string | null;
+  horaFin?: string | null;
+  horaAlmuerzoInicio?: string | null;
+  horaAlmuerzoFin?: string | null;
 }
 
 interface BloqueoItem {
@@ -76,8 +88,8 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
     setSuccessMsg('');
     try {
       const [resHorarios, resBloqueos] = await Promise.all([
-        fetchApi<any[]>(`/horarios/empleado/${empleadoId}`),
-        fetchApi<any[]>(`/horarios/bloqueos/${empleadoId}`),
+        fetchApi<HorarioApi[]>(`/horarios/empleado/${empleadoId}`),
+        fetchApi<BloqueoItem[]>(`/horarios/bloqueos/${empleadoId}`),
       ]);
 
       if (resHorarios && resHorarios.length > 0) {
@@ -106,9 +118,9 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
       }
 
       setBloqueos(resBloqueos || []);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error cargando horario de empleado:', err);
-      setError(err.message || 'Error al cargar horario.');
+      setError(mensajeDeError(err) || 'Error al cargar horario.');
     } finally {
       setLoading(false);
     }
@@ -153,9 +165,9 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
       });
 
       setSuccessMsg('Jornada laboral semanal guardada correctamente.');
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error guardando horario:', err);
-      setError(err.message || 'Error al guardar horario.');
+      setError(mensajeDeError(err) || 'Error al guardar horario.');
     } finally {
       setSaving(false);
     }
@@ -189,9 +201,9 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
       setBloqueoFin('');
       setBloqueoNotas('');
       loadHorarioAndBloqueos();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error creando bloqueo:', err);
-      setError(err.message || 'Error al crear bloqueo.');
+      setError(mensajeDeError(err) || 'Error al crear bloqueo.');
     } finally {
       setSaving(false);
     }

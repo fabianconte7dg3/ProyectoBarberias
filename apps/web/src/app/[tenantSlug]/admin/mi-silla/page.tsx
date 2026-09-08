@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
 import { format, differenceInMinutes } from 'date-fns';
 import { fetchApi } from '@/lib/api';
@@ -85,9 +86,9 @@ export default function MiSillaPage() {
         method: 'PATCH',
         body: JSON.stringify({ estado: nuevoEstado }),
       });
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error al cambiar estado de cita:', err);
-      alert(err.message || 'Error al cambiar estado');
+      alert(mensajeDeError(err) || 'Error al cambiar estado');
       setCitas((prev) => prev.map((c) => (c.id === citaId ? { ...c, estado: estadoAnterior } : c)));
     }
   };

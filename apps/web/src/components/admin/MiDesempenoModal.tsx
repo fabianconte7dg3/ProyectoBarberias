@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { X, Award, DollarSign, Scissors, ShoppingBag, RefreshCw, Calendar, CheckCircle2 } from 'lucide-react';
+import { mensajeDeError } from '@/lib/errores';
+import { X, Award, RefreshCw, Calendar } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 
 interface MiDesempenoData {
@@ -46,9 +47,9 @@ export function MiDesempenoModal({ isOpen, onClose }: MiDesempenoModalProps) {
     try {
       const res = await fetchApi<MiDesempenoData>('/reportes/mi-desempeno');
       setData(res);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error al cargar mi desempeño:', err);
-      setError(err.message || 'Error al obtener tus métricas personales.');
+      setError(mensajeDeError(err) || 'Error al obtener tus métricas personales.');
     } finally {
       setLoading(false);
     }

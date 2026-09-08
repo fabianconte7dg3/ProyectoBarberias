@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
@@ -100,9 +101,9 @@ export default function AdminFinanzasPage() {
     try {
       const res = await fetchApi<FinanzasData>(`/reportes/dashboard?desde=${desde}&hasta=${hasta}`);
       setData(res);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error cargando finanzas:', err);
-      setError(err.message || 'Error al conectar con el reporte financiero.');
+      setError(mensajeDeError(err) || 'Error al conectar con el reporte financiero.');
     } finally {
       setLoading(false);
     }
@@ -351,7 +352,7 @@ export default function AdminFinanzasPage() {
                   <YAxis stroke="#888888" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => `$${v}`} />
                   <Tooltip
                     contentStyle={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)', borderRadius: '12px', fontSize: '12px', fontWeight: 'bold' }}
-                    formatter={(value: any) => [`$${Number(value).toFixed(2)}`, 'Total Facturado']}
+                    formatter={(value: unknown) => [`$${Number(value).toFixed(2)}`, 'Total Facturado']}
                   />
                   <Area type="monotone" dataKey="total" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorTotal)" />
                 </AreaChart>
@@ -428,7 +429,7 @@ export default function AdminFinanzasPage() {
                         <Cell key={`cell-${index}`} fill={COLORS_METODOS_PAGO[index % COLORS_METODOS_PAGO.length]} />
                       ))}
                     </Pie>
-                    <Tooltip formatter={(val: any) => [`$${Number(val).toFixed(2)}`, 'Monto']} />
+                    <Tooltip formatter={(val: unknown) => [`$${Number(val).toFixed(2)}`, 'Monto']} />
                     <Legend
                       iconType="circle"
                       wrapperStyle={{ fontSize: '11px', fontWeight: 'bold', paddingTop: '10px' }}

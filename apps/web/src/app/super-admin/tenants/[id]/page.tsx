@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, use } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminStore } from '@/lib/adminStore';
@@ -47,8 +48,9 @@ interface TenantDetail {
     id: string;
     accion: string;
     tablaAfectada: string;
-    payloadAntes: any;
-    payloadDespues: any;
+    // jsonb del backend: forma libre. Solo se renderiza con JSON.stringify.
+    payloadAntes: unknown;
+    payloadDespues: unknown;
     createdAt: string;
   }>;
 }
@@ -67,9 +69,9 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
     try {
       const res = await fetchApi<TenantDetail>(`/super-admin/tenants/${id}`);
       setDetail(res);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error cargando detalle de tenant:', err);
-      setError(err.message || 'Error cargando detalle del negocio.');
+      setError(mensajeDeError(err) || 'Error cargando detalle del negocio.');
     } finally {
       setLoading(false);
     }
@@ -98,8 +100,8 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
 
       useAdminStore.getState().login(res.usuario, res.tenantSlug, { active: true, superAdminEmail: res.superAdminEmail });
       router.push(`/${res.tenantSlug}/admin/agenda`);
-    } catch (err: any) {
-      alert('Error al iniciar la impersonación: ' + err.message);
+    } catch (err) {
+      alert('Error al iniciar la impersonación: ' + mensajeDeError(err));
       setImpersonando(false);
     }
   };

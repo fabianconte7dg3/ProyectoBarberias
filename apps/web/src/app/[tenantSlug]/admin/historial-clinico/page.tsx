@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
@@ -42,8 +43,8 @@ export default function HistorialClinicoPage() {
       const res = await fetchApi<NotaClinicaPropia[]>('/notas-clinicas/mias');
       setNotas(res || []);
       setSelectedId((prev) => prev ?? (res && res.length > 0 ? res[0].id : null));
-    } catch (err: any) {
-      setError(err.message || 'Error al cargar tu historial clínico.');
+    } catch (err) {
+      setError(mensajeDeError(err) || 'Error al cargar tu historial clínico.');
     } finally {
       setLoading(false);
     }

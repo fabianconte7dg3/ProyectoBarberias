@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
-import { useAdminStore } from '@/lib/adminStore';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import {
-  UserPlus, Clock, Edit2, ShieldCheck, AlertTriangle, RefreshCw, Save, X, Scissors, Award, CheckCircle2, KeyRound
+  UserPlus, Clock, Edit2, ShieldCheck, AlertTriangle, RefreshCw, Save, CheckCircle2, KeyRound
 } from 'lucide-react';
 import { HorariosModal } from '@/components/admin/HorariosModal';
 import { InviteEmpleadoModal } from '@/components/admin/InviteEmpleadoModal';
@@ -29,8 +29,6 @@ export default function AdminEmpleadosPage() {
   const params = useParams();
   const tenantSlug = params.tenantSlug as string;
   const { nombreComercial, terminologiaEmpleado, terminologiaServicio } = useTenant();
-
-  const currentUser = useAdminStore((state) => state.user);
 
   const [staff, setStaff] = useState<UsuarioStaff[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,16 +54,15 @@ export default function AdminEmpleadosPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-
   const loadStaff = async () => {
     setLoading(true);
     setError('');
     try {
       const res = await fetchApi<UsuarioStaff[]>('/usuarios');
       setStaff(res || []);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error cargando lista de staff:', err);
-      setError(err.message || 'Error al obtener integrantes del equipo.');
+      setError(mensajeDeError(err) || 'Error al obtener integrantes del equipo.');
     } finally {
       setLoading(false);
     }
@@ -101,8 +98,8 @@ export default function AdminEmpleadosPage() {
       setSuccessMsg('Porcentajes de comisión actualizados correctamente.');
       setEditingUserId(null);
       loadStaff();
-    } catch (err: any) {
-      setError(err.message || 'Error al actualizar comisiones.');
+    } catch (err) {
+      setError(mensajeDeError(err) || 'Error al actualizar comisiones.');
     } finally {
       setSavingComision(false);
     }

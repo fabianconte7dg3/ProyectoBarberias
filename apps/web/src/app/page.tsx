@@ -1,5 +1,4 @@
 import Image from 'next/image';
-import Link from 'next/link';
 import {
   Calendar, CreditCard, TrendingUp, Boxes, MessageCircle, ArrowRight,
   Scissors, Sparkles, Droplets, PawPrint, Stethoscope, Wrench, Building2,

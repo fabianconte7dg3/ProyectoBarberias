@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { X, KeyRound, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 
@@ -46,9 +47,9 @@ export function ResetPinModal({ isOpen, usuario, onClose, onSuccess }: ResetPinM
         body: JSON.stringify({ nuevoPin }),
       });
       setSuccessMsg(res.message);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error reseteando PIN:', err);
-      setError(err.message || 'Error al resetear el PIN.');
+      setError(mensajeDeError(err) || 'Error al resetear el PIN.');
     } finally {
       setLoading(false);
     }

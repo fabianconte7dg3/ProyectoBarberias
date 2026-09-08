@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { usePlanes, etiquetaPlan } from '@/hooks/usePlanes';
 import { fetchApi } from '@/lib/api';
 import { Store, User, Mail, Link as LinkIcon, Check, Copy, AlertTriangle, X } from 'lucide-react';
@@ -89,9 +90,9 @@ export default function CrearNegocioModal({ isOpen, onClose, onSuccess }: CrearN
 
       setActivationUrl(res.activationUrl);
       onSuccess();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error al crear negocio:', err);
-      setError(err.message || 'Error al crear el negocio.');
+      setError(mensajeDeError(err) || 'Error al crear el negocio.');
     } finally {
       setLoading(false);
     }

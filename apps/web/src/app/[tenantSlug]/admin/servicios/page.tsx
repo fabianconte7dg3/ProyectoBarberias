@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
@@ -77,9 +78,9 @@ export default function AdminServiciosPage() {
       ]);
       setServicios(resServicios || []);
       setCombos(resCombos || []);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error cargando catálogo de servicios:', err);
-      setError(err.message || 'Error al conectar con la API de servicios.');
+      setError(mensajeDeError(err) || 'Error al conectar con la API de servicios.');
     } finally {
       setLoading(false);
     }
@@ -124,8 +125,8 @@ export default function AdminServiciosPage() {
 
       setIsModalOpen(false);
       loadData();
-    } catch (err: any) {
-      setError(err.message || `Error al guardar el ${terminologiaServicio.toLowerCase()}.`);
+    } catch (err) {
+      setError(mensajeDeError(err) || `Error al guardar el ${terminologiaServicio.toLowerCase()}.`);
     } finally {
       setSaving(false);
     }
@@ -138,8 +139,8 @@ export default function AdminServiciosPage() {
         body: JSON.stringify({ activo: !servicio.activo }),
       });
       loadData();
-    } catch (err: any) {
-      setError(err.message || 'Error al cambiar el estado.');
+    } catch (err) {
+      setError(mensajeDeError(err) || 'Error al cambiar el estado.');
     }
   };
 
@@ -193,9 +194,9 @@ export default function AdminServiciosPage() {
       setComboDuracion('');
       setComboServiciosSel({});
       loadData();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error creando combo:', err);
-      setError(err.message || 'Error al crear el combo.');
+      setError(mensajeDeError(err) || 'Error al crear el combo.');
     } finally {
       setSaving(false);
     }
@@ -207,8 +208,8 @@ export default function AdminServiciosPage() {
       await fetchApi(`/combos/${id}`, { method: 'DELETE' });
       setSuccessMsg('Combo desactivado.');
       loadData();
-    } catch (err: any) {
-      setError(err.message || 'Error al desactivar el combo.');
+    } catch (err) {
+      setError(mensajeDeError(err) || 'Error al desactivar el combo.');
     }
   };
 

@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useParams, useRouter } from 'next/navigation';
-import { useAdminStore } from '@/lib/adminStore';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import {
   Users, ShieldAlert, Plus, Edit2,
-  CheckCircle2, AlertTriangle, RefreshCw, Lock, Save, UserPlus, ShoppingBag, X, Clock, FileText, History, Calendar,
+  CheckCircle2, AlertTriangle, RefreshCw, Save, ShoppingBag, X, Clock, History, Calendar,
   Building2, Settings2, Image as ImageIcon
 } from 'lucide-react';
 import { HorariosModal } from '@/components/admin/HorariosModal';
@@ -32,8 +32,9 @@ interface AuditLog {
     nombreCompleto: string;
     rol: string;
   };
-  payloadAntes?: any;
-  payloadDespues?: any;
+  // jsonb del backend: forma libre. Solo se renderiza con JSON.stringify.
+  payloadAntes?: unknown;
+  payloadDespues?: unknown;
   ipOrigen?: string;
   createdAt: string;
 }
@@ -66,8 +67,6 @@ export default function AdminConfiguracionPage() {
   const tenantSlug = params.tenantSlug as string;
   const { terminologiaEmpleado, terminologiaServicio } = useTenant();
 
-  const currentUser = useAdminStore((state) => state.user);
-
   const [staff, setStaff] = useState<UsuarioStaff[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [historialBloqueos, setHistorialBloqueos] = useState<BloqueoHistorial[]>([]);
@@ -97,7 +96,6 @@ export default function AdminConfiguracionPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-
   const loadData = async () => {
     setLoading(true);
     setError('');
@@ -119,9 +117,9 @@ export default function AdminConfiguracionPage() {
         colorPrimario: resIdentidad.colorPrimario || '#b0004a',
         logoUrl: resIdentidad.logoUrl || '',
       });
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error cargando configuración:', err);
-      setError(err.message || 'Error al conectar con la configuración.');
+      setError(mensajeDeError(err) || 'Error al conectar con la configuración.');
     } finally {
       setLoading(false);
     }
@@ -147,8 +145,8 @@ export default function AdminConfiguracionPage() {
       });
       setIdentidad(res);
       setSuccessMsg('Identidad del negocio actualizada. Los cambios se reflejarán en el portal público al recargar.');
-    } catch (err: any) {
-      setError(err.message || 'Error al actualizar la identidad del negocio.');
+    } catch (err) {
+      setError(mensajeDeError(err) || 'Error al actualizar la identidad del negocio.');
     } finally {
       setSavingIdentidad(false);
     }
@@ -185,8 +183,8 @@ export default function AdminConfiguracionPage() {
       setSuccessMsg('Porcentajes de comisión (servicios y productos) actualizados exitosamente.');
       setEditingComisionUserId(null);
       loadData();
-    } catch (err: any) {
-      setError(err.message || 'Error al actualizar comisión.');
+    } catch (err) {
+      setError(mensajeDeError(err) || 'Error al actualizar comisión.');
     } finally {
       setSaving(false);
     }
@@ -210,8 +208,8 @@ export default function AdminConfiguracionPage() {
       setKillSwitchActivo(res.killSwitchActivo);
       setSuccessMsg(res.message);
       loadData();
-    } catch (err: any) {
-      setError(err.message || 'Error al cambiar Kill Switch.');
+    } catch (err) {
+      setError(mensajeDeError(err) || 'Error al cambiar Kill Switch.');
     } finally {
       setSaving(false);
     }

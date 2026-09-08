@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
 import { format } from 'date-fns';
 import { useAdminStore } from '@/lib/adminStore';
@@ -123,9 +124,9 @@ export default function AdminAgendaPage() {
         method: 'PATCH',
         body: JSON.stringify({ estado: nuevoEstado }),
       });
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error al cambiar estado de cita:', err);
-      alert(err.message || 'Error al cambiar estado');
+      alert(mensajeDeError(err) || 'Error al cambiar estado');
       
       // Rollback visual si el backend falla o rechaza la acción
       setCitas((prev) =>

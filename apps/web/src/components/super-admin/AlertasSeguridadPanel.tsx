@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { fetchApi } from '@/lib/api';
 import { ShieldCheck, AlertTriangle, ShieldAlert, CheckCircle2, RefreshCw } from 'lucide-react';
 
@@ -10,7 +11,8 @@ export interface AlertaSeguridad {
   tipo: string;
   nivel: 'info' | 'warning' | 'critical';
   mensaje: string;
-  metadatos?: any;
+  // jsonb del backend: forma libre. Solo se renderiza con JSON.stringify.
+  metadatos?: unknown;
   atendida: boolean;
   createdAt: string;
 }
@@ -45,8 +47,8 @@ export default function AlertasSeguridadPanel() {
         method: 'PATCH',
       });
       await loadAlertas();
-    } catch (err: any) {
-      alert('Error al actualizar alerta: ' + err.message);
+    } catch (err) {
+      alert('Error al actualizar alerta: ' + mensajeDeError(err));
     } finally {
       setActionLoading(null);
     }
@@ -147,7 +149,7 @@ export default function AlertasSeguridadPanel() {
                   )}
                 </div>
                 <p className="text-sm font-medium text-foreground">{alerta.mensaje}</p>
-                {alerta.metadatos && (
+                {alerta.metadatos != null && (
                   <pre className="text-[11px] text-muted-foreground font-mono bg-muted/60 p-2 rounded border border-border overflow-x-auto max-w-xl">
                     {JSON.stringify(alerta.metadatos, null, 2)}
                   </pre>

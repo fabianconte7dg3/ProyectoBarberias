@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, Suspense } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
-import { KeyRound, ShieldCheck, CheckCircle2, AlertTriangle, ArrowRight, Scissors } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, ArrowRight, Scissors } from 'lucide-react';
 
 function ActivarContent() {
   const router = useRouter();
@@ -51,9 +52,9 @@ function ActivarContent() {
       }
 
       setActivated(true);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error al activar cuenta:', err);
-      setError(err.message || 'El enlace de activación ha expirado o es inválido.');
+      setError(mensajeDeError(err) || 'El enlace de activación ha expirado o es inválido.');
     } finally {
       setSubmitting(false);
     }

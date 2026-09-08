@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, use } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { ShieldCheck, Lock, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
@@ -41,9 +42,9 @@ export default function ActivarAdminPage({ params }: { params: Promise<{ tenantS
       });
 
       setExito(true);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error al activar cuenta de admin:', err);
-      setError(err.message || 'El token de activación es inválido o ha expirado.');
+      setError(mensajeDeError(err) || 'El token de activación es inválido o ha expirado.');
     } finally {
       setLoading(false);
     }

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { X, UserPlus, Phone, Calendar, Clock, PawPrint, Users, Trash2, AlertTriangle } from 'lucide-react';
 import { format } from 'date-fns';
 import { fetchApi } from '@/lib/api';
@@ -172,7 +173,7 @@ export function QuickWalkInModal({
           body: JSON.stringify({ nombreCompleto, telefonoWhatsapp }),
         });
         clienteId = nuevoCliente.id;
-      } catch (err: any) {
+      } catch (err) {
         // Si el cliente ya existe (409 Conflict), buscar por teléfono
         const resultados = await fetchApi<{ id: string }[]>(`/clientes?q=${encodeURIComponent(telefonoWhatsapp)}`);
         if (resultados.length > 0) {
@@ -228,9 +229,9 @@ export function QuickWalkInModal({
 
       onSuccess();
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error al agendar cita manual:', err);
-      setError(err.message || 'Error al agendar la cita');
+      setError(mensajeDeError(err) || 'Error al agendar la cita');
     } finally {
       setIsLoading(false);
     }

@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
-import { useAdminStore } from '@/lib/adminStore';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import {
@@ -19,14 +19,14 @@ interface ReporteImportacion {
   errores: Array<{ fila: number; identificador: string; motivo: string }>;
 }
 
+type TipoImportacion = 'clientes' | 'productos';
+
 export default function AdminDatosPage() {
   const params = useParams();
   const tenantSlug = params.tenantSlug as string;
 
-  const currentUser = useAdminStore((state) => state.user);
-
   // Estados de Formulario de Importación
-  const [tipoImportacion, setTipoImportacion] = useState<'clientes' | 'productos'>('clientes');
+  const [tipoImportacion, setTipoImportacion] = useState<TipoImportacion>('clientes');
   const [csvText, setCsvText] = useState('');
   const [fileSelected, setFileSelected] = useState<File | null>(null);
   const [importing, setImporting] = useState(false);
@@ -37,8 +37,6 @@ export default function AdminDatosPage() {
   const [exporting, setExporting] = useState(false);
 
   useAdminAuth({ tenantSlug, requiredRole: 'admin' });
-
-
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -75,9 +73,9 @@ export default function AdminDatosPage() {
       });
 
       setReporteResult(res);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error en importación:', err);
-      setErrorMessage(err.message || 'Error procesando la importación.');
+      setErrorMessage(mensajeDeError(err) || 'Error procesando la importación.');
     } finally {
       setImporting(false);
     }
@@ -164,7 +162,7 @@ export default function AdminDatosPage() {
                 </label>
                 <select
                   value={tipoImportacion}
-                  onChange={(e) => setTipoImportacion(e.target.value as any)}
+                  onChange={(e) => setTipoImportacion(e.target.value as TipoImportacion)}
                   className="w-full px-3.5 py-2.5 bg-secondary/50 border border-border rounded-xl text-xs font-bold text-foreground"
                 >
                   <option value="clientes">Base de Clientes & Contactos</option>

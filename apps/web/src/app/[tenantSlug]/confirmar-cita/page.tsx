@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, Suspense } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useSearchParams } from 'next/navigation';
 import { CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
 import { fetchPublic } from '@/lib/api';
@@ -32,9 +33,9 @@ function ConfirmarCitaContent() {
       method: 'POST',
     })
       .then(() => setStatus('success'))
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         setStatus('error');
-        setErrorMessage(err.message || 'El enlace de confirmación es inválido o ya expiró.');
+        setErrorMessage(mensajeDeError(err, 'El enlace de confirmación es inválido o ya expiró.'));
       });
   }, [citaId, token]);
 

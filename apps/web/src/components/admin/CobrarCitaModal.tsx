@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { X, DollarSign, CreditCard, QrCode, HeartHandshake, Package, Plus, Minus, ShoppingBag, Stethoscope, Users } from 'lucide-react';
+import { mensajeDeError } from '@/lib/errores';
+import { X, DollarSign, CreditCard, QrCode, HeartHandshake, Plus, Minus, ShoppingBag, Stethoscope, Users } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { CitaAgenda } from './CitaCard';
 import { useTenant } from '@/lib/tenant-context';
@@ -175,9 +176,9 @@ export function CobrarCitaModal({ cita, citasDelGrupo, isOpen, onClose, onSucces
 
       onSuccess();
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error procesando cobro:', err);
-      setError(err.message || 'Error al procesar el pago');
+      setError(mensajeDeError(err) || 'Error al procesar el pago');
     } finally {
       setIsLoading(false);
     }

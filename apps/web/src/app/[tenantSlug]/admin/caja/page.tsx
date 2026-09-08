@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { mensajeDeError } from '@/lib/errores';
 import { useParams, useRouter } from 'next/navigation';
-import { useAdminStore } from '@/lib/adminStore';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import {
-  DollarSign, Lock, AlertTriangle, CheckCircle2,
-  HelpCircle, Receipt, ShieldAlert, Sparkles, RefreshCw
+  Lock, AlertTriangle, CheckCircle2,
+  Receipt, ShieldAlert, Sparkles, RefreshCw
 } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
@@ -21,8 +21,6 @@ export default function AdminCajaPage() {
   const params = useParams();
   const router = useRouter();
   const tenantSlug = params.tenantSlug as string;
-
-  const currentUser = useAdminStore((state) => state.user);
 
   const [balance, setBalance] = useState<BalanceState | null>(null);
   const [efectivoDeclarado, setEfectivoDeclarado] = useState<string>('');
@@ -41,16 +39,15 @@ export default function AdminCajaPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-
   const fetchBalance = async () => {
     setLoading(true);
     setError('');
     try {
       const data = await fetchApi<BalanceState>('/caja/balance');
       setBalance(data);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error al cargar balance de caja:', err);
-      setError(err.message || 'Error al conectar con la caja');
+      setError(mensajeDeError(err) || 'Error al conectar con la caja');
     } finally {
       setLoading(false);
     }
@@ -92,9 +89,9 @@ export default function AdminCajaPage() {
       setTimeout(() => {
         router.push(`/${tenantSlug}/admin/agenda`);
       }, 2000);
-    } catch (err: any) {
+    } catch (err) {
       console.error('Error al cerrar caja:', err);
-      setError(err.message || 'Error al ejecutar cierre de caja');
+      setError(mensajeDeError(err) || 'Error al ejecutar cierre de caja');
       setSubmitting(false);
     }
   };
