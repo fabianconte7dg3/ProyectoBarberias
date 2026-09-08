@@ -13,12 +13,20 @@ export class CustomThrottlerGuard extends ThrottlerGuard {
     const url = req.url || '';
     const ip = req.ip || req.headers['x-forwarded-for'] || 'unknown';
 
-    if (url.includes('/super-admin')) {
+    // Dos superficies valen una alerta persistida: la consola SuperAdmin y los
+    // logins. El resto (429 de navegacion normal) solo devuelve el error, para no
+    // llenar alertas_seguridad de ruido.
+    const esLogin = url.includes('/auth/login/');
+    const esSuperAdmin = url.includes('/super-admin');
+
+    if (esSuperAdmin || esLogin) {
       try {
         await this.db.insert(schema.alertasSeguridad).values({
-          tipo: 'rate_limit_superadmin',
+          tipo: esSuperAdmin ? 'rate_limit_superadmin' : 'rate_limit_login',
           nivel: 'warning',
-          mensaje: `Límite de tasa excedido en Consola SuperAdmin (${url}) desde IP: ${ip}`,
+          mensaje: esSuperAdmin
+            ? `Límite de tasa excedido en Consola SuperAdmin (${url}) desde IP: ${ip}`
+            : `Posible fuerza bruta: límite de intentos de login excedido en ${url} desde IP: ${ip}`,
           metadatos: { url, ip, timestamp: new Date().toISOString() },
         });
       } catch (err) {

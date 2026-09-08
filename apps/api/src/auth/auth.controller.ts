@@ -5,6 +5,7 @@ import { LoginAdminDto } from './dto/login-admin.dto';
 import { LoginStaffDto } from './dto/login-staff.dto';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
+import { Throttle } from '@nestjs/throttler';
 import type { Response, Request } from 'express';
 
 @Controller('auth')
@@ -17,6 +18,9 @@ export class AuthController {
     return this.authService.registerBarberia(dto);
   }
 
+  // Umbral estricto contra fuerza bruta: 5 intentos por minuto por IP, frente a
+  // los 120/min globales de app.module.ts.
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Public()
   @HttpCode(HttpStatus.OK)
   @Post('login/admin')
@@ -60,6 +64,9 @@ export class AuthController {
     return { message: 'Logout exitoso' };
   }
 
+  // Igual que login/admin, y aqui importa mas todavia: el PIN es de 4 digitos
+  // (10.000 combinaciones), asi que sin rate limiting es fuerza bruta trivial.
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Public()
   @HttpCode(HttpStatus.OK)
   @Post('login/staff')

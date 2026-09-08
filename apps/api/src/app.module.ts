@@ -18,6 +18,7 @@ import { CombosModule } from './combos/combos.module';
 import { HorariosModule } from './horarios/horarios.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
+import { CustomThrottlerGuard } from './common/guards/custom-throttler.guard';
 import { CitasModule } from './citas/citas.module';
 import { TransaccionesModule } from './transacciones/transacciones.module';
 import { YappyModule } from './yappy/yappy.module';
@@ -38,9 +39,13 @@ import { KillSwitchGuard } from './common/guards/kill-switch.guard';
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     EventEmitterModule.forRoot(),
+    // Limite global por IP. Deliberadamente holgado: el panel admin hace varias
+    // llamadas por pantalla y el limite anterior (10/min) habria devuelto 429 en
+    // uso normal. Los endpoints sensibles (login admin/staff) lo aprietan a 5/min
+    // con @Throttle en su propio controller.
     ThrottlerModule.forRoot([{
       ttl: 60000,
-      limit: 10,
+      limit: 120,
     }]),
     BullModule.forRootAsync({
       imports: [ConfigModule],
@@ -81,6 +86,15 @@ import { KillSwitchGuard } from './common/guards/kill-switch.guard';
     {
       provide: APP_INTERCEPTOR,
       useClass: TenantInterceptor,
+    },
+    // Orden de guards = orden de registro. El throttler va primero para que el
+    // rate limiting se aplique antes de tocar la DB (JwtAuthGuard, KillSwitchGuard
+    // y RolesGuard consultan Postgres). Hasta ahora CustomThrottlerGuard existia
+    // pero no estaba registrado en ningun lado: ThrottlerModule.forRoot por si solo
+    // no aplica ningun guard, asi que el rate limiting estaba inactivo.
+    {
+      provide: APP_GUARD,
+      useClass: CustomThrottlerGuard,
     },
     {
       provide: APP_GUARD,
