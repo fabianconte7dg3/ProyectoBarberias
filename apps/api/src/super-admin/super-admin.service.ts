@@ -1,4 +1,11 @@
-import { Injectable, Inject, UnauthorizedException, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  Inject,
+  UnauthorizedException,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -6,9 +13,16 @@ import * as schema from '../database/schema';
 import { eq, and, sql, desc } from 'drizzle-orm';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
-import { verificarCodigoTotp, cifrarSecret, generarSecretBase32 } from './totp.util';
+import {
+  verificarCodigoTotp,
+  cifrarSecret,
+  generarSecretBase32,
+} from './totp.util';
 import { runInTenantScope } from '../database/tenant/tenant.utils';
-import { calcularFinDeTrial, diasRestantesDeTrial } from '../common/constants/suscripcion.constants';
+import {
+  calcularFinDeTrial,
+  diasRestantesDeTrial,
+} from '../common/constants/suscripcion.constants';
 import { AuditService } from '../audit/audit.service';
 import { CreateTenantDto } from './dto/create-tenant.dto';
 import { ActivateAdminDto } from './dto/activate-admin.dto';
@@ -21,20 +35,69 @@ export { CreateTenantDto, ActivateAdminDto };
  * Industrias sin sujeto-paciente propio (barbería, salón, etc.) quedan en [].
  * Ver docs/02-arquitectura-y-db/Plan_Multi_Industria_Fase3_DatosPorVertical.md §3.4.
  */
-const PLANTILLA_CAMPOS_PERSONALIZADOS_POR_INDUSTRIA: Record<string, unknown[]> = {
-  veterinaria: [
-    { entidad: 'paciente', clave: 'especie', etiqueta: 'Especie', tipo: 'texto', requerido: true },
-    { entidad: 'paciente', clave: 'raza', etiqueta: 'Raza', tipo: 'texto', requerido: false },
-    { entidad: 'paciente', clave: 'peso_kg', etiqueta: 'Peso (kg)', tipo: 'numero', requerido: false },
-    { entidad: 'paciente', clave: 'alergias', etiqueta: 'Alergias conocidas', tipo: 'texto', requerido: false },
-  ],
-  clinica_medica: [
-    { entidad: 'paciente', clave: 'fecha_nacimiento', etiqueta: 'Fecha de nacimiento', tipo: 'fecha', requerido: false },
-    { entidad: 'paciente', clave: 'tipo_sangre', etiqueta: 'Tipo de sangre', tipo: 'texto', requerido: false },
-    { entidad: 'paciente', clave: 'alergias', etiqueta: 'Alergias conocidas', tipo: 'texto', requerido: false },
-    { entidad: 'paciente', clave: 'seguro_medico', etiqueta: 'Seguro médico', tipo: 'texto', requerido: false },
-  ],
-};
+const PLANTILLA_CAMPOS_PERSONALIZADOS_POR_INDUSTRIA: Record<string, unknown[]> =
+  {
+    veterinaria: [
+      {
+        entidad: 'paciente',
+        clave: 'especie',
+        etiqueta: 'Especie',
+        tipo: 'texto',
+        requerido: true,
+      },
+      {
+        entidad: 'paciente',
+        clave: 'raza',
+        etiqueta: 'Raza',
+        tipo: 'texto',
+        requerido: false,
+      },
+      {
+        entidad: 'paciente',
+        clave: 'peso_kg',
+        etiqueta: 'Peso (kg)',
+        tipo: 'numero',
+        requerido: false,
+      },
+      {
+        entidad: 'paciente',
+        clave: 'alergias',
+        etiqueta: 'Alergias conocidas',
+        tipo: 'texto',
+        requerido: false,
+      },
+    ],
+    clinica_medica: [
+      {
+        entidad: 'paciente',
+        clave: 'fecha_nacimiento',
+        etiqueta: 'Fecha de nacimiento',
+        tipo: 'fecha',
+        requerido: false,
+      },
+      {
+        entidad: 'paciente',
+        clave: 'tipo_sangre',
+        etiqueta: 'Tipo de sangre',
+        tipo: 'texto',
+        requerido: false,
+      },
+      {
+        entidad: 'paciente',
+        clave: 'alergias',
+        etiqueta: 'Alergias conocidas',
+        tipo: 'texto',
+        requerido: false,
+      },
+      {
+        entidad: 'paciente',
+        clave: 'seguro_medico',
+        etiqueta: 'Seguro médico',
+        tipo: 'texto',
+        requerido: false,
+      },
+    ],
+  };
 
 /**
  * Multi-industria (Fase 2.2): plantilla inicial de widgets destacados del dashboard por
@@ -43,8 +106,16 @@ const PLANTILLA_CAMPOS_PERSONALIZADOS_POR_INDUSTRIA: Record<string, unknown[]> =
  * individual — ver Plan_Multi_Industria_Fase4_CombosGruposTemplates.md §1.
  */
 const PLANTILLA_WIDGETS_POR_INDUSTRIA: Record<string, string[]> = {
-  veterinaria: ['pacientes_activos', 'revisiones_proximas', 'produccion_empleado'],
-  clinica_medica: ['pacientes_activos', 'revisiones_proximas', 'produccion_empleado'],
+  veterinaria: [
+    'pacientes_activos',
+    'revisiones_proximas',
+    'produccion_empleado',
+  ],
+  clinica_medica: [
+    'pacientes_activos',
+    'revisiones_proximas',
+    'produccion_empleado',
+  ],
 };
 const PLANTILLA_WIDGETS_DEFAULT = ['produccion_empleado', 'top_servicios'];
 
@@ -57,7 +128,9 @@ export class SuperAdminService {
   ) {}
 
   async checkSetupStatus() {
-    const result = await this.db.execute(sql`SELECT count(*)::int as total FROM plataforma_admins WHERE activo = true`);
+    const result = await this.db.execute(
+      sql`SELECT count(*)::int as total FROM plataforma_admins WHERE activo = true`,
+    );
     const total = (result.rows[0] as any)?.total || 0;
     return { necesitaSetup: total === 0 };
   }
@@ -65,21 +138,32 @@ export class SuperAdminService {
   async iniciarSetup() {
     const status = await this.checkSetupStatus();
     if (!status.necesitaSetup) {
-      throw new BadRequestException('El setup inicial del SuperAdmin ya fue completado.');
+      throw new BadRequestException(
+        'El setup inicial del SuperAdmin ya fue completado.',
+      );
     }
     const totpSecret = generarSecretBase32();
     const otpauthUrl = `otpauth://totp/Volumetrix%20SaaS:SuperAdmin?secret=${totpSecret}&issuer=Volumetrix`;
     return { totpSecret, otpauthUrl };
   }
 
-  async completarSetup(data: { email: string; password: string; totpSecret: string; codigoTotp: string }) {
+  async completarSetup(data: {
+    email: string;
+    password: string;
+    totpSecret: string;
+    codigoTotp: string;
+  }) {
     const status = await this.checkSetupStatus();
     if (!status.necesitaSetup) {
-      throw new BadRequestException('El setup inicial del SuperAdmin ya fue completado.');
+      throw new BadRequestException(
+        'El setup inicial del SuperAdmin ya fue completado.',
+      );
     }
 
     if (!data.email || !data.password || data.password.length < 8) {
-      throw new BadRequestException('El correo y una contraseña de al menos 8 caracteres son requeridos.');
+      throw new BadRequestException(
+        'El correo y una contraseña de al menos 8 caracteres son requeridos.',
+      );
     }
 
     const secretCifrado = cifrarSecret(data.totpSecret);
@@ -91,13 +175,16 @@ export class SuperAdminService {
 
     const passwordHash = await bcrypt.hash(data.password, 10);
 
-    const [nuevoAdmin] = (await this.db.insert(schema.plataformaAdmins).values({
-      email: data.email.trim().toLowerCase(),
-      passwordHash,
-      totpSecretCifrado: secretCifrado,
-      totpHabilitado: true,
-      activo: true,
-    }).returning()) as any[];
+    const [nuevoAdmin] = (await this.db
+      .insert(schema.plataformaAdmins)
+      .values({
+        email: data.email.trim().toLowerCase(),
+        passwordHash,
+        totpSecretCifrado: secretCifrado,
+        totpHabilitado: true,
+        activo: true,
+      })
+      .returning()) as any[];
 
     const payload = {
       sub: nuevoAdmin.id,
@@ -109,8 +196,13 @@ export class SuperAdminService {
     const accessToken = this.jwtService.sign(payload, { expiresIn: '12h' });
 
     return {
-      message: 'Setup inicial del SuperAdmin completado con éxito. ¡Bienvenido a Volumetrix SaaS!',
-      usuario: { id: nuevoAdmin.id, email: nuevoAdmin.email, rol: 'superadmin' },
+      message:
+        'Setup inicial del SuperAdmin completado con éxito. ¡Bienvenido a Volumetrix SaaS!',
+      usuario: {
+        id: nuevoAdmin.id,
+        email: nuevoAdmin.email,
+        rol: 'superadmin',
+      },
       accessToken,
     };
   }
@@ -124,7 +216,7 @@ export class SuperAdminService {
   private async registrarYNotificarAlertaCriticaSuperAdmin(
     tipo: string,
     mensaje: string,
-    metadatos: Record<string, any>
+    metadatos: Record<string, any>,
   ) {
     try {
       await this.db.insert(schema.alertasSeguridad).values({
@@ -150,9 +242,13 @@ FECHA: ${new Date().toISOString()}
   /**
    * Paso 1: Validar Email + Password de la tabla plataforma_admins (fuera de RLS)
    */
-  async iniciarLogin(email: string, password: string, reqInfo?: { ip?: string; userAgent?: string }) {
+  async iniciarLogin(
+    email: string,
+    password: string,
+    reqInfo?: { ip?: string; userAgent?: string },
+  ) {
     const result = await this.db.execute(
-      sql`SELECT * FROM plataforma_admins WHERE email = ${email} AND activo = true`
+      sql`SELECT * FROM plataforma_admins WHERE email = ${email} AND activo = true`,
     );
     const admin = result.rows[0] as any;
 
@@ -163,7 +259,7 @@ FECHA: ${new Date().toISOString()}
       await this.registrarYNotificarAlertaCriticaSuperAdmin(
         'login_fallido_superadmin',
         `Intento de login fallido a SuperAdmin con email no registrado o inactivo: ${email}`,
-        { email, ip, userAgent, timestamp: new Date().toISOString() }
+        { email, ip, userAgent, timestamp: new Date().toISOString() },
       );
       throw new UnauthorizedException('Credenciales inválidas de plataforma.');
     }
@@ -180,7 +276,7 @@ FECHA: ${new Date().toISOString()}
       await this.registrarYNotificarAlertaCriticaSuperAdmin(
         'login_fallido_superadmin',
         `Intento de login fallido a SuperAdmin (contraseña incorrecta) para el email: ${email}`,
-        { email, ip, userAgent, timestamp: new Date().toISOString() }
+        { email, ip, userAgent, timestamp: new Date().toISOString() },
       );
       throw new UnauthorizedException('Credenciales inválidas de plataforma.');
     }
@@ -188,7 +284,7 @@ FECHA: ${new Date().toISOString()}
     // Emitir token temporal de validación 2FA (expira en 5 minutos)
     const tempToken = this.jwtService.sign(
       { sub: admin.id, email: admin.email, type: 'mfa_pending' },
-      { expiresIn: '5m' }
+      { expiresIn: '5m' },
     );
 
     return {
@@ -201,12 +297,18 @@ FECHA: ${new Date().toISOString()}
   /**
    * Paso 2: Validar TOTP de 6 dígitos y emitir JWT oficial con rol: 'superadmin'
    */
-  async verificarTotp(tempToken: string, codigoTotp: string, reqInfo?: { ip?: string; userAgent?: string }) {
+  async verificarTotp(
+    tempToken: string,
+    codigoTotp: string,
+    reqInfo?: { ip?: string; userAgent?: string },
+  ) {
     let payload: any;
     try {
       payload = this.jwtService.verify(tempToken);
     } catch (err) {
-      throw new UnauthorizedException('El token temporal de autenticación ha expirado. Inicia sesión nuevamente.');
+      throw new UnauthorizedException(
+        'El token temporal de autenticación ha expirado. Inicia sesión nuevamente.',
+      );
     }
 
     if (payload.type !== 'mfa_pending') {
@@ -214,7 +316,7 @@ FECHA: ${new Date().toISOString()}
     }
 
     const result = await this.db.execute(
-      sql`SELECT * FROM plataforma_admins WHERE id = ${payload.sub} AND activo = true`
+      sql`SELECT * FROM plataforma_admins WHERE id = ${payload.sub} AND activo = true`,
     );
     const admin = result.rows[0] as any;
 
@@ -222,20 +324,33 @@ FECHA: ${new Date().toISOString()}
       throw new UnauthorizedException('Administrador no encontrado.');
     }
 
-    const isTotpValid = verificarCodigoTotp(admin.totp_secret_cifrado, codigoTotp);
+    const isTotpValid = verificarCodigoTotp(
+      admin.totp_secret_cifrado,
+      codigoTotp,
+    );
     if (!isTotpValid) {
       await this.registrarYNotificarAlertaCriticaSuperAdmin(
         'totp_fallido_superadmin',
         `Código 2FA TOTP incorrecto en intento de login para SuperAdmin: ${admin.email}`,
-        { email: admin.email, ip: reqInfo?.ip || 'unknown', userAgent: reqInfo?.userAgent || 'unknown', timestamp: new Date().toISOString() }
+        {
+          email: admin.email,
+          ip: reqInfo?.ip || 'unknown',
+          userAgent: reqInfo?.userAgent || 'unknown',
+          timestamp: new Date().toISOString(),
+        },
       );
       throw new UnauthorizedException('Código 2FA incorrecto o expirado.');
     }
 
     // Emisión del JWT oficial con rol superadmin
     const accessToken = this.jwtService.sign(
-      { sub: admin.id, email: admin.email, rol: 'superadmin', type: 'superadmin_access' },
-      { expiresIn: '12h' }
+      {
+        sub: admin.id,
+        email: admin.email,
+        rol: 'superadmin',
+        type: 'superadmin_access',
+      },
+      { expiresIn: '12h' },
     );
 
     return {
@@ -253,7 +368,9 @@ FECHA: ${new Date().toISOString()}
    * Obtener Estadísticas Globales vía función SQL SECURITY DEFINER
    */
   async obtenerEstadisticas() {
-    const result = await this.db.execute(sql`SELECT * FROM get_platform_stats()`);
+    const result = await this.db.execute(
+      sql`SELECT * FROM get_platform_stats()`,
+    );
     const row = result.rows[0] as any;
 
     return {
@@ -271,7 +388,9 @@ FECHA: ${new Date().toISOString()}
    * Obtener Resumen de Tenants vía función SQL SECURITY DEFINER
    */
   async listarTenants() {
-    const result = await this.db.execute(sql`SELECT * FROM get_all_tenants_summary()`);
+    const result = await this.db.execute(
+      sql`SELECT * FROM get_all_tenants_summary()`,
+    );
     return result.rows.map((row: any) => ({
       id: row.id,
       nombreComercial: row.nombre_comercial,
@@ -287,7 +406,10 @@ FECHA: ${new Date().toISOString()}
       totalFacturadoMes: Number(row.total_facturado_mes || 0),
       trialTerminaEn: row.trial_termina_en,
       esPagante: row.es_pagante,
-      diasRestantesTrial: diasRestantesDeTrial(row.trial_termina_en, row.es_pagante),
+      diasRestantesTrial: diasRestantesDeTrial(
+        row.trial_termina_en,
+        row.es_pagante,
+      ),
     }));
   }
 
@@ -313,7 +435,9 @@ FECHA: ${new Date().toISOString()}
       .limit(1);
 
     if (emailExists) {
-      throw new BadRequestException('El correo del administrador ya está en uso.');
+      throw new BadRequestException(
+        'El correo del administrador ya está en uso.',
+      );
     }
 
     const tenantId = crypto.randomUUID();
@@ -332,11 +456,21 @@ FECHA: ${new Date().toISOString()}
         planSuscripcion: planElegido,
         planId: planElegido,
         ...(dto.industria && { industria: dto.industria }),
-        ...(dto.terminologiaEmpleado && { terminologiaEmpleado: dto.terminologiaEmpleado }),
-        ...(dto.terminologiaServicio && { terminologiaServicio: dto.terminologiaServicio }),
-        ...(dto.terminologiaCliente && { terminologiaCliente: dto.terminologiaCliente }),
-        configCamposPersonalizados: PLANTILLA_CAMPOS_PERSONALIZADOS_POR_INDUSTRIA[dto.industria || ''] || [],
-        configWidgetsDestacados: PLANTILLA_WIDGETS_POR_INDUSTRIA[dto.industria || ''] || PLANTILLA_WIDGETS_DEFAULT,
+        ...(dto.terminologiaEmpleado && {
+          terminologiaEmpleado: dto.terminologiaEmpleado,
+        }),
+        ...(dto.terminologiaServicio && {
+          terminologiaServicio: dto.terminologiaServicio,
+        }),
+        ...(dto.terminologiaCliente && {
+          terminologiaCliente: dto.terminologiaCliente,
+        }),
+        configCamposPersonalizados:
+          PLANTILLA_CAMPOS_PERSONALIZADOS_POR_INDUSTRIA[dto.industria || ''] ||
+          [],
+        configWidgetsDestacados:
+          PLANTILLA_WIDGETS_POR_INDUSTRIA[dto.industria || ''] ||
+          PLANTILLA_WIDGETS_DEFAULT,
         // Onboarding asistido: el tenant nace en prueba igual que por alta pública.
         trialTerminaEn: calcularFinDeTrial(),
       });
@@ -358,7 +492,12 @@ FECHA: ${new Date().toISOString()}
       usuarioId: adminId,
       tablaAfectada: 'barberias',
       accion: 'crear_tenant',
-      payloadDespues: { nombreComercial: dto.nombreComercial, slug: dto.slug, adminEmail: dto.adminEmail, planId: planElegido },
+      payloadDespues: {
+        nombreComercial: dto.nombreComercial,
+        slug: dto.slug,
+        adminEmail: dto.adminEmail,
+        planId: planElegido,
+      },
     });
 
     return {
@@ -375,15 +514,20 @@ FECHA: ${new Date().toISOString()}
    */
   async activarAdminManual(dto: ActivateAdminDto) {
     const result = await this.db.execute(
-      sql`SELECT * FROM auth_get_user_by_activation_token(${dto.token})`
+      sql`SELECT * FROM auth_get_user_by_activation_token(${dto.token})`,
     );
     const usuario = result.rows[0] as any;
 
     if (!usuario) {
-      throw new NotFoundException('Token de activación inválido o ya utilizado.');
+      throw new NotFoundException(
+        'Token de activación inválido o ya utilizado.',
+      );
     }
 
-    if (usuario.token_expira_en && new Date(usuario.token_expira_en) < new Date()) {
+    if (
+      usuario.token_expira_en &&
+      new Date(usuario.token_expira_en) < new Date()
+    ) {
       throw new BadRequestException('El token de activación ha expirado.');
     }
 
@@ -401,7 +545,10 @@ FECHA: ${new Date().toISOString()}
         .where(eq(schema.usuarios.id, usuario.id));
     });
 
-    return { message: 'Cuenta activada exitosamente. Ya puedes iniciar sesión con tus credenciales.' };
+    return {
+      message:
+        'Cuenta activada exitosamente. Ya puedes iniciar sesión con tus credenciales.',
+    };
   }
 
   /**
@@ -487,7 +634,10 @@ FECHA: ${new Date().toISOString()}
   ) {
     const adminUser = await runInTenantScope(this.db, tenantId, async (tx) => {
       const [barberia] = await tx
-        .select({ slug: schema.barberias.slug, nombreComercial: schema.barberias.nombreComercial })
+        .select({
+          slug: schema.barberias.slug,
+          nombreComercial: schema.barberias.nombreComercial,
+        })
         .from(schema.barberias)
         .where(eq(schema.barberias.id, tenantId))
         .limit(1);
@@ -495,14 +645,31 @@ FECHA: ${new Date().toISOString()}
       if (!barberia) throw new NotFoundException('Negocio no encontrado.');
 
       const [admin] = await tx
-        .select({ id: schema.usuarios.id, nombreCompleto: schema.usuarios.nombreCompleto, rol: schema.usuarios.rol })
+        .select({
+          id: schema.usuarios.id,
+          nombreCompleto: schema.usuarios.nombreCompleto,
+          rol: schema.usuarios.rol,
+        })
         .from(schema.usuarios)
-        .where(and(eq(schema.usuarios.tenantId, tenantId), eq(schema.usuarios.rol, 'admin'), eq(schema.usuarios.activo, true)))
+        .where(
+          and(
+            eq(schema.usuarios.tenantId, tenantId),
+            eq(schema.usuarios.rol, 'admin'),
+            eq(schema.usuarios.activo, true),
+          ),
+        )
         .limit(1);
 
-      if (!admin) throw new NotFoundException('Este negocio no tiene un administrador activo para impersonar.');
+      if (!admin)
+        throw new NotFoundException(
+          'Este negocio no tiene un administrador activo para impersonar.',
+        );
 
-      return { ...admin, slug: barberia.slug, nombreComercial: barberia.nombreComercial };
+      return {
+        ...admin,
+        slug: barberia.slug,
+        nombreComercial: barberia.nombreComercial,
+      };
     });
 
     const payload = {
@@ -539,7 +706,11 @@ FECHA: ${new Date().toISOString()}
       message: `Sesión de impersonación iniciada para ${adminUser.nombreCompleto} (${adminUser.nombreComercial}).`,
       accessToken,
       tenantSlug: adminUser.slug,
-      usuario: { id: adminUser.id, nombreCompleto: adminUser.nombreCompleto, rol: adminUser.rol },
+      usuario: {
+        id: adminUser.id,
+        nombreCompleto: adminUser.nombreCompleto,
+        rol: adminUser.rol,
+      },
       superAdminEmail: superAdmin.email,
     };
   }
@@ -547,7 +718,10 @@ FECHA: ${new Date().toISOString()}
   /**
    * Cambiar Estado de Suscripción con Audit Log
    */
-  async cambiarEstadoTenant(tenantId: string, estado: 'activo' | 'suspendido_pago' | 'cancelado') {
+  async cambiarEstadoTenant(
+    tenantId: string,
+    estado: 'activo' | 'suspendido_pago' | 'cancelado',
+  ) {
     if (!['activo', 'suspendido_pago', 'cancelado'].includes(estado)) {
       throw new BadRequestException('Estado de suscripción inválido.');
     }
@@ -581,14 +755,20 @@ FECHA: ${new Date().toISOString()}
   /**
    * Cambiar Plan de Suscripción con Audit Log
    */
-  async cambiarPlanTenant(tenantId: string, plan: 'independiente' | 'basico' | 'pro' | 'premium') {
+  async cambiarPlanTenant(
+    tenantId: string,
+    plan: 'independiente' | 'basico' | 'pro' | 'premium',
+  ) {
     if (!['independiente', 'basico', 'pro', 'premium'].includes(plan)) {
       throw new BadRequestException('Plan de suscripción inválido.');
     }
 
     return await runInTenantScope(this.db, tenantId, async (tx) => {
       const [anterior] = await tx
-        .select({ planId: schema.barberias.planId, planSuscripcion: schema.barberias.planSuscripcion })
+        .select({
+          planId: schema.barberias.planId,
+          planSuscripcion: schema.barberias.planSuscripcion,
+        })
         .from(schema.barberias)
         .where(eq(schema.barberias.id, tenantId));
 
@@ -650,7 +830,10 @@ FECHA: ${new Date().toISOString()}
   async marcarComoPagante(tenantId: string, pagante: boolean) {
     return await runInTenantScope(this.db, tenantId, async (tx) => {
       const [anterior] = await tx
-        .select({ esPagante: schema.barberias.esPagante, estado: schema.barberias.estado })
+        .select({
+          esPagante: schema.barberias.esPagante,
+          estado: schema.barberias.estado,
+        })
         .from(schema.barberias)
         .where(eq(schema.barberias.id, tenantId));
 
@@ -660,7 +843,10 @@ FECHA: ${new Date().toISOString()}
 
       const [barberia] = await tx
         .update(schema.barberias)
-        .set({ esPagante: pagante, ...(reactivar && { estado: 'activo' as const }) })
+        .set({
+          esPagante: pagante,
+          ...(reactivar && { estado: 'activo' as const }),
+        })
         .where(eq(schema.barberias.id, tenantId))
         .returning();
 
@@ -668,8 +854,14 @@ FECHA: ${new Date().toISOString()}
         tenantId,
         tablaAfectada: 'barberias',
         accion: 'marcar_pagante',
-        payloadAntes: { esPagante: anterior.esPagante, estado: anterior.estado },
-        payloadDespues: { esPagante: pagante, ...(reactivar && { estado: 'activo' }) },
+        payloadAntes: {
+          esPagante: anterior.esPagante,
+          estado: anterior.estado,
+        },
+        payloadDespues: {
+          esPagante: pagante,
+          ...(reactivar && { estado: 'activo' }),
+        },
       });
 
       return barberia;
@@ -682,7 +874,9 @@ FECHA: ${new Date().toISOString()}
   async toggleKillSwitchPlatform(tenantId: string, bloqueado: boolean) {
     return await runInTenantScope(this.db, tenantId, async (tx) => {
       const [anterior] = await tx
-        .select({ bloqueadoPorPlataforma: schema.barberias.bloqueadoPorPlataforma })
+        .select({
+          bloqueadoPorPlataforma: schema.barberias.bloqueadoPorPlataforma,
+        })
         .from(schema.barberias)
         .where(eq(schema.barberias.id, tenantId));
 
@@ -698,7 +892,9 @@ FECHA: ${new Date().toISOString()}
         tenantId,
         tablaAfectada: 'barberias',
         accion: 'kill_switch_plataforma',
-        payloadAntes: { bloqueadoPorPlataforma: anterior?.bloqueadoPorPlataforma },
+        payloadAntes: {
+          bloqueadoPorPlataforma: anterior?.bloqueadoPorPlataforma,
+        },
         payloadDespues: { bloqueadoPorPlataforma: bloqueado },
       });
 
@@ -711,7 +907,7 @@ FECHA: ${new Date().toISOString()}
    */
   async obtenerMetricasNegocio() {
     const result = await this.db.execute(
-      sql`SELECT * FROM get_platform_business_metrics()`
+      sql`SELECT * FROM get_platform_business_metrics()`,
     );
     const row = result.rows[0] as any;
     if (!row) return null;
@@ -727,7 +923,9 @@ FECHA: ${new Date().toISOString()}
         slug: b.slug,
         estadoBarberia: b.estado,
         whatsappConectado: b.estadoWhatsapp === 'conectado',
-        motivos: Array.isArray(b.motivoRiesgo) ? b.motivoRiesgo : [b.motivoRiesgo || 'Inactividad'],
+        motivos: Array.isArray(b.motivoRiesgo)
+          ? b.motivoRiesgo
+          : [b.motivoRiesgo || 'Inactividad'],
         ultimaCitaFecha: b.ultimaCitaAt,
       })),
     };

@@ -1,4 +1,8 @@
-import { DIAS_TRIAL, calcularFinDeTrial, diasRestantesDeTrial } from './suscripcion.constants';
+import {
+  DIAS_TRIAL,
+  calcularFinDeTrial,
+  diasRestantesDeTrial,
+} from './suscripcion.constants';
 
 describe('suscripcion.constants', () => {
   describe('calcularFinDeTrial', () => {
@@ -43,7 +47,9 @@ describe('suscripcion.constants', () => {
     });
 
     it('acepta la fecha como string, que es como llega desde el driver de Postgres', () => {
-      const enCincoDias = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
+      const enCincoDias = new Date(
+        Date.now() + 5 * 24 * 60 * 60 * 1000,
+      ).toISOString();
 
       expect(diasRestantesDeTrial(enCincoDias, false)).toBe(5);
     });

@@ -1,4 +1,11 @@
-import { Controller, Get, Query, Res, HttpStatus, Inject } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Query,
+  Res,
+  HttpStatus,
+  Inject,
+} from '@nestjs/common';
 import { YappyService } from './yappy.service';
 import type { Response } from 'express';
 import { Public } from '../common/decorators/public.decorator';
@@ -23,11 +30,19 @@ export class YappyController {
     @Res() res: Response,
   ) {
     if (!orderId || !status || !hash || !domain) {
-      return res.status(HttpStatus.BAD_REQUEST).json({ error: 'Missing parameters' });
+      return res
+        .status(HttpStatus.BAD_REQUEST)
+        .json({ error: 'Missing parameters' });
     }
 
     try {
-      await this.yappyService.processIpn(orderId, status, hash, domain, this.db);
+      await this.yappyService.processIpn(
+        orderId,
+        status,
+        hash,
+        domain,
+        this.db,
+      );
       return res.status(HttpStatus.OK).json({ success: true });
     } catch (error) {
       console.error('IPN Error:', error);
@@ -37,4 +52,3 @@ export class YappyController {
     }
   }
 }
-

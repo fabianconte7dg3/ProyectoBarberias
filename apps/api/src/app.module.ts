@@ -43,10 +43,12 @@ import { KillSwitchGuard } from './common/guards/kill-switch.guard';
     // llamadas por pantalla y el limite anterior (10/min) habria devuelto 429 en
     // uso normal. Los endpoints sensibles (login admin/staff) lo aprietan a 5/min
     // con @Throttle en su propio controller.
-    ThrottlerModule.forRoot([{
-      ttl: 60000,
-      limit: 120,
-    }]),
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 120,
+      },
+    ]),
     BullModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({

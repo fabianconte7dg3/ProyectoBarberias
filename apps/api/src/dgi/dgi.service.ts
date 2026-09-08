@@ -11,7 +11,9 @@ import * as crypto from 'crypto';
 export class DgiService {
   private readonly logger = new Logger(DgiService.name);
 
-  constructor(@Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>) {}
+  constructor(
+    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
+  ) {}
 
   /**
    * Simula la emisión de una factura electrónica ante la DGI.
@@ -22,27 +24,35 @@ export class DgiService {
     transaccionId: string,
     monto: string,
     rucCliente?: string | null,
-    nombreCliente?: string | null
+    nombreCliente?: string | null,
   ): Promise<void> {
-    this.logger.log(`[DGI] Emitiendo factura para tenant ${tenantId}, Tx: ${transaccionId}, Monto: ${monto}`);
+    this.logger.log(
+      `[DGI] Emitiendo factura para tenant ${tenantId}, Tx: ${transaccionId}, Monto: ${monto}`,
+    );
 
     // Simulamos retardo de red
     setTimeout(async () => {
       try {
         await runInTenantScope(this.db, tenantId, async (tx) => {
           const numeroFacturaDgi = `DGI-${crypto.randomUUID().split('-')[0].toUpperCase()}`;
-          
-          await tx.update(transacciones)
-            .set({ 
+
+          await tx
+            .update(transacciones)
+            .set({
               estadoDgi: 'emitida',
-              numeroFacturaDgi
+              numeroFacturaDgi,
             })
             .where(eq(transacciones.id, transaccionId));
-            
-          this.logger.log(`[DGI] Factura emitida exitosamente para Tx: ${transaccionId}. Factura: ${numeroFacturaDgi}`);
+
+          this.logger.log(
+            `[DGI] Factura emitida exitosamente para Tx: ${transaccionId}. Factura: ${numeroFacturaDgi}`,
+          );
         });
       } catch (error) {
-        this.logger.error(`[DGI] Error emitiendo factura para Tx: ${transaccionId}`, error);
+        this.logger.error(
+          `[DGI] Error emitiendo factura para Tx: ${transaccionId}`,
+          error,
+        );
       }
     }, 2000);
   }

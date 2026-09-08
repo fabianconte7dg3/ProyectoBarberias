@@ -1,6 +1,36 @@
-import { Injectable, ConflictException, NotFoundException, BadRequestException, ForbiddenException, Inject } from '@nestjs/common';
-import { eq, and, lt, gt, lte, gte, or, between, ne, inArray, desc, sql } from 'drizzle-orm';
-import { citas, bloqueosTemporales, servicios, combos, clientes, usuarios, pacientes, barberias, inasistencias } from '../database/schema';
+import {
+  Injectable,
+  ConflictException,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+} from '@nestjs/common';
+import {
+  eq,
+  and,
+  lt,
+  gt,
+  lte,
+  gte,
+  or,
+  between,
+  ne,
+  inArray,
+  desc,
+  sql,
+} from 'drizzle-orm';
+import {
+  citas,
+  bloqueosTemporales,
+  servicios,
+  combos,
+  clientes,
+  usuarios,
+  pacientes,
+  barberias,
+  inasistencias,
+} from '../database/schema';
 import { TenantContext } from '../database/tenant/tenant-context';
 import { runInTenantScope } from '../database/tenant/tenant.utils';
 import { CreateCitaDto } from './dto/create-cita.dto';
@@ -25,8 +55,16 @@ export class CitasService {
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
-  private emitirAgendaActualizada(tenantId: string, empleadoId: string, fecha: Date) {
-    this.eventEmitter.emit(AGENDA_ACTUALIZADA, { tenantId, empleadoId, fecha: format(fecha, 'yyyy-MM-dd') });
+  private emitirAgendaActualizada(
+    tenantId: string,
+    empleadoId: string,
+    fecha: Date,
+  ) {
+    this.eventEmitter.emit(AGENDA_ACTUALIZADA, {
+      tenantId,
+      empleadoId,
+      fecha: format(fecha, 'yyyy-MM-dd'),
+    });
   }
 
   /**
@@ -35,19 +73,30 @@ export class CitasService {
    * Para combos: duracionAjustadaMinutos si el combo la define, si no la suma de
    * duracionMinutos de sus servicios (ver Plan_Multi_Industria_Fase4_CombosGruposTemplates.md §2).
    */
-  private async resolverDuracionMinutos(db: any, data: Pick<CreateCitaDto, 'servicioId' | 'comboId'>): Promise<number> {
+  private async resolverDuracionMinutos(
+    db: any,
+    data: Pick<CreateCitaDto, 'servicioId' | 'comboId'>,
+  ): Promise<number> {
     if (data.servicioId && data.comboId) {
-      throw new BadRequestException('Una cita no puede tener servicioId y comboId a la vez.');
+      throw new BadRequestException(
+        'Una cita no puede tener servicioId y comboId a la vez.',
+      );
     }
 
     if (data.comboId) {
       const combo = await this.combosService.findOne(data.comboId);
       if (combo.duracionAjustadaMinutos) return combo.duracionAjustadaMinutos;
-      return combo.servicios.reduce((total: number, cs: any) => total + cs.servicio.duracionMinutos, 0);
+      return combo.servicios.reduce(
+        (total: number, cs: any) => total + cs.servicio.duracionMinutos,
+        0,
+      );
     }
 
     if (data.servicioId) {
-      const [servicio] = await db.select().from(servicios).where(eq(servicios.id, data.servicioId));
+      const [servicio] = await db
+        .select()
+        .from(servicios)
+        .where(eq(servicios.id, data.servicioId));
       if (!servicio) throw new NotFoundException('Servicio no encontrado');
       return servicio.duracionMinutos;
     }
@@ -62,7 +111,12 @@ export class CitasService {
    * EXCLUDE constraint de la tabla `citas` sigue siendo la red de seguridad
    * final contra condiciones de carrera (ver catch de 23P01 en crearCita).
    */
-  private async resolverEmpleadoId(db: any, empleadoId: string | undefined, inicio: Date, fin: Date): Promise<string> {
+  private async resolverEmpleadoId(
+    db: any,
+    empleadoId: string | undefined,
+    inicio: Date,
+    fin: Date,
+  ): Promise<string> {
     if (empleadoId) return empleadoId;
 
     const staff = await db
@@ -70,21 +124,34 @@ export class CitasService {
       .from(usuarios)
       .where(eq(usuarios.activo, true));
 
-    if (staff.length === 0) throw new NotFoundException('No hay empleados disponibles en esta barbería.');
+    if (staff.length === 0)
+      throw new NotFoundException(
+        'No hay empleados disponibles en esta barbería.',
+      );
 
     const ocupados = await db
       .selectDistinct({ empleadoId: citas.empleadoId })
       .from(citas)
-      .where(and(
-        inArray(citas.empleadoId, staff.map((s: { id: string }) => s.id)),
-        ne(citas.estado, 'cancelada'),
-        lt(citas.inicioEstimado, fin),
-        gt(citas.finEstimado, inicio),
-      ));
-    const idsOcupados = new Set(ocupados.map((o: { empleadoId: string }) => o.empleadoId));
+      .where(
+        and(
+          inArray(
+            citas.empleadoId,
+            staff.map((s: { id: string }) => s.id),
+          ),
+          ne(citas.estado, 'cancelada'),
+          lt(citas.inicioEstimado, fin),
+          gt(citas.finEstimado, inicio),
+        ),
+      );
+    const idsOcupados = new Set(
+      ocupados.map((o: { empleadoId: string }) => o.empleadoId),
+    );
 
     const libre = staff.find((s: { id: string }) => !idsOcupados.has(s.id));
-    if (!libre) throw new ConflictException('No hay empleados disponibles en ese horario.');
+    if (!libre)
+      throw new ConflictException(
+        'No hay empleados disponibles en ese horario.',
+      );
 
     return libre.id;
   }
@@ -94,9 +161,15 @@ export class CitasService {
    * (horas) para pedir confirmación, e industria (para exigir "motivo" —
    * ver Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §2 y §6).
    */
-  private async resolverConfigTenant(db: any, tenantId: string): Promise<{ horasAntesConfirmacion: number; industria: string }> {
+  private async resolverConfigTenant(
+    db: any,
+    tenantId: string,
+  ): Promise<{ horasAntesConfirmacion: number; industria: string }> {
     const [tenant] = await db
-      .select({ horasAntesConfirmacion: barberias.horasAntesConfirmacion, industria: barberias.industria })
+      .select({
+        horasAntesConfirmacion: barberias.horasAntesConfirmacion,
+        industria: barberias.industria,
+      })
       .from(barberias)
       .where(eq(barberias.id, tenantId));
     return {
@@ -105,16 +178,22 @@ export class CitasService {
     };
   }
 
-  private static readonly INDUSTRIAS_QUE_EXIGEN_MOTIVO = ['veterinaria', 'clinica_medica'];
+  private static readonly INDUSTRIAS_QUE_EXIGEN_MOTIVO = [
+    'veterinaria',
+    'clinica_medica',
+  ];
 
   /**
    * Campos de confirmación para una cita nueva. Si se reserva con menos
    * anticipación que la ventana configurada, no tiene sentido pedir
    * confirmación (no habría tiempo de esperar respuesta) — se auto-confirma.
    */
-  private construirCamposConfirmacion(inicio: Date, horasAntesConfirmacion: number) {
+  private construirCamposConfirmacion(
+    inicio: Date,
+    horasAntesConfirmacion: number,
+  ) {
     const msVentana = horasAntesConfirmacion * 60 * 60 * 1000;
-    const requiereConfirmacion = (inicio.getTime() - Date.now()) >= msVentana;
+    const requiereConfirmacion = inicio.getTime() - Date.now() >= msVentana;
     return {
       confirmada: !requiereConfirmacion,
       tokenCliente: crypto.randomUUID(),
@@ -130,23 +209,32 @@ export class CitasService {
   private async validarReglasAntiAbusoPublicas(db: any, clienteId?: string) {
     if (!clienteId) return;
 
-    const [cliente] = await db.select({ bloqueado: clientes.bloqueado }).from(clientes).where(eq(clientes.id, clienteId));
+    const [cliente] = await db
+      .select({ bloqueado: clientes.bloqueado })
+      .from(clientes)
+      .where(eq(clientes.id, clienteId));
     if (cliente?.bloqueado) {
-      throw new ForbiddenException('No fue posible completar la reserva. Por favor contacta directamente al negocio.');
+      throw new ForbiddenException(
+        'No fue posible completar la reserva. Por favor contacta directamente al negocio.',
+      );
     }
 
     const [citaPendiente] = await db
       .select({ id: citas.id })
       .from(citas)
-      .where(and(
-        eq(citas.clienteId, clienteId),
-        eq(citas.estado, 'programada'),
-        eq(citas.confirmada, false),
-      ))
+      .where(
+        and(
+          eq(citas.clienteId, clienteId),
+          eq(citas.estado, 'programada'),
+          eq(citas.confirmada, false),
+        ),
+      )
       .limit(1);
 
     if (citaPendiente) {
-      throw new ConflictException('Ya tienes una reserva pendiente de confirmar. Confírmala o espera a que se libere para agendar otra.');
+      throw new ConflictException(
+        'Ya tienes una reserva pendiente de confirmar. Confírmala o espera a que se libere para agendar otra.',
+      );
     }
   }
 
@@ -155,7 +243,11 @@ export class CitasService {
    * `esPublica` activa las reglas anti-abuso (Fase 2.3) que no aplican
    * cuando el staff agenda manualmente.
    */
-  async crearCita(data: CreateCitaDto, idempotencyKey: string, esPublica = false) {
+  async crearCita(
+    data: CreateCitaDto,
+    idempotencyKey: string,
+    esPublica = false,
+  ) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
@@ -166,14 +258,28 @@ export class CitasService {
     const duracionMinutos = await this.resolverDuracionMinutos(db, data);
     const inicio = new Date(data.inicioEstimado);
     const fin = new Date(inicio.getTime() + duracionMinutos * 60000);
-    const resolvedEmpleadoId = await this.resolverEmpleadoId(db, data.empleadoId, inicio, fin);
-    const { horasAntesConfirmacion, industria } = await this.resolverConfigTenant(db, tenantId);
+    const resolvedEmpleadoId = await this.resolverEmpleadoId(
+      db,
+      data.empleadoId,
+      inicio,
+      fin,
+    );
+    const { horasAntesConfirmacion, industria } =
+      await this.resolverConfigTenant(db, tenantId);
 
-    if (CitasService.INDUSTRIAS_QUE_EXIGEN_MOTIVO.includes(industria) && !data.notas?.trim()) {
-      throw new BadRequestException('Indica el motivo de la visita para continuar.');
+    if (
+      CitasService.INDUSTRIAS_QUE_EXIGEN_MOTIVO.includes(industria) &&
+      !data.notas?.trim()
+    ) {
+      throw new BadRequestException(
+        'Indica el motivo de la visita para continuar.',
+      );
     }
 
-    const camposConfirmacion = this.construirCamposConfirmacion(inicio, horasAntesConfirmacion);
+    const camposConfirmacion = this.construirCamposConfirmacion(
+      inicio,
+      horasAntesConfirmacion,
+    );
 
     // 2. Limpieza oportunista de bloqueos temporales expirados (fire and forget)
     db.delete(bloqueosTemporales)
@@ -183,7 +289,7 @@ export class CitasService {
 
     // 3. Insertar la cita
     try {
-      let [nuevaCita] = await db
+      const [nuevaCita] = await db
         .insert(citas)
         .values({
           tenantId,
@@ -212,7 +318,12 @@ export class CitasService {
       }
 
       this.emitirAgendaActualizada(tenantId, resolvedEmpleadoId, inicio);
-      await this.encolarJobsCita(nuevaCita, tenantId, inicio, horasAntesConfirmacion);
+      await this.encolarJobsCita(
+        nuevaCita,
+        tenantId,
+        inicio,
+        horasAntesConfirmacion,
+      );
 
       return { cita: nuevaCita, isExisting: false };
     } catch (error: any) {
@@ -227,45 +338,54 @@ export class CitasService {
     }
   }
 
-  private async encolarJobsCita(nuevaCita: typeof citas.$inferSelect, tenantId: string, inicio: Date, horasAntesConfirmacion: number) {
+  private async encolarJobsCita(
+    nuevaCita: typeof citas.$inferSelect,
+    tenantId: string,
+    inicio: Date,
+    horasAntesConfirmacion: number,
+  ) {
     const inicioTime = inicio.getTime();
     const now = Date.now();
 
-    const delay24h = inicioTime - now - (24 * 60 * 60 * 1000);
+    const delay24h = inicioTime - now - 24 * 60 * 60 * 1000;
     if (delay24h > 0) {
-      await this.citasQueue.add('recordatorio_24h',
+      await this.citasQueue.add(
+        'recordatorio_24h',
         { citaId: nuevaCita.id, tenantId },
-        { delay: delay24h, jobId: `recordatorio_${nuevaCita.id}` }
+        { delay: delay24h, jobId: `recordatorio_${nuevaCita.id}` },
       );
     }
 
-    const delayRetraso = inicioTime - now + (15 * 60 * 1000);
+    const delayRetraso = inicioTime - now + 15 * 60 * 1000;
     if (delayRetraso > 0) {
-      await this.citasQueue.add('cancelacion_retraso',
+      await this.citasQueue.add(
+        'cancelacion_retraso',
         { citaId: nuevaCita.id, tenantId },
-        { delay: delayRetraso, jobId: `retraso_${nuevaCita.id}` }
+        { delay: delayRetraso, jobId: `retraso_${nuevaCita.id}` },
       );
     }
 
     // Confirmación obligatoria (ver §2 del doc de diseño) — solo si la cita
     // no quedó auto-confirmada por falta de anticipación.
     if (!nuevaCita.confirmada) {
-      const deadline = inicioTime - (horasAntesConfirmacion * 60 * 60 * 1000);
+      const deadline = inicioTime - horasAntesConfirmacion * 60 * 60 * 1000;
 
       const delaySolicitar = deadline - now;
       if (delaySolicitar > 0) {
-        await this.citasQueue.add('solicitar_confirmacion',
+        await this.citasQueue.add(
+          'solicitar_confirmacion',
           { citaId: nuevaCita.id, tenantId },
-          { delay: delaySolicitar, jobId: `confirmacion_${nuevaCita.id}` }
+          { delay: delaySolicitar, jobId: `confirmacion_${nuevaCita.id}` },
         );
       }
 
       // Margen de 30 min después del deadline para que el cliente alcance a responder.
-      const delayLiberar = deadline + (30 * 60 * 1000) - now;
+      const delayLiberar = deadline + 30 * 60 * 1000 - now;
       if (delayLiberar > 0) {
-        await this.citasQueue.add('liberar_si_no_confirmo',
+        await this.citasQueue.add(
+          'liberar_si_no_confirmo',
           { citaId: nuevaCita.id, tenantId },
-          { delay: delayLiberar, jobId: `liberar_${nuevaCita.id}` }
+          { delay: delayLiberar, jobId: `liberar_${nuevaCita.id}` },
         );
       }
     }
@@ -277,22 +397,34 @@ export class CitasService {
    * generado acá. Si cualquiera choca con el EXCLUDE constraint, toda la operación revierte —
    * no se permite un grupo a medio crear.
    */
-  async crearCitasGrupales(data: CreateCitasGrupalesDto, idempotencyKeyBase: string, esPublica = false) {
+  async crearCitasGrupales(
+    data: CreateCitasGrupalesDto,
+    idempotencyKeyBase: string,
+    esPublica = false,
+  ) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
     const grupoReservaId = crypto.randomUUID();
 
     if (esPublica) {
-      const clienteIdsUnicos = [...new Set(data.citas.map((c) => c.clienteId).filter(Boolean))];
+      const clienteIdsUnicos = [
+        ...new Set(data.citas.map((c) => c.clienteId).filter(Boolean)),
+      ];
       for (const clienteId of clienteIdsUnicos) {
         await this.validarReglasAntiAbusoPublicas(db, clienteId);
       }
     }
 
-    const { horasAntesConfirmacion, industria } = await this.resolverConfigTenant(db, tenantId);
+    const { horasAntesConfirmacion, industria } =
+      await this.resolverConfigTenant(db, tenantId);
 
-    if (CitasService.INDUSTRIAS_QUE_EXIGEN_MOTIVO.includes(industria) && data.citas.some((c) => !c.notas?.trim())) {
-      throw new BadRequestException('Indica el motivo de la visita para cada persona del grupo.');
+    if (
+      CitasService.INDUSTRIAS_QUE_EXIGEN_MOTIVO.includes(industria) &&
+      data.citas.some((c) => !c.notas?.trim())
+    ) {
+      throw new BadRequestException(
+        'Indica el motivo de la visita para cada persona del grupo.',
+      );
     }
 
     db.delete(bloqueosTemporales)
@@ -300,7 +432,9 @@ export class CitasService {
       .execute()
       .catch((err: any) => console.error('Error en cleanup de bloqueos:', err));
 
-    const idempotencyKeys = data.citas.map((_, i) => `${idempotencyKeyBase}_${i}`);
+    const idempotencyKeys = data.citas.map(
+      (_, i) => `${idempotencyKeyBase}_${i}`,
+    );
 
     let nuevasCitas: (typeof citas.$inferSelect)[];
     try {
@@ -308,11 +442,22 @@ export class CitasService {
         const resultados: (typeof citas.$inferSelect)[] = [];
         for (let i = 0; i < data.citas.length; i++) {
           const citaData = data.citas[i];
-          const duracionMinutos = await this.resolverDuracionMinutos(tx, citaData);
+          const duracionMinutos = await this.resolverDuracionMinutos(
+            tx,
+            citaData,
+          );
           const inicio = new Date(citaData.inicioEstimado);
           const fin = new Date(inicio.getTime() + duracionMinutos * 60000);
-          const resolvedEmpleadoId = await this.resolverEmpleadoId(tx, citaData.empleadoId, inicio, fin);
-          const camposConfirmacion = this.construirCamposConfirmacion(inicio, horasAntesConfirmacion);
+          const resolvedEmpleadoId = await this.resolverEmpleadoId(
+            tx,
+            citaData.empleadoId,
+            inicio,
+            fin,
+          );
+          const camposConfirmacion = this.construirCamposConfirmacion(
+            inicio,
+            horasAntesConfirmacion,
+          );
 
           const [nuevaCita] = await tx
             .insert(citas)
@@ -341,14 +486,23 @@ export class CitasService {
       const code = error.code || error.cause?.code;
 
       if (code === '23P01') {
-        throw new ConflictException('Uno de los horarios del grupo ya no está disponible.');
+        throw new ConflictException(
+          'Uno de los horarios del grupo ya no está disponible.',
+        );
       }
 
       if (code === '23505') {
         // Reintento con el mismo idempotencyKeyBase: el grupo ya fue creado antes.
-        const existentes = await db.select().from(citas).where(inArray(citas.idempotencyKey, idempotencyKeys));
+        const existentes = await db
+          .select()
+          .from(citas)
+          .where(inArray(citas.idempotencyKey, idempotencyKeys));
         if (existentes.length === data.citas.length) {
-          return { citas: existentes, grupoReservaId: existentes[0].grupoReservaId, isExisting: true };
+          return {
+            citas: existentes,
+            grupoReservaId: existentes[0].grupoReservaId,
+            isExisting: true,
+          };
         }
       }
 
@@ -356,8 +510,17 @@ export class CitasService {
     }
 
     for (const nuevaCita of nuevasCitas) {
-      this.emitirAgendaActualizada(tenantId, nuevaCita.empleadoId, new Date(nuevaCita.inicioEstimado));
-      await this.encolarJobsCita(nuevaCita, tenantId, new Date(nuevaCita.inicioEstimado), horasAntesConfirmacion);
+      this.emitirAgendaActualizada(
+        tenantId,
+        nuevaCita.empleadoId,
+        new Date(nuevaCita.inicioEstimado),
+      );
+      await this.encolarJobsCita(
+        nuevaCita,
+        tenantId,
+        new Date(nuevaCita.inicioEstimado),
+        horasAntesConfirmacion,
+      );
     }
 
     return { citas: nuevasCitas, grupoReservaId, isExisting: false };
@@ -368,9 +531,12 @@ export class CitasService {
    */
   async bloquearTurno(data: BloquearTurnoDto) {
     // Es public, usamos SECURITY DEFINER para buscar el tenant del empleado
-    const result = await this.db.execute(sql`SELECT get_tenant_for_usuario(${data.empleadoId}) as tenant_id`);
+    const result = await this.db.execute(
+      sql`SELECT get_tenant_for_usuario(${data.empleadoId}) as tenant_id`,
+    );
     const tenantId = result.rows[0]?.tenant_id as string | undefined;
-    if (!tenantId) throw new NotFoundException('Empleado no encontrado o inactivo');
+    if (!tenantId)
+      throw new NotFoundException('Empleado no encontrado o inactivo');
 
     const expiraEn = new Date(Date.now() + 3 * 60000); // +3 minutos
 
@@ -380,7 +546,9 @@ export class CitasService {
       tx.delete(bloqueosTemporales)
         .where(lte(bloqueosTemporales.expiraEn, new Date()))
         .execute()
-        .catch((err: any) => console.error('Error en cleanup de bloqueos:', err));
+        .catch((err: any) =>
+          console.error('Error en cleanup de bloqueos:', err),
+        );
 
       try {
         const [bloqueo] = await tx
@@ -397,12 +565,18 @@ export class CitasService {
           })
           .returning();
 
-        this.emitirAgendaActualizada(tenantId, data.empleadoId, new Date(data.inicio));
+        this.emitirAgendaActualizada(
+          tenantId,
+          data.empleadoId,
+          new Date(data.inicio),
+        );
         return bloqueo;
       } catch (error: any) {
         const code = error.code || error.cause?.code;
         if (code === '23P01') {
-          throw new ConflictException('Ese horario ya no está disponible para bloqueo.');
+          throw new ConflictException(
+            'Ese horario ya no está disponible para bloqueo.',
+          );
         }
         throw error;
       }
@@ -412,13 +586,35 @@ export class CitasService {
   /**
    * Obtiene las citas de la agenda para una fecha dada, aplicando filtrado por rol y RLS.
    */
-  async obtenerCitasAgenda({ user, fechaStr, empleadoId }: { user: any; fechaStr?: string; empleadoId?: string }) {
+  async obtenerCitasAgenda({
+    user,
+    fechaStr,
+    empleadoId,
+  }: {
+    user: any;
+    fechaStr?: string;
+    empleadoId?: string;
+  }) {
     const db = TenantContext.getDb();
 
     // Normalizar fecha (por defecto hoy)
     const targetDate = fechaStr ? new Date(fechaStr + 'T00:00:00') : new Date();
-    const inicioDia = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0);
-    const finDia = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 23, 59, 59);
+    const inicioDia = new Date(
+      targetDate.getFullYear(),
+      targetDate.getMonth(),
+      targetDate.getDate(),
+      0,
+      0,
+      0,
+    );
+    const finDia = new Date(
+      targetDate.getFullYear(),
+      targetDate.getMonth(),
+      targetDate.getDate(),
+      23,
+      59,
+      59,
+    );
 
     const conditions = [
       gte(citas.inicioEstimado, inicioDia),
@@ -470,15 +666,24 @@ export class CitasService {
   /**
    * Cambiar estado de una cita (con strike atómico y autorización estricta).
    */
-  async cambiarEstado(citaId: string, nuevoEstado: typeof citas.$inferInsert.estado, user?: any) {
+  async cambiarEstado(
+    citaId: string,
+    nuevoEstado: typeof citas.$inferInsert.estado,
+    user?: any,
+  ) {
     const db = TenantContext.getDb();
 
     // 1. Validar propiedad si es un empleado
     if (user && user.rol === 'empleado') {
-      const [existente] = await db.select({ empleadoId: citas.empleadoId }).from(citas).where(eq(citas.id, citaId));
+      const [existente] = await db
+        .select({ empleadoId: citas.empleadoId })
+        .from(citas)
+        .where(eq(citas.id, citaId));
       if (!existente) throw new NotFoundException('Cita no encontrada');
       if (existente.empleadoId !== user.userId) {
-        throw new ForbiddenException('No tienes permisos para modificar las citas de otro empleado.');
+        throw new ForbiddenException(
+          'No tienes permisos para modificar las citas de otro empleado.',
+        );
       }
     }
 
@@ -494,7 +699,10 @@ export class CitasService {
 
       if (nuevoEstado === 'ausente_strike' && cita.clienteId) {
         // Obtener strikes actuales
-        const [cliente] = await tx.select().from(clientes).where(eq(clientes.id, cita.clienteId));
+        const [cliente] = await tx
+          .select()
+          .from(clientes)
+          .where(eq(clientes.id, cita.clienteId));
         if (cliente) {
           await tx
             .update(clientes)
@@ -520,7 +728,11 @@ export class CitasService {
       }
 
       if (nuevoEstado === 'cancelada' || nuevoEstado === 'ausente_strike') {
-        this.emitirAgendaActualizada(cita.tenantId, cita.empleadoId, new Date(cita.inicioEstimado));
+        this.emitirAgendaActualizada(
+          cita.tenantId,
+          cita.empleadoId,
+          new Date(cita.inicioEstimado),
+        );
       }
 
       return cita;
@@ -533,7 +745,9 @@ export class CitasService {
    * una cita ya confirmada simplemente la devuelve sin error.
    */
   async confirmarCita(citaId: string, token: string) {
-    const result = await this.db.execute(sql`SELECT get_tenant_for_cita(${citaId}) as tenant_id`);
+    const result = await this.db.execute(
+      sql`SELECT get_tenant_for_cita(${citaId}) as tenant_id`,
+    );
     const tenantId = result.rows[0]?.tenant_id as string | undefined;
     if (!tenantId) throw new NotFoundException('Cita no encontrada');
 
@@ -541,8 +755,16 @@ export class CitasService {
       const [cita] = await tx.select().from(citas).where(eq(citas.id, citaId));
       if (!cita) throw new NotFoundException('Cita no encontrada');
 
-      if (!token || !cita.tokenCliente || cita.tokenCliente !== token || !cita.tokenExpiraEn || cita.tokenExpiraEn < new Date()) {
-        throw new BadRequestException('El enlace de confirmación es inválido o ya expiró.');
+      if (
+        !token ||
+        !cita.tokenCliente ||
+        cita.tokenCliente !== token ||
+        !cita.tokenExpiraEn ||
+        cita.tokenExpiraEn < new Date()
+      ) {
+        throw new BadRequestException(
+          'El enlace de confirmación es inválido o ya expiró.',
+        );
       }
 
       if (cita.confirmada) {
@@ -550,7 +772,9 @@ export class CitasService {
       }
 
       if (cita.estado !== 'programada') {
-        throw new BadRequestException('Esta cita ya no está programada, no se puede confirmar.');
+        throw new BadRequestException(
+          'Esta cita ya no está programada, no se puede confirmar.',
+        );
       }
 
       const [citaConfirmada] = await tx
@@ -570,11 +794,13 @@ export class CitasService {
    */
   async cancelarPorCliente(citaId: string) {
     // Es public, usamos SECURITY DEFINER para buscar el tenant de la cita
-    const result = await this.db.execute(sql`SELECT get_tenant_for_cita(${citaId}) as tenant_id`);
+    const result = await this.db.execute(
+      sql`SELECT get_tenant_for_cita(${citaId}) as tenant_id`,
+    );
     const tenantId = result.rows[0]?.tenant_id as string | undefined;
-      
+
     if (!tenantId) throw new NotFoundException('Cita no encontrada');
-    
+
     // Y luego hacemos el update bajo su tenant scope para validar RLS
     return await runInTenantScope(this.db, tenantId, async (tx) => {
       const [citaCancelada] = await tx
@@ -582,13 +808,17 @@ export class CitasService {
         .set({ estado: 'cancelada' })
         .where(eq(citas.id, citaId))
         .returning();
-        
+
       if (citaCancelada) {
         await this.citasQueue.remove(`recordatorio_${citaId}`).catch(() => {});
         await this.citasQueue.remove(`retraso_${citaId}`).catch(() => {});
         await this.citasQueue.remove(`confirmacion_${citaId}`).catch(() => {});
         await this.citasQueue.remove(`liberar_${citaId}`).catch(() => {});
-        this.emitirAgendaActualizada(citaCancelada.tenantId, citaCancelada.empleadoId, new Date(citaCancelada.inicioEstimado));
+        this.emitirAgendaActualizada(
+          citaCancelada.tenantId,
+          citaCancelada.empleadoId,
+          new Date(citaCancelada.inicioEstimado),
+        );
       }
 
       return citaCancelada;

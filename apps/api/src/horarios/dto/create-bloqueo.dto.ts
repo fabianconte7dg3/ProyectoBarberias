@@ -1,4 +1,11 @@
-import { IsString, IsNotEmpty, IsEnum, IsOptional, IsUUID, IsDateString } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsEnum,
+  IsOptional,
+  IsUUID,
+  IsDateString,
+} from 'class-validator';
 
 export class CreateBloqueoDto {
   @IsUUID()
@@ -13,8 +20,19 @@ export class CreateBloqueoDto {
   @IsNotEmpty()
   fin: string;
 
-  @IsEnum(['almuerzo_dinamico', 'walk_in', 'lock_reserva', 'emergencia', 'extension_turno'])
-  tipo: 'almuerzo_dinamico' | 'walk_in' | 'lock_reserva' | 'emergencia' | 'extension_turno';
+  @IsEnum([
+    'almuerzo_dinamico',
+    'walk_in',
+    'lock_reserva',
+    'emergencia',
+    'extension_turno',
+  ])
+  tipo:
+    | 'almuerzo_dinamico'
+    | 'walk_in'
+    | 'lock_reserva'
+    | 'emergencia'
+    | 'extension_turno';
 
   @IsOptional()
   @IsString()

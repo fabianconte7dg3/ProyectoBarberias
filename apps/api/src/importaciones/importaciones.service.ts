@@ -1,4 +1,9 @@
-import { Injectable, Inject, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Inject,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../database/schema';
@@ -77,14 +82,21 @@ export class ImportacionesService {
   /**
    * EXPORTACIÓN FINANCIERA (.xlsx)
    */
-  async exportarFinanciero(desdeStr?: string, hastaStr?: string): Promise<Buffer> {
+  async exportarFinanciero(
+    desdeStr?: string,
+    hastaStr?: string,
+  ): Promise<Buffer> {
     const db = TenantContext.getDb();
-    const desde = desdeStr ? new Date(desdeStr + 'T00:00:00') : new Date(Date.now() - 30 * 86400000);
+    const desde = desdeStr
+      ? new Date(desdeStr + 'T00:00:00')
+      : new Date(Date.now() - 30 * 86400000);
     const hasta = hastaStr ? new Date(hastaStr + 'T23:59:59') : new Date();
 
     // Límite máximo de 1 año
     if (hasta.getTime() - desde.getTime() > 366 * 86400000) {
-      throw new BadRequestException('El rango de fechas no puede exceder 1 año.');
+      throw new BadRequestException(
+        'El rango de fechas no puede exceder 1 año.',
+      );
     }
 
     // "Empleado" se resuelve preferentemente desde detalles_transaccion.empleado_id
@@ -111,12 +123,17 @@ export class ImportacionesService {
       })
       .from(schema.transacciones)
       .leftJoin(schema.citas, eq(schema.transacciones.citaId, schema.citas.id))
-      .leftJoin(schema.usuarios, eq(schema.citas.empleadoId, schema.usuarios.id))
+      .leftJoin(
+        schema.usuarios,
+        eq(schema.citas.empleadoId, schema.usuarios.id),
+      )
       .leftJoin(schema.clientes, eq(schema.citas.clienteId, schema.clientes.id))
-      .where(and(
-        gte(schema.transacciones.createdAt, desde),
-        lte(schema.transacciones.createdAt, hasta)
-      ));
+      .where(
+        and(
+          gte(schema.transacciones.createdAt, desde),
+          lte(schema.transacciones.createdAt, hasta),
+        ),
+      );
 
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Reporte Financiero');
@@ -150,7 +167,9 @@ export class ImportacionesService {
    */
   async exportarNomina(desdeStr?: string, hastaStr?: string): Promise<Buffer> {
     const db = TenantContext.getDb();
-    const desde = desdeStr ? new Date(desdeStr + 'T00:00:00') : new Date(Date.now() - 30 * 86400000);
+    const desde = desdeStr
+      ? new Date(desdeStr + 'T00:00:00')
+      : new Date(Date.now() - 30 * 86400000);
     const hasta = hastaStr ? new Date(hastaStr + 'T23:59:59') : new Date();
 
     // Sumar detalles_transaccion.comisionAplicada (el valor congelado al momento del cobro).
@@ -162,29 +181,48 @@ export class ImportacionesService {
 
     const detalles = await db
       .select({
-        empleadoId: sql<string | null>`COALESCE(${schema.detallesTransaccion.empleadoId}, ${schema.citas.empleadoId})`,
-        empleadoNombre: sql<string | null>`COALESCE(${empleadoDeDetalle.nombreCompleto}, ${empleadoDeCita.nombreCompleto})`,
+        empleadoId: sql<
+          string | null
+        >`COALESCE(${schema.detallesTransaccion.empleadoId}, ${schema.citas.empleadoId})`,
+        empleadoNombre: sql<
+          string | null
+        >`COALESCE(${empleadoDeDetalle.nombreCompleto}, ${empleadoDeCita.nombreCompleto})`,
         comisionAplicada: schema.detallesTransaccion.comisionAplicada,
         subtotal: schema.detallesTransaccion.subtotal,
         fecha: schema.transacciones.createdAt,
       })
       .from(schema.detallesTransaccion)
-      .innerJoin(schema.transacciones, eq(schema.detallesTransaccion.transaccionId, schema.transacciones.id))
+      .innerJoin(
+        schema.transacciones,
+        eq(schema.detallesTransaccion.transaccionId, schema.transacciones.id),
+      )
       .leftJoin(schema.citas, eq(schema.transacciones.citaId, schema.citas.id))
-      .leftJoin(empleadoDeDetalle, eq(schema.detallesTransaccion.empleadoId, empleadoDeDetalle.id))
+      .leftJoin(
+        empleadoDeDetalle,
+        eq(schema.detallesTransaccion.empleadoId, empleadoDeDetalle.id),
+      )
       .leftJoin(empleadoDeCita, eq(schema.citas.empleadoId, empleadoDeCita.id))
-      .where(and(
-        gte(schema.transacciones.createdAt, desde),
-        lte(schema.transacciones.createdAt, hasta)
-      ));
+      .where(
+        and(
+          gte(schema.transacciones.createdAt, desde),
+          lte(schema.transacciones.createdAt, hasta),
+        ),
+      );
 
     // Agrupar por empleado
-    const resumenNomina = new Map<string, { empleadoNombre: string; totalComision: number; totalVentas: number }>();
+    const resumenNomina = new Map<
+      string,
+      { empleadoNombre: string; totalComision: number; totalVentas: number }
+    >();
 
     for (const d of detalles) {
       const clave = d.empleadoId || 'sin_asignar';
       const nombre = d.empleadoNombre || 'Sin Asignar';
-      const prev = resumenNomina.get(clave) || { empleadoNombre: nombre, totalComision: 0, totalVentas: 0 };
+      const prev = resumenNomina.get(clave) || {
+        empleadoNombre: nombre,
+        totalComision: 0,
+        totalVentas: 0,
+      };
 
       prev.totalComision += Number(d.comisionAplicada || 0);
       prev.totalVentas += Number(d.subtotal || 0);

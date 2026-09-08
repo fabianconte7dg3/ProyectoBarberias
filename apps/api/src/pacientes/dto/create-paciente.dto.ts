@@ -1,4 +1,11 @@
-import { IsString, IsNotEmpty, IsUUID, IsOptional, IsObject, MaxLength } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsUUID,
+  IsOptional,
+  IsObject,
+  MaxLength,
+} from 'class-validator';
 
 export class CreatePacienteDto {
   @IsUUID()

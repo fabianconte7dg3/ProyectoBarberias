@@ -1,4 +1,10 @@
-import { Inject, Injectable, UnauthorizedException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  UnauthorizedException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -14,7 +20,10 @@ import { runInTenantScope } from '../database/tenant/tenant.utils';
 
 @Injectable()
 export class AuthService {
-  private failedAttempts = new Map<string, { count: number, lockUntil: number }>();
+  private failedAttempts = new Map<
+    string,
+    { count: number; lockUntil: number }
+  >();
 
   constructor(
     @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
@@ -22,15 +31,21 @@ export class AuthService {
   ) {}
 
   async registerBarberia(dto: RegisterBarberiaDto) {
-    const resultSlug = await this.db.execute(sql`SELECT id FROM auth_get_tenant_by_slug(${dto.slug})`);
+    const resultSlug = await this.db.execute(
+      sql`SELECT id FROM auth_get_tenant_by_slug(${dto.slug})`,
+    );
     if (resultSlug.rows.length > 0) {
       throw new BadRequestException('El slug ya está en uso.');
     }
 
     // SECURITY DEFINER to check if email is used
-    const resultAdmin = await this.db.execute(sql`SELECT id FROM auth_get_user_by_email(${dto.adminEmail})`);
+    const resultAdmin = await this.db.execute(
+      sql`SELECT id FROM auth_get_user_by_email(${dto.adminEmail})`,
+    );
     if (resultAdmin.rows.length > 0) {
-      throw new BadRequestException('El email del administrador ya está en uso.');
+      throw new BadRequestException(
+        'El email del administrador ya está en uso.',
+      );
     }
 
     const tenantId = crypto.randomUUID();
@@ -39,7 +54,9 @@ export class AuthService {
 
     await this.db.transaction(async (tx) => {
       // Solución al problema del huevo y la gallina con el RLS
-      await tx.execute(sql`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`);
+      await tx.execute(
+        sql`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`,
+      );
 
       await tx.insert(schema.barberias).values({
         id: tenantId,
@@ -61,13 +78,18 @@ export class AuthService {
       });
     });
 
-    return { message: 'Barbería y administrador creados exitosamente', tenantId };
+    return {
+      message: 'Barbería y administrador creados exitosamente',
+      tenantId,
+    };
   }
 
   async loginAdmin(dto: LoginAdminDto) {
-    const result = await this.db.execute(sql`SELECT * FROM auth_get_user_by_email(${dto.email})`);
+    const result = await this.db.execute(
+      sql`SELECT * FROM auth_get_user_by_email(${dto.email})`,
+    );
     const adminRow = result.rows[0] as any;
-    
+
     if (!adminRow || adminRow.rol !== 'admin') {
       throw new UnauthorizedException('Credenciales inválidas.');
     }
@@ -77,11 +99,13 @@ export class AuthService {
       tenantId: adminRow.tenant_id,
       password: adminRow.password,
       activo: adminRow.activo,
-      rol: adminRow.rol
+      rol: adminRow.rol,
     };
 
     if (!admin.password || !admin.activo) {
-      throw new UnauthorizedException('Credenciales inválidas o cuenta no activada.');
+      throw new UnauthorizedException(
+        'Credenciales inválidas o cuenta no activada.',
+      );
     }
 
     const passwordMatches = await bcrypt.compare(dto.password, admin.password);
@@ -90,20 +114,32 @@ export class AuthService {
     }
 
     // Checking if the tenant is active & not blocked by platform
-    const resultTenant = await runInTenantScope(this.db, admin.tenantId, async (tx) => {
-      return await tx.execute(sql`SELECT estado, bloqueado_por_plataforma FROM barberias WHERE id = ${admin.tenantId}`);
-    });
-    
-    const tenantRow = resultTenant.rows[0] as any;
+    const resultTenant = await runInTenantScope(
+      this.db,
+      admin.tenantId,
+      async (tx) => {
+        return await tx.execute(
+          sql`SELECT estado, bloqueado_por_plataforma FROM barberias WHERE id = ${admin.tenantId}`,
+        );
+      },
+    );
+
+    const tenantRow = resultTenant.rows[0];
     if (tenantRow) {
       if (tenantRow.bloqueado_por_plataforma) {
-        throw new ForbiddenException('Esta cuenta ha sido bloqueada preventivamente por la plataforma por razones de seguridad. Contacta a soporte.');
+        throw new ForbiddenException(
+          'Esta cuenta ha sido bloqueada preventivamente por la plataforma por razones de seguridad. Contacta a soporte.',
+        );
       }
       if (tenantRow.estado === 'suspendido_pago') {
-        throw new ForbiddenException('La suscripción de la barbería está suspendida por falta de pago. Contacta a soporte.');
+        throw new ForbiddenException(
+          'La suscripción de la barbería está suspendida por falta de pago. Contacta a soporte.',
+        );
       }
       if (tenantRow.estado !== 'activo') {
-        throw new ForbiddenException('La suscripción de la barbería está inactiva.');
+        throw new ForbiddenException(
+          'La suscripción de la barbería está inactiva.',
+        );
       }
     }
 
@@ -113,13 +149,15 @@ export class AuthService {
       usuario: {
         id: admin.id,
         nombreCompleto: adminRow.nombre_completo || 'Administrador (Dueño)',
-        rol: admin.rol
-      }
+        rol: admin.rol,
+      },
     };
   }
 
   async getStaffForLogin(slug: string) {
-    const result = await this.db.execute(sql`SELECT id, estado FROM auth_get_tenant_by_slug(${slug})`);
+    const result = await this.db.execute(
+      sql`SELECT id, estado FROM auth_get_tenant_by_slug(${slug})`,
+    );
     const barberia = result.rows[0] as any;
 
     if (!barberia) {
@@ -127,23 +165,29 @@ export class AuthService {
     }
 
     if (barberia.estado !== 'activo') {
-      throw new ForbiddenException('La suscripción de la barbería está inactiva.');
+      throw new ForbiddenException(
+        'La suscripción de la barbería está inactiva.',
+      );
     }
 
-    const staffMembers = await runInTenantScope(this.db, barberia.id, async (tx) => {
-      return await tx.query.usuarios.findMany({
-        where: and(
-          eq(schema.usuarios.tenantId, barberia.id),
-          inArray(schema.usuarios.rol, ['empleado', 'recepcion', 'admin']),
-          eq(schema.usuarios.activo, true)
-        ),
-        columns: {
-          id: true,
-          nombreCompleto: true,
-          rol: true
-        }
-      });
-    });
+    const staffMembers = await runInTenantScope(
+      this.db,
+      barberia.id,
+      async (tx) => {
+        return await tx.query.usuarios.findMany({
+          where: and(
+            eq(schema.usuarios.tenantId, barberia.id),
+            inArray(schema.usuarios.rol, ['empleado', 'recepcion', 'admin']),
+            eq(schema.usuarios.activo, true),
+          ),
+          columns: {
+            id: true,
+            nombreCompleto: true,
+            rol: true,
+          },
+        });
+      },
+    );
 
     return staffMembers;
   }
@@ -151,13 +195,17 @@ export class AuthService {
   async loginStaff(dto: LoginStaffDto) {
     const key = `${dto.slug}:${dto.userId}`;
     const record = this.failedAttempts.get(key);
-    
+
     if (record && record.lockUntil > Date.now()) {
       const seconds = Math.ceil((record.lockUntil - Date.now()) / 1000);
-      throw new ForbiddenException(`Demasiados intentos. Intenta de nuevo en ${seconds}s.`);
+      throw new ForbiddenException(
+        `Demasiados intentos. Intenta de nuevo en ${seconds}s.`,
+      );
     }
 
-    const result = await this.db.execute(sql`SELECT id, estado FROM auth_get_tenant_by_slug(${dto.slug})`);
+    const result = await this.db.execute(
+      sql`SELECT id, estado FROM auth_get_tenant_by_slug(${dto.slug})`,
+    );
     const barberia = result.rows[0] as any;
 
     if (!barberia) {
@@ -165,18 +213,24 @@ export class AuthService {
     }
 
     if (barberia.estado !== 'activo') {
-      throw new ForbiddenException('La suscripción de la barbería está inactiva.');
+      throw new ForbiddenException(
+        'La suscripción de la barbería está inactiva.',
+      );
     }
 
-    const matchedStaffArray = await runInTenantScope(this.db, barberia.id, async (tx) => {
-      return await tx.query.usuarios.findMany({
-        where: and(
-          eq(schema.usuarios.tenantId, barberia.id),
-          eq(schema.usuarios.id, dto.userId),
-          inArray(schema.usuarios.rol, ['empleado', 'recepcion'])
-        ),
-      });
-    });
+    const matchedStaffArray = await runInTenantScope(
+      this.db,
+      barberia.id,
+      async (tx) => {
+        return await tx.query.usuarios.findMany({
+          where: and(
+            eq(schema.usuarios.tenantId, barberia.id),
+            eq(schema.usuarios.id, dto.userId),
+            inArray(schema.usuarios.rol, ['empleado', 'recepcion']),
+          ),
+        });
+      },
+    );
 
     const matchedStaff = matchedStaffArray[0];
 
@@ -186,34 +240,42 @@ export class AuthService {
 
     const isMatch = await bcrypt.compare(dto.pin, matchedStaff.pinAcceso);
     if (!isMatch) {
-      let count = (record?.count || 0) + 1;
+      const count = (record?.count || 0) + 1;
       let lockUntil = 0;
-      
+
       if (count >= 5) {
-        if (count === 5) lockUntil = Date.now() + 30 * 1000; // 30s
-        else if (count === 6) lockUntil = Date.now() + 2 * 60 * 1000; // 2m
+        if (count === 5)
+          lockUntil = Date.now() + 30 * 1000; // 30s
+        else if (count === 6)
+          lockUntil = Date.now() + 2 * 60 * 1000; // 2m
         else lockUntil = Date.now() + 5 * 60 * 1000; // 5m
       }
-      
+
       this.failedAttempts.set(key, { count, lockUntil });
       throw new UnauthorizedException('Usuario o PIN inválido.');
     }
 
     if (!matchedStaff.activo) {
-      throw new ForbiddenException('Esta cuenta está suspendida. Contacta al administrador local.');
+      throw new ForbiddenException(
+        'Esta cuenta está suspendida. Contacta al administrador local.',
+      );
     }
 
     // Login exitoso, limpiamos los intentos
     this.failedAttempts.delete(key);
 
-    const payload = { sub: matchedStaff.id, tenantId: matchedStaff.tenantId, rol: matchedStaff.rol };
+    const payload = {
+      sub: matchedStaff.id,
+      tenantId: matchedStaff.tenantId,
+      rol: matchedStaff.rol,
+    };
     return {
       accessToken: this.jwtService.sign(payload),
       usuario: {
         id: matchedStaff.id,
         nombreCompleto: matchedStaff.nombreCompleto,
-        rol: matchedStaff.rol
-      }
+        rol: matchedStaff.rol,
+      },
     };
   }
 }

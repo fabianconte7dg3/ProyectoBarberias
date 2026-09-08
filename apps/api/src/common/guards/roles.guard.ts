@@ -1,4 +1,9 @@
-import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY, Rol } from '../decorators/roles.decorator';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
@@ -23,7 +28,9 @@ export class RolesGuard implements CanActivate {
     ]);
 
     if (!requiredRoles || requiredRoles.length === 0) {
-      throw new ForbiddenException('Acceso denegado: este endpoint no especifica roles (deny-by-default).');
+      throw new ForbiddenException(
+        'Acceso denegado: este endpoint no especifica roles (deny-by-default).',
+      );
     }
 
     const { user } = context.switchToHttp().getRequest();
@@ -34,7 +41,9 @@ export class RolesGuard implements CanActivate {
 
     const hasRole = requiredRoles.includes(user.rol);
     if (!hasRole) {
-      throw new ForbiddenException('No tienes permisos suficientes para esta acción.');
+      throw new ForbiddenException(
+        'No tienes permisos suficientes para esta acción.',
+      );
     }
 
     return true;

@@ -10,4 +10,3 @@ import { DgiModule } from '../dgi/dgi.module';
   exports: [YappyService],
 })
 export class YappyModule {}
-

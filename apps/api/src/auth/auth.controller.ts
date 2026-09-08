@@ -1,4 +1,15 @@
-import { Controller, Post, Body, UseGuards, Get, Param, Res, Req, HttpCode, HttpStatus } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  UseGuards,
+  Get,
+  Param,
+  Res,
+  Req,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { RegisterBarberiaDto } from './dto/register-barberia.dto';
 import { LoginAdminDto } from './dto/login-admin.dto';
@@ -26,7 +37,7 @@ export class AuthController {
   @Post('login/admin')
   async loginAdmin(
     @Body() dto: LoginAdminDto,
-    @Res({ passthrough: true }) res: Response
+    @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.authService.loginAdmin(dto);
 
@@ -41,7 +52,7 @@ export class AuthController {
     return {
       message: 'Login exitoso',
       accessToken: result.accessToken,
-      usuario: result.usuario
+      usuario: result.usuario,
     };
   }
 
@@ -72,10 +83,10 @@ export class AuthController {
   @Post('login/staff')
   async loginStaff(
     @Body() dto: LoginStaffDto,
-    @Res({ passthrough: true }) res: Response
+    @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.authService.loginStaff(dto);
-    
+
     res.cookie('jwt', result.accessToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
@@ -86,7 +97,7 @@ export class AuthController {
 
     return {
       message: 'Login exitoso',
-      usuario: result.usuario
+      usuario: result.usuario,
     };
   }
 

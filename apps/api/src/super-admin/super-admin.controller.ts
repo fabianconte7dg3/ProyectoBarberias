@@ -12,7 +12,11 @@ import {
   HttpStatus,
   UseGuards,
 } from '@nestjs/common';
-import { SuperAdminService, CreateTenantDto, ActivateAdminDto } from './super-admin.service';
+import {
+  SuperAdminService,
+  CreateTenantDto,
+  ActivateAdminDto,
+} from './super-admin.service';
 import { SuperAdminGuard } from './super-admin.guard';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -37,8 +41,14 @@ export class SuperAdminController {
   @Public()
   @Post('setup/completar')
   async completarSetup(
-    @Body() body: { email: string; password: string; totpSecret: string; codigoTotp: string },
-    @Res({ passthrough: true }) res: Response
+    @Body()
+    body: {
+      email: string;
+      password: string;
+      totpSecret: string;
+      codigoTotp: string;
+    },
+    @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.superAdminService.completarSetup(body);
     res.cookie('jwt', result.accessToken, {
@@ -56,11 +66,15 @@ export class SuperAdminController {
   @Post('login')
   async loginPaso1(
     @Body() body: { email: string; password: string },
-    @Req() req: Request
+    @Req() req: Request,
   ) {
-    const ip = (req.headers['x-forwarded-for'] as string) || req.ip || '127.0.0.1';
+    const ip =
+      (req.headers['x-forwarded-for'] as string) || req.ip || '127.0.0.1';
     const userAgent = (req.headers['user-agent'] as string) || 'unknown';
-    return this.superAdminService.iniciarLogin(body.email, body.password, { ip, userAgent });
+    return this.superAdminService.iniciarLogin(body.email, body.password, {
+      ip,
+      userAgent,
+    });
   }
 
   @Public()
@@ -69,11 +83,16 @@ export class SuperAdminController {
   async loginPaso2(
     @Body() body: { tempToken: string; codigoTotp: string },
     @Req() req: Request,
-    @Res({ passthrough: true }) res: Response
+    @Res({ passthrough: true }) res: Response,
   ) {
-    const ip = (req.headers['x-forwarded-for'] as string) || req.ip || '127.0.0.1';
+    const ip =
+      (req.headers['x-forwarded-for'] as string) || req.ip || '127.0.0.1';
     const userAgent = (req.headers['user-agent'] as string) || 'unknown';
-    const result = await this.superAdminService.verificarTotp(body.tempToken, body.codigoTotp, { ip, userAgent });
+    const result = await this.superAdminService.verificarTotp(
+      body.tempToken,
+      body.codigoTotp,
+      { ip, userAgent },
+    );
 
     res.cookie('jwt', result.accessToken, {
       httpOnly: true,
@@ -125,12 +144,17 @@ export class SuperAdminController {
   async impersonarTenant(
     @Param('id') id: string,
     @Req() req: Request,
-    @Res({ passthrough: true }) res: Response
+    @Res({ passthrough: true }) res: Response,
   ) {
     const superAdmin = req.user as { sub: string; email: string };
-    const ip = (req.headers['x-forwarded-for'] as string) || req.ip || '127.0.0.1';
+    const ip =
+      (req.headers['x-forwarded-for'] as string) || req.ip || '127.0.0.1';
     const userAgent = (req.headers['user-agent'] as string) || 'unknown';
-    const { accessToken, ...body } = await this.superAdminService.impersonarTenant(id, superAdmin, { ip, userAgent });
+    const { accessToken, ...body } =
+      await this.superAdminService.impersonarTenant(id, superAdmin, {
+        ip,
+        userAgent,
+      });
 
     // Cookie httpOnly `jwt`, igual que un login admin real — nunca se devuelve
     // el token en el body de la respuesta (endpoint sensible, sin necesidad de
@@ -158,7 +182,7 @@ export class SuperAdminController {
   @Patch('tenants/:id/estado')
   async cambiarEstado(
     @Param('id') id: string,
-    @Body('estado') estado: 'activo' | 'suspendido_pago' | 'cancelado'
+    @Body('estado') estado: 'activo' | 'suspendido_pago' | 'cancelado',
   ) {
     return this.superAdminService.cambiarEstadoTenant(id, estado);
   }
@@ -168,7 +192,7 @@ export class SuperAdminController {
   @Patch('tenants/:id/plan')
   async cambiarPlan(
     @Param('id') id: string,
-    @Body('plan') plan: 'independiente' | 'basico' | 'pro' | 'premium'
+    @Body('plan') plan: 'independiente' | 'basico' | 'pro' | 'premium',
   ) {
     return this.superAdminService.cambiarPlanTenant(id, plan);
   }
@@ -185,7 +209,7 @@ export class SuperAdminController {
   @Patch('tenants/:id/pagante')
   async marcarPagante(
     @Param('id') id: string,
-    @Body('pagante') pagante: boolean
+    @Body('pagante') pagante: boolean,
   ) {
     return this.superAdminService.marcarComoPagante(id, pagante);
   }
@@ -195,7 +219,7 @@ export class SuperAdminController {
   @Post('tenants/:id/kill-switch')
   async toggleKillSwitch(
     @Param('id') id: string,
-    @Body('bloqueado') bloqueado: boolean
+    @Body('bloqueado') bloqueado: boolean,
   ) {
     return this.superAdminService.toggleKillSwitchPlatform(id, bloqueado);
   }
@@ -211,7 +235,12 @@ export class SuperAdminController {
   @UseGuards(SuperAdminGuard)
   @Get('security-alerts')
   async getSecurityAlerts(@Query('atendida') atendidaStr?: string) {
-    const atendida = atendidaStr === 'true' ? true : atendidaStr === 'false' ? false : undefined;
+    const atendida =
+      atendidaStr === 'true'
+        ? true
+        : atendidaStr === 'false'
+          ? false
+          : undefined;
     return this.superAdminService.obtenerAlertasSeguridad(atendida);
   }
 

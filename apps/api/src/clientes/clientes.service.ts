@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
 import * as schema from '../database/schema';
 import { eq, or, ilike, asc, desc } from 'drizzle-orm';
@@ -17,18 +21,23 @@ export class ClientesService {
       // (ver ClientesController.createPublico) puede seguir consultando en la
       // misma tx para buscar el cliente existente en vez de heredar una tx abortada.
       const [nuevoCliente] = await db.transaction(async (tx: any) => {
-        return tx.insert(schema.clientes).values({
-          tenantId,
-          telefonoWhatsapp: dto.telefonoWhatsapp,
-          nombreCompleto: dto.nombreCompleto,
-          notasPreferencia: dto.notasPreferencia,
-        }).returning();
+        return tx
+          .insert(schema.clientes)
+          .values({
+            tenantId,
+            telefonoWhatsapp: dto.telefonoWhatsapp,
+            nombreCompleto: dto.nombreCompleto,
+            notasPreferencia: dto.notasPreferencia,
+          })
+          .returning();
       });
 
       return nuevoCliente;
     } catch (error: any) {
       if (error.code === '23505' || error.cause?.code === '23505') {
-        throw new ConflictException(`Ya existe un cliente con el teléfono ${dto.telefonoWhatsapp}.`);
+        throw new ConflictException(
+          `Ya existe un cliente con el teléfono ${dto.telefonoWhatsapp}.`,
+        );
       }
       throw error;
     }
@@ -36,12 +45,12 @@ export class ClientesService {
 
   async findAll(q?: string) {
     const db = TenantContext.getDb();
-    
+
     if (q) {
       return db.query.clientes.findMany({
         where: or(
           ilike(schema.clientes.nombreCompleto, `%${q}%`),
-          ilike(schema.clientes.telefonoWhatsapp, `%${q}%`)
+          ilike(schema.clientes.telefonoWhatsapp, `%${q}%`),
         ),
         orderBy: [desc(schema.clientes.createdAt)],
       });
@@ -102,19 +111,31 @@ export class ClientesService {
 
   async update(id: string, dto: UpdateClienteDto) {
     const db = TenantContext.getDb();
-    
+
     await this.findOne(id);
 
-    const [clienteActualizado] = await db.update(schema.clientes).set({
-      ...(dto.nombreCompleto !== undefined && { nombreCompleto: dto.nombreCompleto }),
-      ...(dto.emailFacturacion !== undefined && { emailFacturacion: dto.emailFacturacion }),
-      ...(dto.notasPreferencia !== undefined && { notasPreferencia: dto.notasPreferencia }),
-      ...(dto.empleadoFrecuenteId !== undefined && { empleadoFrecuenteId: dto.empleadoFrecuenteId }),
-      ...(dto.bloqueado !== undefined && { bloqueado: dto.bloqueado }),
-      ...(dto.aceptaMarketing !== undefined && { aceptaMarketing: dto.aceptaMarketing }),
-    })
-    .where(eq(schema.clientes.id, id))
-    .returning();
+    const [clienteActualizado] = await db
+      .update(schema.clientes)
+      .set({
+        ...(dto.nombreCompleto !== undefined && {
+          nombreCompleto: dto.nombreCompleto,
+        }),
+        ...(dto.emailFacturacion !== undefined && {
+          emailFacturacion: dto.emailFacturacion,
+        }),
+        ...(dto.notasPreferencia !== undefined && {
+          notasPreferencia: dto.notasPreferencia,
+        }),
+        ...(dto.empleadoFrecuenteId !== undefined && {
+          empleadoFrecuenteId: dto.empleadoFrecuenteId,
+        }),
+        ...(dto.bloqueado !== undefined && { bloqueado: dto.bloqueado }),
+        ...(dto.aceptaMarketing !== undefined && {
+          aceptaMarketing: dto.aceptaMarketing,
+        }),
+      })
+      .where(eq(schema.clientes.id, id))
+      .returning();
 
     return clienteActualizado;
   }

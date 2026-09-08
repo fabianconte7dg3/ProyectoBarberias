@@ -1,4 +1,14 @@
-import { IsString, IsNotEmpty, IsNumber, IsOptional, IsUUID, IsArray, ValidateNested, ArrayMinSize, Min } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsUUID,
+  IsArray,
+  ValidateNested,
+  ArrayMinSize,
+  Min,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class ComboServicioDto {

@@ -12,11 +12,7 @@ import { ParserService } from './parser.service';
     }),
   ],
   controllers: [ImportacionesController],
-  providers: [
-    ImportacionesService,
-    ImportacionesProcessor,
-    ParserService,
-  ],
+  providers: [ImportacionesService, ImportacionesProcessor, ParserService],
   exports: [ImportacionesService],
 })
 export class ImportacionesModule {}

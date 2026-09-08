@@ -1,4 +1,15 @@
-import { IsString, IsOptional, Matches, MaxLength, IsNumber, Min, IsInt, IsBoolean, IsDateString, IsIn } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  Matches,
+  MaxLength,
+  IsNumber,
+  Min,
+  IsInt,
+  IsBoolean,
+  IsDateString,
+  IsIn,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class FilaImportClienteDto {
@@ -8,7 +19,8 @@ export class FilaImportClienteDto {
 
   @IsString()
   @Matches(/^\+?[0-9]{7,15}$/, {
-    message: 'El teléfono debe contener entre 7 y 15 dígitos con prefijo opcional (+)',
+    message:
+      'El teléfono debe contener entre 7 y 15 dígitos con prefijo opcional (+)',
   })
   telefonoWhatsapp!: string;
 
@@ -74,7 +86,8 @@ export class FilaImportServicioDto {
 export class FilaImportCitaHistoricaDto {
   @IsString()
   @Matches(/^\+?[0-9]{7,15}$/, {
-    message: 'El teléfono debe contener entre 7 y 15 dígitos con prefijo opcional (+)',
+    message:
+      'El teléfono debe contener entre 7 y 15 dígitos con prefijo opcional (+)',
   })
   telefonoWhatsapp!: string;
 

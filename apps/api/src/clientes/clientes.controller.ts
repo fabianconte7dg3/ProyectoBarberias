@@ -1,4 +1,15 @@
-import { Controller, Post, Get, Patch, Body, Param, Query, Headers, Inject, NotFoundException } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Patch,
+  Body,
+  Param,
+  Query,
+  Headers,
+  Inject,
+  NotFoundException,
+} from '@nestjs/common';
 import { ClientesService } from './clientes.service';
 import { CreateClienteDto } from './dto/create-cliente.dto';
 import { UpdateClienteDto } from './dto/update-cliente.dto';
@@ -14,7 +25,7 @@ import { runInTenantScope } from '../database/tenant/tenant.utils';
 export class ClientesController {
   constructor(
     private readonly clientesService: ClientesService,
-    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>
+    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
   ) {}
 
   @Public()
@@ -24,7 +35,9 @@ export class ClientesController {
     @Headers('x-tenant-slug') tenantSlug: string,
   ) {
     const slug = tenantSlug || 'barberia-demo';
-    const tenantResult = await this.db.execute(sql`SELECT id FROM auth_get_tenant_by_slug(${slug})`);
+    const tenantResult = await this.db.execute(
+      sql`SELECT id FROM auth_get_tenant_by_slug(${slug})`,
+    );
     const tenantId = tenantResult.rows[0]?.id as string;
     if (!tenantId) throw new NotFoundException('Negocio no encontrado');
 
@@ -32,7 +45,9 @@ export class ClientesController {
       try {
         return await this.clientesService.create(dto);
       } catch (err: any) {
-        const clientes = await this.clientesService.findAll(dto.telefonoWhatsapp);
+        const clientes = await this.clientesService.findAll(
+          dto.telefonoWhatsapp,
+        );
         if (clientes && clientes.length > 0) {
           return clientes[0];
         }

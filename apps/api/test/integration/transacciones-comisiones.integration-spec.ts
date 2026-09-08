@@ -23,9 +23,15 @@ import {
 describe('Cálculo de comisiones en TransaccionesService', () => {
   // Yappy/DGI/Productos son integraciones externas, no lo que se prueba acá — se stubean.
   const yappyStub = { initiatePayment: jest.fn() };
-  const dgiStub = { emitirFacturaAsync: jest.fn().mockResolvedValue(undefined) };
+  const dgiStub = {
+    emitirFacturaAsync: jest.fn().mockResolvedValue(undefined),
+  };
   const productosStub = { descontarStockAtomico: jest.fn() };
-  const transaccionesService = new TransaccionesService(yappyStub as any, dgiStub as any, productosStub as any);
+  const transaccionesService = new TransaccionesService(
+    yappyStub as any,
+    dgiStub as any,
+    productosStub as any,
+  );
 
   let tenant: typeof schema.barberias.$inferSelect;
   let empleado: typeof schema.usuarios.$inferSelect; // 50% de comisión
@@ -34,7 +40,9 @@ describe('Cálculo de comisiones en TransaccionesService', () => {
 
   beforeAll(async () => {
     tenant = await crearTenantFixture();
-    empleado = await crearEmpleadoFixture(tenant.id, { porcentajeComision: '50' });
+    empleado = await crearEmpleadoFixture(tenant.id, {
+      porcentajeComision: '50',
+    });
     servicio = await crearServicioFixture(tenant.id, { precioBase: '20.00' });
     cliente = await crearClienteFixture(tenant.id);
   });
@@ -44,32 +52,64 @@ describe('Cálculo de comisiones en TransaccionesService', () => {
   });
 
   it('servicio simple: comisión = precioBase * porcentajeComision / 100', async () => {
-    const cita = await crearCitaFixture(tenant.id, empleado.id, { servicioId: servicio.id, clienteId: cliente.id });
+    const cita = await crearCitaFixture(tenant.id, empleado.id, {
+      servicioId: servicio.id,
+      clienteId: cliente.id,
+    });
     const dto: CobrarCitaDto = { metodoPago: 'efectivo' };
 
-    const resultado = await runInTenantScope(appDb, tenant.id, () => transaccionesService.cobrarCita(cita.id, dto));
+    const resultado = await runInTenantScope(appDb, tenant.id, () =>
+      transaccionesService.cobrarCita(cita.id, dto),
+    );
 
     expect(resultado.totalFacturado).toBe('20.00');
     expect(resultado.comisionEmpleado).toBe('10.00');
   });
 
   it('combo: una línea de comisión por cada servicio interno, usando precioAsignado (no precioBase)', async () => {
-    const servicioCorte = await crearServicioFixture(tenant.id, { nombre: 'Corte', precioBase: '999.00' });
-    const servicioBarba = await crearServicioFixture(tenant.id, { nombre: 'Barba', precioBase: '999.00' });
+    const servicioCorte = await crearServicioFixture(tenant.id, {
+      nombre: 'Corte',
+      precioBase: '999.00',
+    });
+    const servicioBarba = await crearServicioFixture(tenant.id, {
+      nombre: 'Barba',
+      precioBase: '999.00',
+    });
 
     const [combo] = await superDb
       .insert(schema.combos)
-      .values({ tenantId: tenant.id, nombre: 'Combo Corte+Barba', precioTotal: '25.00' })
+      .values({
+        tenantId: tenant.id,
+        nombre: 'Combo Corte+Barba',
+        precioTotal: '25.00',
+      })
       .returning();
     await superDb.insert(schema.comboServicios).values([
-      { tenantId: tenant.id, comboId: combo.id, servicioId: servicioCorte.id, orden: 0, precioAsignado: '15.00' },
-      { tenantId: tenant.id, comboId: combo.id, servicioId: servicioBarba.id, orden: 1, precioAsignado: '10.00' },
+      {
+        tenantId: tenant.id,
+        comboId: combo.id,
+        servicioId: servicioCorte.id,
+        orden: 0,
+        precioAsignado: '15.00',
+      },
+      {
+        tenantId: tenant.id,
+        comboId: combo.id,
+        servicioId: servicioBarba.id,
+        orden: 1,
+        precioAsignado: '10.00',
+      },
     ]);
 
-    const cita = await crearCitaFixture(tenant.id, empleado.id, { comboId: combo.id, clienteId: cliente.id });
+    const cita = await crearCitaFixture(tenant.id, empleado.id, {
+      comboId: combo.id,
+      clienteId: cliente.id,
+    });
     const dto: CobrarCitaDto = { metodoPago: 'efectivo' };
 
-    const resultado = await runInTenantScope(appDb, tenant.id, () => transaccionesService.cobrarCita(cita.id, dto));
+    const resultado = await runInTenantScope(appDb, tenant.id, () =>
+      transaccionesService.cobrarCita(cita.id, dto),
+    );
 
     // precioAsignado (15 + 10), NO precioBase (999 cada uno) -> confirma que combo ignora precioBase.
     expect(resultado.totalFacturado).toBe('25.00');
@@ -77,14 +117,23 @@ describe('Cálculo de comisiones en TransaccionesService', () => {
     expect(resultado.comisionEmpleado).toBe('12.50');
 
     const detalles = await runInTenantScope(appDb, tenant.id, async (tx) =>
-      tx.select().from(schema.detallesTransaccion).where(eq(schema.detallesTransaccion.transaccionId, resultado.id)),
+      tx
+        .select()
+        .from(schema.detallesTransaccion)
+        .where(eq(schema.detallesTransaccion.transaccionId, resultado.id)),
     );
     expect(detalles).toHaveLength(2);
   });
 
   it('cobro grupal multi-empleado: cada línea atribuye comisión al empleado real de esa cita', async () => {
-    const empleado2 = await crearEmpleadoFixture(tenant.id, { nombreCompleto: 'Empleado 2', porcentajeComision: '30' });
-    const servicioB = await crearServicioFixture(tenant.id, { nombre: 'Servicio B', precioBase: '10.00' });
+    const empleado2 = await crearEmpleadoFixture(tenant.id, {
+      nombreCompleto: 'Empleado 2',
+      porcentajeComision: '30',
+    });
+    const servicioB = await crearServicioFixture(tenant.id, {
+      nombre: 'Servicio B',
+      precioBase: '10.00',
+    });
     const grupoReservaId = crypto.randomUUID();
 
     const citaA = await crearCitaFixture(tenant.id, empleado.id, {
@@ -108,10 +157,19 @@ describe('Cálculo de comisiones en TransaccionesService', () => {
     expect(resultado.comisionEmpleado).toBe('13.00');
 
     const detalles = await runInTenantScope(appDb, tenant.id, async (tx) =>
-      tx.select().from(schema.detallesTransaccion).where(eq(schema.detallesTransaccion.transaccionId, resultado.id)),
+      tx
+        .select()
+        .from(schema.detallesTransaccion)
+        .where(eq(schema.detallesTransaccion.transaccionId, resultado.id)),
     );
-    const lineaA = detalles.find((d: typeof schema.detallesTransaccion.$inferSelect) => d.citaId === citaA.id);
-    const lineaB = detalles.find((d: typeof schema.detallesTransaccion.$inferSelect) => d.citaId === citaB.id);
+    const lineaA = detalles.find(
+      (d: typeof schema.detallesTransaccion.$inferSelect) =>
+        d.citaId === citaA.id,
+    );
+    const lineaB = detalles.find(
+      (d: typeof schema.detallesTransaccion.$inferSelect) =>
+        d.citaId === citaB.id,
+    );
     expect(lineaA?.empleadoId).toBe(empleado.id);
     expect(lineaA?.comisionAplicada).toBe('10.00');
     expect(lineaB?.empleadoId).toBe(empleado2.id);
@@ -119,18 +177,28 @@ describe('Cálculo de comisiones en TransaccionesService', () => {
   });
 
   it('idempotencyKey repetido no duplica la transacción ni recalcula comisión', async () => {
-    const cita = await crearCitaFixture(tenant.id, empleado.id, { servicioId: servicio.id, clienteId: cliente.id });
+    const cita = await crearCitaFixture(tenant.id, empleado.id, {
+      servicioId: servicio.id,
+      clienteId: cliente.id,
+    });
     const key = crypto.randomUUID();
     const dto: CobrarCitaDto = { metodoPago: 'efectivo', idempotencyKey: key };
 
-    const r1 = await runInTenantScope(appDb, tenant.id, () => transaccionesService.cobrarCita(cita.id, dto));
-    const r2 = await runInTenantScope(appDb, tenant.id, () => transaccionesService.cobrarCita(cita.id, dto));
+    const r1 = await runInTenantScope(appDb, tenant.id, () =>
+      transaccionesService.cobrarCita(cita.id, dto),
+    );
+    const r2 = await runInTenantScope(appDb, tenant.id, () =>
+      transaccionesService.cobrarCita(cita.id, dto),
+    );
 
-    expect((r2 as any).idempotent).toBe(true);
+    expect(r2.idempotent).toBe(true);
     expect(r2.id).toBe(r1.id);
 
     const filas = await runInTenantScope(appDb, tenant.id, async (tx) =>
-      tx.select().from(schema.transacciones).where(eq(schema.transacciones.idempotencyKey, key)),
+      tx
+        .select()
+        .from(schema.transacciones)
+        .where(eq(schema.transacciones.idempotencyKey, key)),
     );
     expect(filas).toHaveLength(1);
   });

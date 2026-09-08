@@ -1,8 +1,25 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
-import { citas, transacciones, usuarios, clientes, servicios, productos, detallesTransaccion, pacientes, notasClinicas } from '../database/schema';
+import {
+  citas,
+  transacciones,
+  usuarios,
+  clientes,
+  servicios,
+  productos,
+  detallesTransaccion,
+  pacientes,
+  notasClinicas,
+} from '../database/schema';
 import { and, eq, gte, lte, desc, sql, inArray, count } from 'drizzle-orm';
-import { startOfMonth, endOfDay, differenceInDays, subDays, addDays, format } from 'date-fns';
+import {
+  startOfMonth,
+  endOfDay,
+  differenceInDays,
+  subDays,
+  addDays,
+  format,
+} from 'date-fns';
 
 @Injectable()
 export class ReportesService {
@@ -10,11 +27,17 @@ export class ReportesService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    let desde = desdeStr ? new Date(`${desdeStr}T00:00:00`) : subDays(new Date(), 30);
-    let hasta = hastaStr ? new Date(`${hastaStr}T23:59:59.999`) : endOfDay(new Date());
+    const desde = desdeStr
+      ? new Date(`${desdeStr}T00:00:00`)
+      : subDays(new Date(), 30);
+    const hasta = hastaStr
+      ? new Date(`${hastaStr}T23:59:59.999`)
+      : endOfDay(new Date());
 
     if (differenceInDays(hasta, desde) > 365) {
-      throw new BadRequestException('El rango de fechas no puede exceder los 365 días.');
+      throw new BadRequestException(
+        'El rango de fechas no puede exceder los 365 días.',
+      );
     }
 
     // 1. Obtener todas las transacciones del período con sus detalles itemizados
@@ -22,7 +45,7 @@ export class ReportesService {
       where: and(
         eq(transacciones.tenantId, tenantId),
         gte(transacciones.createdAt, desde),
-        lte(transacciones.createdAt, hasta)
+        lte(transacciones.createdAt, hasta),
       ),
       with: {
         cita: {
@@ -30,16 +53,16 @@ export class ReportesService {
             empleado: true,
             servicio: true,
             cliente: true,
-          }
+          },
         },
         detalles: {
           with: {
             servicio: true,
             producto: true,
             empleado: true,
-          }
-        }
-      }
+          },
+        },
+      },
     });
 
     let ingresosTotales = 0;
@@ -47,16 +70,47 @@ export class ReportesService {
     let ingresosProductos = 0;
     const desgloseMetodosPago = { efectivo: 0, yappy: 0, mixto: 0 };
 
-    const serviciosMap = new Map<string, { servicioId: string; nombre: string; totalCitas: number; totalRecaudado: number }>();
-    const productosMap = new Map<string, { productoId: string; nombre: string; totalVendidos: number; totalRecaudado: number }>();
-    const tendenciaDiariaMap = new Map<string, { fecha: string; label: string; servicios: number; productos: number; total: number }>();
+    const serviciosMap = new Map<
+      string,
+      {
+        servicioId: string;
+        nombre: string;
+        totalCitas: number;
+        totalRecaudado: number;
+      }
+    >();
+    const productosMap = new Map<
+      string,
+      {
+        productoId: string;
+        nombre: string;
+        totalVendidos: number;
+        totalRecaudado: number;
+      }
+    >();
+    const tendenciaDiariaMap = new Map<
+      string,
+      {
+        fecha: string;
+        label: string;
+        servicios: number;
+        productos: number;
+        total: number;
+      }
+    >();
 
     // Inicializar mapa diario con todas las fechas del rango
     const curr = new Date(desde);
     while (curr <= hasta) {
       const ymd = format(curr, 'yyyy-MM-dd');
       const label = format(curr, 'd MMM');
-      tendenciaDiariaMap.set(ymd, { fecha: ymd, label, servicios: 0, productos: 0, total: 0 });
+      tendenciaDiariaMap.set(ymd, {
+        fecha: ymd,
+        label,
+        servicios: 0,
+        productos: 0,
+        total: 0,
+      });
       curr.setDate(curr.getDate() + 1);
     }
 
@@ -72,7 +126,13 @@ export class ReportesService {
       let puntoDiario = tendenciaDiariaMap.get(txFechaKey);
       if (!puntoDiario) {
         const label = format(new Date(tx.createdAt), 'd MMM');
-        puntoDiario = { fecha: txFechaKey, label, servicios: 0, productos: 0, total: 0 };
+        puntoDiario = {
+          fecha: txFechaKey,
+          label,
+          servicios: 0,
+          productos: 0,
+          total: 0,
+        };
         tendenciaDiariaMap.set(txFechaKey, puntoDiario);
       }
       puntoDiario.total += monto;
@@ -84,10 +144,16 @@ export class ReportesService {
           if (det.tipoItem === 'servicio') {
             ingresosServicios += subtotalDet;
             puntoDiario.servicios += subtotalDet;
-            const sId = det.servicioId || (tx.cita?.servicio?.id);
-            const sNombre = det.servicio?.nombre || tx.cita?.servicio?.nombre || 'Servicio';
+            const sId = det.servicioId || tx.cita?.servicio?.id;
+            const sNombre =
+              det.servicio?.nombre || tx.cita?.servicio?.nombre || 'Servicio';
             if (sId) {
-              const sStats = serviciosMap.get(sId) || { servicioId: sId, nombre: sNombre, totalCitas: 0, totalRecaudado: 0 };
+              const sStats = serviciosMap.get(sId) || {
+                servicioId: sId,
+                nombre: sNombre,
+                totalCitas: 0,
+                totalRecaudado: 0,
+              };
               sStats.totalCitas += det.cantidad;
               sStats.totalRecaudado += subtotalDet;
               serviciosMap.set(sId, sStats);
@@ -98,7 +164,12 @@ export class ReportesService {
             const pId = det.productoId;
             const pNombre = det.producto?.nombre || 'Producto Retail';
             if (pId) {
-              const pStats = productosMap.get(pId) || { productoId: pId, nombre: pNombre, totalVendidos: 0, totalRecaudado: 0 };
+              const pStats = productosMap.get(pId) || {
+                productoId: pId,
+                nombre: pNombre,
+                totalVendidos: 0,
+                totalRecaudado: 0,
+              };
               pStats.totalVendidos += det.cantidad;
               pStats.totalRecaudado += subtotalDet;
               productosMap.set(pId, pStats);
@@ -112,7 +183,12 @@ export class ReportesService {
         if (tx.cita && tx.cita.servicio) {
           const sId = tx.cita.servicio.id;
           const sNombre = tx.cita.servicio.nombre;
-          const sStats = serviciosMap.get(sId) || { servicioId: sId, nombre: sNombre, totalCitas: 0, totalRecaudado: 0 };
+          const sStats = serviciosMap.get(sId) || {
+            servicioId: sId,
+            nombre: sNombre,
+            totalCitas: 0,
+            totalRecaudado: 0,
+          };
           sStats.totalCitas += 1;
           sStats.totalRecaudado += monto;
           serviciosMap.set(sId, sStats);
@@ -124,22 +200,25 @@ export class ReportesService {
     const staffEmpleados = await db.query.usuarios.findMany({
       where: and(
         eq(usuarios.tenantId, tenantId),
-        inArray(usuarios.rol, ['empleado', 'admin'])
-      )
+        inArray(usuarios.rol, ['empleado', 'admin']),
+      ),
     });
 
-    const rendimientoEmpleadosMap = new Map<string, {
-      empleadoId: string;
-      nombreCompleto: string;
-      porcentajeComision: number;
-      porcentajeComisionProducto: number;
-      totalCitas: number;
-      facturadoServicios: number;
-      facturadoProductos: number;
-      totalFacturado: number;
-      comisionTotal: number;
-      propinaTotal: number;
-    }>();
+    const rendimientoEmpleadosMap = new Map<
+      string,
+      {
+        empleadoId: string;
+        nombreCompleto: string;
+        porcentajeComision: number;
+        porcentajeComisionProducto: number;
+        totalCitas: number;
+        facturadoServicios: number;
+        facturadoProductos: number;
+        totalFacturado: number;
+        comisionTotal: number;
+        propinaTotal: number;
+      }
+    >();
 
     for (const b of staffEmpleados) {
       rendimientoEmpleadosMap.set(b.id, {
@@ -175,13 +254,15 @@ export class ReportesService {
 
           let stats = rendimientoEmpleadosMap.get(bId);
           if (!stats) {
-            const info = (det as any).empleado || tx.cita?.empleado;
+            const info = det.empleado || tx.cita?.empleado;
             if (!info) continue;
             stats = {
               empleadoId: bId,
               nombreCompleto: info.nombreCompleto,
               porcentajeComision: Number(info.porcentajeComision || 0),
-              porcentajeComisionProducto: Number(info.porcentajeComisionProducto || 0),
+              porcentajeComisionProducto: Number(
+                info.porcentajeComisionProducto || 0,
+              ),
               totalCitas: 0,
               facturadoServicios: 0,
               facturadoProductos: 0,
@@ -200,7 +281,10 @@ export class ReportesService {
             const cId = det.citaId || tx.citaId;
             if (cId) {
               let set = citasContadasPorEmpleado.get(bId);
-              if (!set) { set = new Set(); citasContadasPorEmpleado.set(bId, set); }
+              if (!set) {
+                set = new Set();
+                citasContadasPorEmpleado.set(bId, set);
+              }
               set.add(cId);
             }
           } else if (det.tipoItem === 'producto') {
@@ -211,14 +295,17 @@ export class ReportesService {
         // Fallback para transacciones anteriores sin tabla de detalles
         const bId = tx.cita.empleado.id;
         empleadosDeEstaTx.add(bId);
-        let stats = rendimientoEmpleadosMap.get(bId);
+        const stats = rendimientoEmpleadosMap.get(bId);
         if (stats) {
           const montoTx = Number(tx.totalFacturado || 0);
           stats.totalFacturado += montoTx;
           stats.comisionTotal += Number(tx.comisionEmpleado || 0);
           stats.facturadoServicios += montoTx;
           let set = citasContadasPorEmpleado.get(bId);
-          if (!set) { set = new Set(); citasContadasPorEmpleado.set(bId, set); }
+          if (!set) {
+            set = new Set();
+            citasContadasPorEmpleado.set(bId, set);
+          }
           set.add(tx.cita.id);
         }
       }
@@ -244,21 +331,20 @@ export class ReportesService {
     const clientesStrikes = await db.query.clientes.findMany({
       where: and(
         eq(clientes.tenantId, tenantId),
-        gte(clientes.ausenciasStrikes, 1)
+        gte(clientes.ausenciasStrikes, 1),
       ),
       orderBy: [desc(clientes.ausenciasStrikes)],
-      limit: 10
+      limit: 10,
     });
 
     // 4. Catálogo completo de Productos y Alertas de Stock Bajo
     const todosProductos = await db.query.productos.findMany({
-      where: and(
-        eq(productos.tenantId, tenantId),
-        eq(productos.activo, true)
-      )
+      where: and(eq(productos.tenantId, tenantId), eq(productos.activo, true)),
     });
 
-    const productosStockBajoList = todosProductos.filter((p: any) => p.stockActual <= p.stockMinimo);
+    const productosStockBajoList = todosProductos.filter(
+      (p: any) => p.stockActual <= p.stockMinimo,
+    );
 
     const comparativaProductosStock = todosProductos.map((p: any) => {
       const vendidosStats = productosMap.get(p.id);
@@ -272,9 +358,15 @@ export class ReportesService {
       };
     });
 
-    const topServicios = Array.from(serviciosMap.values()).sort((a, b) => b.totalRecaudado - a.totalRecaudado);
-    const topProductos = Array.from(productosMap.values()).sort((a, b) => b.totalRecaudado - a.totalRecaudado);
-    const tendenciaDiaria = Array.from(tendenciaDiariaMap.values()).sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const topServicios = Array.from(serviciosMap.values()).sort(
+      (a, b) => b.totalRecaudado - a.totalRecaudado,
+    );
+    const topProductos = Array.from(productosMap.values()).sort(
+      (a, b) => b.totalRecaudado - a.totalRecaudado,
+    );
+    const tendenciaDiaria = Array.from(tendenciaDiariaMap.values()).sort(
+      (a, b) => a.fecha.localeCompare(b.fecha),
+    );
 
     // 5. Métricas de vertical (widgets `pacientes_activos`/`revisiones_proximas` — solo
     // tienen datos en veterinaria/clínica, pero se calculan siempre: son 2 COUNT baratos
@@ -289,10 +381,15 @@ export class ReportesService {
     const [{ total: proximasRevisionesCount }] = await db
       .select({ total: count() })
       .from(notasClinicas)
-      .where(and(
-        gte(notasClinicas.proximaRevisionEn, format(new Date(), 'yyyy-MM-dd')),
-        lte(notasClinicas.proximaRevisionEn, format(en7Dias, 'yyyy-MM-dd'))
-      ));
+      .where(
+        and(
+          gte(
+            notasClinicas.proximaRevisionEn,
+            format(new Date(), 'yyyy-MM-dd'),
+          ),
+          lte(notasClinicas.proximaRevisionEn, format(en7Dias, 'yyyy-MM-dd')),
+        ),
+      );
 
     return {
       rangoFechas: { desde, hasta },
@@ -320,22 +417,27 @@ export class ReportesService {
         nombreCompleto: c.nombreCompleto,
         telefonoWhatsapp: c.telefonoWhatsapp,
         strikesCount: c.ausenciasStrikes,
-      }))
+      })),
     };
   }
 
-  async getMiDesempeno(empleadoId: string, desdeStr?: string, hastaStr?: string) {
+  async getMiDesempeno(
+    empleadoId: string,
+    desdeStr?: string,
+    hastaStr?: string,
+  ) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    let desde = desdeStr ? new Date(`${desdeStr}T00:00:00`) : subDays(new Date(), 30);
-    let hasta = hastaStr ? new Date(`${hastaStr}T23:59:59.999`) : endOfDay(new Date());
+    const desde = desdeStr
+      ? new Date(`${desdeStr}T00:00:00`)
+      : subDays(new Date(), 30);
+    const hasta = hastaStr
+      ? new Date(`${hastaStr}T23:59:59.999`)
+      : endOfDay(new Date());
 
     const [empleado] = await db.query.usuarios.findMany({
-      where: and(
-        eq(usuarios.tenantId, tenantId),
-        eq(usuarios.id, empleadoId)
-      )
+      where: and(eq(usuarios.tenantId, tenantId), eq(usuarios.id, empleadoId)),
     });
 
     if (!empleado) {
@@ -351,7 +453,7 @@ export class ReportesService {
         comisionProductos: 0,
         comisionTotal: 0,
         propinaTotal: 0,
-        resumenDiario: []
+        resumenDiario: [],
       };
     }
 
@@ -359,7 +461,7 @@ export class ReportesService {
       where: and(
         eq(transacciones.tenantId, tenantId),
         gte(transacciones.createdAt, desde),
-        lte(transacciones.createdAt, hasta)
+        lte(transacciones.createdAt, hasta),
       ),
       with: {
         cita: {
@@ -367,16 +469,16 @@ export class ReportesService {
             empleado: true,
             servicio: true,
             cliente: true,
-          }
+          },
         },
         detalles: {
           with: {
             servicio: true,
             producto: true,
             empleado: true,
-          }
-        }
-      }
+          },
+        },
+      },
     });
 
     let totalCitas = 0;
@@ -386,41 +488,84 @@ export class ReportesService {
     let comisionProductos = 0;
     let propinaTotal = 0;
 
-    const resumenDiarioMap = new Map<string, { fecha: string; label: string; citas: number; facturado: number; comision: number; propina: number }>();
+    const resumenDiarioMap = new Map<
+      string,
+      {
+        fecha: string;
+        label: string;
+        citas: number;
+        facturado: number;
+        comision: number;
+        propina: number;
+      }
+    >();
 
     // Inicializar días
     const curr = new Date(desde);
     while (curr <= hasta) {
       const ymd = format(curr, 'yyyy-MM-dd');
       const label = format(curr, 'd MMM');
-      resumenDiarioMap.set(ymd, { fecha: ymd, label, citas: 0, facturado: 0, comision: 0, propina: 0 });
+      resumenDiarioMap.set(ymd, {
+        fecha: ymd,
+        label,
+        citas: 0,
+        facturado: 0,
+        comision: 0,
+        propina: 0,
+      });
       curr.setDate(curr.getDate() + 1);
     }
 
-    const esSoloPreneurODueno = empleado.rol === 'admin' || Number(empleado.porcentajeComision || 0) === 0;
+    const esSoloPreneurODueno =
+      empleado.rol === 'admin' ||
+      Number(empleado.porcentajeComision || 0) === 0;
 
     for (const tx of txsEmpleado) {
       // Solo las líneas de ESTE empleado en la transacción — en un cobro grupal
       // multi-empleado cada quien ve únicamente su propio corte, nunca el total del
       // grupo (ver Plan_Multi_Industria_Fase4_CombosGruposTemplates.md §3).
-      const misLineas = (tx.detalles || []).filter((det: any) => (det.empleadoId || tx.cita?.empleadoId) === empleadoId);
-      const esLegacySinDetalles = (!tx.detalles || tx.detalles.length === 0) && tx.cita?.empleadoId === empleadoId;
+      const misLineas = (tx.detalles || []).filter(
+        (det: any) => (det.empleadoId || tx.cita?.empleadoId) === empleadoId,
+      );
+      const esLegacySinDetalles =
+        (!tx.detalles || tx.detalles.length === 0) &&
+        tx.cita?.empleadoId === empleadoId;
 
       if (misLineas.length === 0 && !esLegacySinDetalles) continue;
 
       const montoTx = esLegacySinDetalles
         ? Number(tx.totalFacturado || 0)
-        : misLineas.reduce((s: number, d: any) => s + Number(d.subtotal || 0), 0);
+        : misLineas.reduce(
+            (s: number, d: any) => s + Number(d.subtotal || 0),
+            0,
+          );
 
       const comisionTx = esSoloPreneurODueno
         ? montoTx
-        : (esLegacySinDetalles ? Number(tx.comisionEmpleado || 0) : misLineas.reduce((s: number, d: any) => s + Number(d.comisionAplicada || 0), 0));
+        : esLegacySinDetalles
+          ? Number(tx.comisionEmpleado || 0)
+          : misLineas.reduce(
+              (s: number, d: any) => s + Number(d.comisionAplicada || 0),
+              0,
+            );
 
-      const empleadosDistintosEnTx = new Set((tx.detalles || []).map((d: any) => d.empleadoId || tx.cita?.empleadoId).filter(Boolean));
+      const empleadosDistintosEnTx = new Set(
+        (tx.detalles || [])
+          .map((d: any) => d.empleadoId || tx.cita?.empleadoId)
+          .filter(Boolean),
+      );
       const totalPropinaTx = Number(tx.propinaEmpleado || 0);
-      const propinaTx = empleadosDistintosEnTx.size > 1 ? totalPropinaTx / empleadosDistintosEnTx.size : totalPropinaTx;
+      const propinaTx =
+        empleadosDistintosEnTx.size > 1
+          ? totalPropinaTx / empleadosDistintosEnTx.size
+          : totalPropinaTx;
 
-      const citasEnEstaTx = new Set(misLineas.filter((d: any) => d.tipoItem === 'servicio').map((d: any) => d.citaId || tx.citaId).filter(Boolean));
+      const citasEnEstaTx = new Set(
+        misLineas
+          .filter((d: any) => d.tipoItem === 'servicio')
+          .map((d: any) => d.citaId || tx.citaId)
+          .filter(Boolean),
+      );
       totalCitas += citasEnEstaTx.size || (esLegacySinDetalles ? 1 : 0);
       totalFacturado += montoTx;
       comisionTotal += comisionTx;
@@ -429,7 +574,14 @@ export class ReportesService {
       const ymd = format(new Date(tx.createdAt), 'yyyy-MM-dd');
       let p = resumenDiarioMap.get(ymd);
       if (!p) {
-        p = { fecha: ymd, label: format(new Date(tx.createdAt), 'd MMM'), citas: 0, facturado: 0, comision: 0, propina: 0 };
+        p = {
+          fecha: ymd,
+          label: format(new Date(tx.createdAt), 'd MMM'),
+          citas: 0,
+          facturado: 0,
+          comision: 0,
+          propina: 0,
+        };
         resumenDiarioMap.set(ymd, p);
       }
       p.citas += citasEnEstaTx.size || (esLegacySinDetalles ? 1 : 0);
@@ -439,7 +591,9 @@ export class ReportesService {
 
       if (misLineas.length > 0) {
         for (const det of misLineas) {
-          const comDet = esSoloPreneurODueno ? Number(det.subtotal || 0) : Number(det.comisionAplicada || 0);
+          const comDet = esSoloPreneurODueno
+            ? Number(det.subtotal || 0)
+            : Number(det.comisionAplicada || 0);
           if (det.tipoItem === 'servicio') comisionServicios += comDet;
           else if (det.tipoItem === 'producto') comisionProductos += comDet;
         }
@@ -450,22 +604,29 @@ export class ReportesService {
 
     // Filtrar solo los días que tienen actividad real (citas, facturado o propina > 0)
     const resumenDiarioFiltrado = Array.from(resumenDiarioMap.values())
-      .filter((d) => d.citas > 0 || d.facturado > 0 || d.comision > 0 || d.propina > 0)
+      .filter(
+        (d) =>
+          d.citas > 0 || d.facturado > 0 || d.comision > 0 || d.propina > 0,
+      )
       .sort((a, b) => b.fecha.localeCompare(a.fecha)); // Más reciente primero
 
     return {
       empleadoId: empleado.id,
       nombreCompleto: empleado.nombreCompleto,
       porcentajeComision: Number(empleado.porcentajeComision || 0),
-      porcentajeComisionProducto: Number(empleado.porcentajeComisionProducto || 0),
+      porcentajeComisionProducto: Number(
+        empleado.porcentajeComisionProducto || 0,
+      ),
       rangoFechas: { desde, hasta },
       totalCitas,
       totalFacturado,
-      comisionServicios: esSoloPreneurODueno ? totalFacturado : comisionServicios,
+      comisionServicios: esSoloPreneurODueno
+        ? totalFacturado
+        : comisionServicios,
       comisionProductos,
       comisionTotal: esSoloPreneurODueno ? totalFacturado : comisionTotal,
       propinaTotal,
-      resumenDiario: resumenDiarioFiltrado
+      resumenDiario: resumenDiarioFiltrado,
     };
   }
 }

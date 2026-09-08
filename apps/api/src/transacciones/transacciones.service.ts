@@ -1,6 +1,19 @@
-import { Injectable, NotFoundException, ConflictException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
-import { citas, transacciones, usuarios, servicios, detallesTransaccion, productos } from '../database/schema';
+import {
+  citas,
+  transacciones,
+  usuarios,
+  servicios,
+  detallesTransaccion,
+  productos,
+} from '../database/schema';
 import { eq, and, inArray, desc } from 'drizzle-orm';
 import { CobrarCitaDto } from './dto/cobrar-cita.dto';
 import { YappyService } from '../yappy/yappy.service';
@@ -40,8 +53,14 @@ export class TransaccionesService {
     const pctServicio = Number(empleado?.porcentajeComision || 0);
 
     if (cita.comboId) {
-      if (!cita.combo || !cita.combo.servicios || cita.combo.servicios.length === 0) {
-        throw new NotFoundException('El combo de esta cita ya no existe o no tiene servicios configurados.');
+      if (
+        !cita.combo ||
+        !cita.combo.servicios ||
+        cita.combo.servicios.length === 0
+      ) {
+        throw new NotFoundException(
+          'El combo de esta cita ya no existe o no tiene servicios configurados.',
+        );
       }
       return cita.combo.servicios.map((cs: any) => {
         const precio = Number(cs.precioAsignado);
@@ -59,33 +78,36 @@ export class TransaccionesService {
     }
 
     const precio = Number(cita.servicio?.precioBase || 0);
-    return [{
-      tipoItem: 'servicio' as const,
-      servicioId: cita.servicio?.id,
-      citaId: cita.id,
-      empleadoId: empleado?.id,
-      cantidad: 1,
-      precioUnitario: precio,
-      subtotal: precio,
-      comisionAplicada: (precio * pctServicio) / 100,
-    }];
+    return [
+      {
+        tipoItem: 'servicio' as const,
+        servicioId: cita.servicio?.id,
+        citaId: cita.id,
+        empleadoId: empleado?.id,
+        cantidad: 1,
+        precioUnitario: precio,
+        subtotal: precio,
+        comisionAplicada: (precio * pctServicio) / 100,
+      },
+    ];
   }
 
   async cobrarCita(citaId: string | null, dto: CobrarCitaDto, user?: any) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    const idempotencyKey = dto.idempotencyKey || `tx_${citaId || 'mostrador'}_${Date.now()}`;
+    const idempotencyKey =
+      dto.idempotencyKey || `tx_${citaId || 'mostrador'}_${Date.now()}`;
 
     // 1. Verificación de Idempotencia por idempotencyKey
     const txExistenteKey = await db.query.transacciones.findFirst({
       where: and(
         eq(transacciones.tenantId, tenantId),
-        eq(transacciones.idempotencyKey, idempotencyKey)
+        eq(transacciones.idempotencyKey, idempotencyKey),
       ),
       with: {
         detalles: true,
-      }
+      },
     });
 
     if (txExistenteKey) {
@@ -115,11 +137,15 @@ export class TransaccionesService {
       }
 
       if (user && user.rol === 'empleado' && cita.empleadoId !== user.userId) {
-        throw new ForbiddenException('No tienes permisos para cobrar citas asignadas a otro empleado.');
+        throw new ForbiddenException(
+          'No tienes permisos para cobrar citas asignadas a otro empleado.',
+        );
       }
 
       if (cita.estado === 'completada' || cita.estado === 'cancelada') {
-        throw new ConflictException(`Esta cita ya fue procesada o cancelada (Estado: ${cita.estado}).`);
+        throw new ConflictException(
+          `Esta cita ya fue procesada o cancelada (Estado: ${cita.estado}).`,
+        );
       }
 
       const txExistenteCita = await db.query.transacciones.findFirst({
@@ -127,7 +153,9 @@ export class TransaccionesService {
       });
 
       if (txExistenteCita) {
-        throw new ConflictException('Ya existe un cobro registrado para esta cita.');
+        throw new ConflictException(
+          'Ya existe un cobro registrado para esta cita.',
+        );
       }
 
       empleado = cita.empleado;
@@ -148,11 +176,19 @@ export class TransaccionesService {
     if (dto.productosAdicionales && dto.productosAdicionales.length > 0) {
       for (const item of dto.productosAdicionales) {
         // Descuento atómico de stock (lanza BadRequestException si no hay stock)
-        const prod = await this.productosService.descontarStockAtomico(item.productoId, item.cantidad, db);
+        const prod = await this.productosService.descontarStockAtomico(
+          item.productoId,
+          item.cantidad,
+          db,
+        );
 
-        const precioUnitario = Number(prod.precio_venta || prod.precioVenta || 0);
+        const precioUnitario = Number(
+          prod.precio_venta || prod.precioVenta || 0,
+        );
         const subtotalProd = precioUnitario * item.cantidad;
-        const pctComisionProd = Number(empleado?.porcentajeComisionProducto || 0);
+        const pctComisionProd = Number(
+          empleado?.porcentajeComisionProducto || 0,
+        );
         const comisionProd = (subtotalProd * pctComisionProd) / 100;
 
         lineasDetalle.push({
@@ -168,49 +204,77 @@ export class TransaccionesService {
     }
 
     if (!cita && lineasDetalle.length === 0) {
-      throw new BadRequestException('Una venta de mostrador debe incluir al menos un producto.');
+      throw new BadRequestException(
+        'Una venta de mostrador debe incluir al menos un producto.',
+      );
     }
 
-    const totalFacturado = lineasDetalle.reduce((sum, l) => sum + l.subtotal, 0);
-    const comisionEmpleadoTotal = lineasDetalle.reduce((sum, l) => sum + l.comisionAplicada, 0);
-    const yappyOrderId = dto.metodoPago === 'yappy' ? crypto.randomBytes(6).toString('hex') : null;
+    const totalFacturado = lineasDetalle.reduce(
+      (sum, l) => sum + l.subtotal,
+      0,
+    );
+    const comisionEmpleadoTotal = lineasDetalle.reduce(
+      (sum, l) => sum + l.comisionAplicada,
+      0,
+    );
+    const yappyOrderId =
+      dto.metodoPago === 'yappy' ? crypto.randomBytes(6).toString('hex') : null;
 
     // 4. Insertar Transacción Maestro
-    const [nuevaTransaccion] = await db.insert(transacciones).values({
-      tenantId,
-      citaId: cita ? cita.id : null,
-      idempotencyKey,
-      metodoPago: dto.metodoPago,
-      totalFacturado: totalFacturado.toFixed(2),
-      montoEfectivoIngresado: dto.montoEfectivoIngresado ? dto.montoEfectivoIngresado.toFixed(2) : null,
-      comisionEmpleado: comisionEmpleadoTotal.toFixed(2),
-      propinaEmpleado: dto.propinaEmpleado ? dto.propinaEmpleado.toFixed(2) : '0.00',
-      rucCliente: dto.rucCliente,
-      nombreFiscalCliente: dto.nombreFiscalCliente,
-      yappyOrderId,
-    }).returning();
+    const [nuevaTransaccion] = await db
+      .insert(transacciones)
+      .values({
+        tenantId,
+        citaId: cita ? cita.id : null,
+        idempotencyKey,
+        metodoPago: dto.metodoPago,
+        totalFacturado: totalFacturado.toFixed(2),
+        montoEfectivoIngresado: dto.montoEfectivoIngresado
+          ? dto.montoEfectivoIngresado.toFixed(2)
+          : null,
+        comisionEmpleado: comisionEmpleadoTotal.toFixed(2),
+        propinaEmpleado: dto.propinaEmpleado
+          ? dto.propinaEmpleado.toFixed(2)
+          : '0.00',
+        rucCliente: dto.rucCliente,
+        nombreFiscalCliente: dto.nombreFiscalCliente,
+        yappyOrderId,
+      })
+      .returning();
 
     // 5. Insertar Detalles de Transacción (Líneas de Venta)
-    await this.insertarDetalles(db, tenantId, nuevaTransaccion.id, lineasDetalle);
+    await this.insertarDetalles(
+      db,
+      tenantId,
+      nuevaTransaccion.id,
+      lineasDetalle,
+    );
 
     // 6. Procesar Pago Yappy o Actualizar Cita
     let yappyData = null;
     if (dto.metodoPago === 'yappy') {
-      yappyData = await this.yappyService.initiatePayment(tenantId, yappyOrderId!, totalFacturado);
+      yappyData = await this.yappyService.initiatePayment(
+        tenantId,
+        yappyOrderId!,
+        totalFacturado,
+      );
     }
 
     if (cita && dto.metodoPago !== 'yappy') {
-      await db.update(citas)
+      await db
+        .update(citas)
         .set({ estado: 'completada' })
         .where(eq(citas.id, cita.id));
 
-      this.dgiService.emitirFacturaAsync(
-        tenantId,
-        nuevaTransaccion.id,
-        nuevaTransaccion.totalFacturado,
-        dto.rucCliente,
-        dto.nombreFiscalCliente
-      ).catch(err => console.error('Error al emitir factura a DGI:', err));
+      this.dgiService
+        .emitirFacturaAsync(
+          tenantId,
+          nuevaTransaccion.id,
+          nuevaTransaccion.totalFacturado,
+          dto.rucCliente,
+          dto.nombreFiscalCliente,
+        )
+        .catch((err) => console.error('Error al emitir factura a DGI:', err));
     }
 
     return {
@@ -233,7 +297,9 @@ export class TransaccionesService {
     const tenantId = TenantContext.getTenantId();
 
     if (dto.productosAdicionales && dto.productosAdicionales.length > 0) {
-      throw new BadRequestException('El cobro conjunto de un grupo no admite productos adicionales todavía — cóbralos aparte.');
+      throw new BadRequestException(
+        'El cobro conjunto de un grupo no admite productos adicionales todavía — cóbralos aparte.',
+      );
     }
 
     const idempotencyKey = dto.idempotencyKey || `tx_grupo_${grupoReservaId}`;
@@ -241,7 +307,7 @@ export class TransaccionesService {
     const txExistenteKey = await db.query.transacciones.findFirst({
       where: and(
         eq(transacciones.tenantId, tenantId),
-        eq(transacciones.idempotencyKey, idempotencyKey)
+        eq(transacciones.idempotencyKey, idempotencyKey),
       ),
       with: { detalles: true },
     });
@@ -265,10 +331,14 @@ export class TransaccionesService {
 
     for (const cita of citasDelGrupo) {
       if (user && user.rol === 'empleado' && cita.empleadoId !== user.userId) {
-        throw new ForbiddenException('No tienes permisos para cobrar citas asignadas a otro empleado.');
+        throw new ForbiddenException(
+          'No tienes permisos para cobrar citas asignadas a otro empleado.',
+        );
       }
       if (cita.estado === 'completada' || cita.estado === 'cancelada') {
-        throw new ConflictException(`La cita de ${cita.empleado?.nombreCompleto || 'un empleado'} ya fue procesada o cancelada.`);
+        throw new ConflictException(
+          `La cita de ${cita.empleado?.nombreCompleto || 'un empleado'} ya fue procesada o cancelada.`,
+        );
       }
     }
 
@@ -277,7 +347,9 @@ export class TransaccionesService {
       where: inArray(transacciones.citaId, citaIds),
     });
     if (txExistenteCita) {
-      throw new ConflictException('Ya existe un cobro registrado para una de las citas de este grupo.');
+      throw new ConflictException(
+        'Ya existe un cobro registrado para una de las citas de este grupo.',
+      );
     }
 
     const lineasDetalle: LineaDetalle[] = [];
@@ -285,44 +357,70 @@ export class TransaccionesService {
       lineasDetalle.push(...this.construirLineasDeCita(cita, cita.empleado));
     }
 
-    const totalFacturado = lineasDetalle.reduce((sum, l) => sum + l.subtotal, 0);
-    const comisionEmpleadoTotal = lineasDetalle.reduce((sum, l) => sum + l.comisionAplicada, 0);
-    const yappyOrderId = dto.metodoPago === 'yappy' ? crypto.randomBytes(6).toString('hex') : null;
+    const totalFacturado = lineasDetalle.reduce(
+      (sum, l) => sum + l.subtotal,
+      0,
+    );
+    const comisionEmpleadoTotal = lineasDetalle.reduce(
+      (sum, l) => sum + l.comisionAplicada,
+      0,
+    );
+    const yappyOrderId =
+      dto.metodoPago === 'yappy' ? crypto.randomBytes(6).toString('hex') : null;
 
-    const [nuevaTransaccion] = await db.insert(transacciones).values({
+    const [nuevaTransaccion] = await db
+      .insert(transacciones)
+      .values({
+        tenantId,
+        citaId: null, // el grupo se identifica por grupoReservaId; cada cita queda en detallesTransaccion.citaId
+        grupoReservaId,
+        idempotencyKey,
+        metodoPago: dto.metodoPago,
+        totalFacturado: totalFacturado.toFixed(2),
+        montoEfectivoIngresado: dto.montoEfectivoIngresado
+          ? dto.montoEfectivoIngresado.toFixed(2)
+          : null,
+        comisionEmpleado: comisionEmpleadoTotal.toFixed(2),
+        propinaEmpleado: dto.propinaEmpleado
+          ? dto.propinaEmpleado.toFixed(2)
+          : '0.00',
+        rucCliente: dto.rucCliente,
+        nombreFiscalCliente: dto.nombreFiscalCliente,
+        yappyOrderId,
+      })
+      .returning();
+
+    await this.insertarDetalles(
+      db,
       tenantId,
-      citaId: null, // el grupo se identifica por grupoReservaId; cada cita queda en detallesTransaccion.citaId
-      grupoReservaId,
-      idempotencyKey,
-      metodoPago: dto.metodoPago,
-      totalFacturado: totalFacturado.toFixed(2),
-      montoEfectivoIngresado: dto.montoEfectivoIngresado ? dto.montoEfectivoIngresado.toFixed(2) : null,
-      comisionEmpleado: comisionEmpleadoTotal.toFixed(2),
-      propinaEmpleado: dto.propinaEmpleado ? dto.propinaEmpleado.toFixed(2) : '0.00',
-      rucCliente: dto.rucCliente,
-      nombreFiscalCliente: dto.nombreFiscalCliente,
-      yappyOrderId,
-    }).returning();
-
-    await this.insertarDetalles(db, tenantId, nuevaTransaccion.id, lineasDetalle);
+      nuevaTransaccion.id,
+      lineasDetalle,
+    );
 
     let yappyData = null;
     if (dto.metodoPago === 'yappy') {
-      yappyData = await this.yappyService.initiatePayment(tenantId, yappyOrderId!, totalFacturado);
+      yappyData = await this.yappyService.initiatePayment(
+        tenantId,
+        yappyOrderId!,
+        totalFacturado,
+      );
     }
 
     if (dto.metodoPago !== 'yappy') {
-      await db.update(citas)
+      await db
+        .update(citas)
         .set({ estado: 'completada' })
         .where(inArray(citas.id, citaIds));
 
-      this.dgiService.emitirFacturaAsync(
-        tenantId,
-        nuevaTransaccion.id,
-        nuevaTransaccion.totalFacturado,
-        dto.rucCliente,
-        dto.nombreFiscalCliente
-      ).catch(err => console.error('Error al emitir factura a DGI:', err));
+      this.dgiService
+        .emitirFacturaAsync(
+          tenantId,
+          nuevaTransaccion.id,
+          nuevaTransaccion.totalFacturado,
+          dto.rucCliente,
+          dto.nombreFiscalCliente,
+        )
+        .catch((err) => console.error('Error al emitir factura a DGI:', err));
     }
 
     return {
@@ -332,7 +430,12 @@ export class TransaccionesService {
     };
   }
 
-  private async insertarDetalles(db: any, tenantId: string, transaccionId: string, lineas: LineaDetalle[]) {
+  private async insertarDetalles(
+    db: any,
+    tenantId: string,
+    transaccionId: string,
+    lineas: LineaDetalle[],
+  ) {
     for (const detalle of lineas) {
       await db.insert(detallesTransaccion).values({
         tenantId,
@@ -364,15 +467,15 @@ export class TransaccionesService {
             empleado: true,
             servicio: true,
             cliente: true,
-          }
+          },
         },
         detalles: {
           with: {
             servicio: true,
             producto: true,
-          }
-        }
-      }
+          },
+        },
+      },
     });
   }
 }

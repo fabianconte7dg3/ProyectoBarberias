@@ -1,4 +1,10 @@
-import { IsString, IsNotEmpty, IsEmail, MinLength, Matches } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsEmail,
+  MinLength,
+  Matches,
+} from 'class-validator';
 
 export class RegisterBarberiaDto {
   @IsString()
@@ -7,7 +13,10 @@ export class RegisterBarberiaDto {
 
   @IsString()
   @IsNotEmpty()
-  @Matches(/^[a-z0-9-]+$/, { message: 'El slug solo puede contener letras minúsculas, números y guiones.' })
+  @Matches(/^[a-z0-9-]+$/, {
+    message:
+      'El slug solo puede contener letras minúsculas, números y guiones.',
+  })
   slug: string;
 
   @IsString()

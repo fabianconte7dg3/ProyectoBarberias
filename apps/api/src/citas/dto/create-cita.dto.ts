@@ -1,4 +1,11 @@
-import { IsUUID, IsDateString, IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsUUID,
+  IsDateString,
+  IsEnum,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { origenCitaEnum } from '../../database/schema';
 
 export class CreateCitaDto {
@@ -28,7 +35,7 @@ export class CreateCitaDto {
   inicioEstimado: string;
 
   @IsEnum(origenCitaEnum.enumValues)
-  origen: typeof origenCitaEnum.enumValues[number];
+  origen: (typeof origenCitaEnum.enumValues)[number];
 
   // Motivo de la visita — requerido a nivel de aplicación (no aquí, el DTO no
   // conoce la industria del tenant) solo para veterinaria/clínica. Ver

@@ -22,7 +22,7 @@ export function calcularFinDeTrial(desde: Date = new Date()): Date {
  */
 export function diasRestantesDeTrial(
   trialTerminaEn: Date | string | null | undefined,
-  esPagante: boolean
+  esPagante: boolean,
 ): number | null {
   if (esPagante || !trialTerminaEn) return null;
   const fin = new Date(trialTerminaEn).getTime();

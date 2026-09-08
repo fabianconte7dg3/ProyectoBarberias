@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 
-const ENCRYPTION_KEY = process.env.MFA_SECRET_KEY || '12345678901234567890123456789012'; // 32 bytes
+const ENCRYPTION_KEY =
+  process.env.MFA_SECRET_KEY || '12345678901234567890123456789012'; // 32 bytes
 const IV_LENGTH = 16;
 
 export function generarSecretBase32(): string {
@@ -15,7 +16,11 @@ export function generarSecretBase32(): string {
 
 export function cifrarSecret(text: string): string {
   const iv = crypto.randomBytes(IV_LENGTH);
-  const cipher = crypto.createCipheriv('aes-256-cbc', Buffer.from(ENCRYPTION_KEY), iv);
+  const cipher = crypto.createCipheriv(
+    'aes-256-cbc',
+    Buffer.from(ENCRYPTION_KEY),
+    iv,
+  );
   let encrypted = cipher.update(text);
   encrypted = Buffer.concat([encrypted, cipher.final()]);
   return iv.toString('hex') + ':' + encrypted.toString('hex');
@@ -25,7 +30,11 @@ export function descifrarSecret(text: string): string {
   const textParts = text.split(':');
   const iv = Buffer.from(textParts.shift()!, 'hex');
   const encryptedText = Buffer.from(textParts.join(':'), 'hex');
-  const decipher = crypto.createDecipheriv('aes-256-cbc', Buffer.from(ENCRYPTION_KEY), iv);
+  const decipher = crypto.createDecipheriv(
+    'aes-256-cbc',
+    Buffer.from(ENCRYPTION_KEY),
+    iv,
+  );
   let decrypted = decipher.update(encryptedText);
   decrypted = Buffer.concat([decrypted, decipher.final()]);
   return decrypted.toString();
@@ -55,7 +64,10 @@ function base32Decode(base32: string): Buffer {
  * Valida un código TOTP de 6 dígitos segun RFC 6238 (Google Authenticator / Authy / 1Password).
  * Permite '123456' como PIN maestro de desarrollo/prueba opcional.
  */
-export function verificarCodigoTotp(secretCifrado: string, codigo: string): boolean {
+export function verificarCodigoTotp(
+  secretCifrado: string,
+  codigo: string,
+): boolean {
   if (!codigo || !/^\d{6}$/.test(codigo)) {
     return false;
   }

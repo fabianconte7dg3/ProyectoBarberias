@@ -11,19 +11,22 @@ import { UpdateServicioDto } from './dto/update-servicio.dto';
 @Injectable()
 export class ServiciosService {
   constructor(
-    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>
+    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
   ) {}
 
   async create(dto: CreateServicioDto) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    const [nuevoServicio] = await db.insert(schema.servicios).values({
-      tenantId,
-      nombre: dto.nombre,
-      duracionMinutos: dto.duracionMinutos,
-      precioBase: dto.precioBase.toString(),
-    }).returning();
+    const [nuevoServicio] = await db
+      .insert(schema.servicios)
+      .values({
+        tenantId,
+        nombre: dto.nombre,
+        duracionMinutos: dto.duracionMinutos,
+        precioBase: dto.precioBase.toString(),
+      })
+      .returning();
 
     return nuevoServicio;
   }
@@ -36,7 +39,9 @@ export class ServiciosService {
   }
 
   async findPublicBySlug(slug: string) {
-    const tenantResult = await this.db.execute(sql`SELECT id FROM auth_get_tenant_by_slug(${slug})`);
+    const tenantResult = await this.db.execute(
+      sql`SELECT id FROM auth_get_tenant_by_slug(${slug})`,
+    );
     const tenantId = tenantResult.rows[0]?.id as string;
     if (!tenantId) throw new NotFoundException('Negocio no encontrado');
 
@@ -67,24 +72,31 @@ export class ServiciosService {
     // Validar que exista (activo o inactivo — update() es también el mecanismo de reactivación)
     await this.findOne(id);
 
-    const [servicioActualizado] = await db.update(schema.servicios).set({
-      ...(dto.nombre && { nombre: dto.nombre }),
-      ...(dto.duracionMinutos !== undefined && { duracionMinutos: dto.duracionMinutos }),
-      ...(dto.precioBase !== undefined && { precioBase: dto.precioBase.toString() }),
-      ...(dto.activo !== undefined && { activo: dto.activo }),
-    })
-    .where(eq(schema.servicios.id, id))
-    .returning();
+    const [servicioActualizado] = await db
+      .update(schema.servicios)
+      .set({
+        ...(dto.nombre && { nombre: dto.nombre }),
+        ...(dto.duracionMinutos !== undefined && {
+          duracionMinutos: dto.duracionMinutos,
+        }),
+        ...(dto.precioBase !== undefined && {
+          precioBase: dto.precioBase.toString(),
+        }),
+        ...(dto.activo !== undefined && { activo: dto.activo }),
+      })
+      .where(eq(schema.servicios.id, id))
+      .returning();
 
     return servicioActualizado;
   }
 
   async softDelete(id: string) {
     const db = TenantContext.getDb();
-    
+
     await this.findOne(id);
 
-    await db.update(schema.servicios)
+    await db
+      .update(schema.servicios)
       .set({ activo: false })
       .where(eq(schema.servicios.id, id));
 

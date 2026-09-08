@@ -6,4 +6,3 @@ import { DgiService } from './dgi.service';
   exports: [DgiService],
 })
 export class DgiModule {}
-

@@ -37,17 +37,25 @@ export class SuscripcionesProcessor extends WorkerHost {
 
   constructor(
     @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
-    private readonly auditService: AuditService
+    private readonly auditService: AuditService,
   ) {
     super();
   }
 
   async process(job: Job<any, any, string>): Promise<any> {
-    this.logger.log(`Barriendo suscripciones de prueba vencidas (Job: ${job.id || job.name})...`);
+    this.logger.log(
+      `Barriendo suscripciones de prueba vencidas (Job: ${job.id || job.name})...`,
+    );
 
     try {
-      const res = await this.db.execute(sql`SELECT * FROM get_trials_vencidos()`);
-      const vencidos = res.rows as Array<{ id: string; slug: string; trial_termina_en: Date }>;
+      const res = await this.db.execute(
+        sql`SELECT * FROM get_trials_vencidos()`,
+      );
+      const vencidos = res.rows as Array<{
+        id: string;
+        slug: string;
+        trial_termina_en: Date;
+      }>;
 
       if (vencidos.length === 0) {
         this.logger.log('Sin pruebas vencidas por suspender.');
@@ -88,10 +96,15 @@ export class SuscripcionesProcessor extends WorkerHost {
         });
       }
 
-      this.logger.warn(`${vencidos.length} tenant(s) suspendido(s) por prueba vencida: ${vencidos.map((t) => t.slug).join(', ')}`);
+      this.logger.warn(
+        `${vencidos.length} tenant(s) suspendido(s) por prueba vencida: ${vencidos.map((t) => t.slug).join(', ')}`,
+      );
       return { suspendidos: vencidos.length };
     } catch (err) {
-      this.logger.error('Error barriendo suscripciones de prueba vencidas:', err);
+      this.logger.error(
+        'Error barriendo suscripciones de prueba vencidas:',
+        err,
+      );
       throw err;
     }
   }

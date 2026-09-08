@@ -11,7 +11,7 @@ import { UpdateComboDto } from './dto/update-combo.dto';
 @Injectable()
 export class CombosService {
   constructor(
-    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>
+    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
   ) {}
 
   async create(dto: CreateComboDto) {
@@ -19,12 +19,15 @@ export class CombosService {
     const tenantId = TenantContext.getTenantId();
 
     return db.transaction(async (tx: any) => {
-      const [nuevoCombo] = await tx.insert(schema.combos).values({
-        tenantId,
-        nombre: dto.nombre,
-        precioTotal: dto.precioTotal.toString(),
-        duracionAjustadaMinutos: dto.duracionAjustadaMinutos,
-      }).returning();
+      const [nuevoCombo] = await tx
+        .insert(schema.combos)
+        .values({
+          tenantId,
+          nombre: dto.nombre,
+          precioTotal: dto.precioTotal.toString(),
+          duracionAjustadaMinutos: dto.duracionAjustadaMinutos,
+        })
+        .returning();
 
       await tx.insert(schema.comboServicios).values(
         dto.servicios.map((s, idx) => ({
@@ -33,7 +36,7 @@ export class CombosService {
           servicioId: s.servicioId,
           orden: s.orden ?? idx,
           precioAsignado: s.precioAsignado.toString(),
-        }))
+        })),
       );
 
       return this.findOneInTx(tx, nuevoCombo.id);
@@ -45,13 +48,20 @@ export class CombosService {
     const combos = await db.query.combos.findMany({
       where: eq(schema.combos.activo, true),
       orderBy: [asc(schema.combos.nombre)],
-      with: { servicios: { with: { servicio: true }, orderBy: [asc(schema.comboServicios.orden)] } },
+      with: {
+        servicios: {
+          with: { servicio: true },
+          orderBy: [asc(schema.comboServicios.orden)],
+        },
+      },
     });
     return combos;
   }
 
   async findPublicBySlug(slug: string) {
-    const tenantResult = await this.db.execute(sql`SELECT id FROM auth_get_tenant_by_slug(${slug})`);
+    const tenantResult = await this.db.execute(
+      sql`SELECT id FROM auth_get_tenant_by_slug(${slug})`,
+    );
     const tenantId = tenantResult.rows[0]?.id as string;
     if (!tenantId) throw new NotFoundException('Negocio no encontrado');
 
@@ -59,7 +69,12 @@ export class CombosService {
       return tx.query.combos.findMany({
         where: eq(schema.combos.activo, true),
         orderBy: [asc(schema.combos.nombre)],
-        with: { servicios: { with: { servicio: true }, orderBy: [asc(schema.comboServicios.orden)] } },
+        with: {
+          servicios: {
+            with: { servicio: true },
+            orderBy: [asc(schema.comboServicios.orden)],
+          },
+        },
       });
     });
   }
@@ -72,7 +87,12 @@ export class CombosService {
   private async findOneInTx(db: any, id: string) {
     const combo = await db.query.combos.findFirst({
       where: and(eq(schema.combos.id, id), eq(schema.combos.activo, true)),
-      with: { servicios: { with: { servicio: true }, orderBy: [asc(schema.comboServicios.orden)] } },
+      with: {
+        servicios: {
+          with: { servicio: true },
+          orderBy: [asc(schema.comboServicios.orden)],
+        },
+      },
     });
 
     if (!combo) {
@@ -89,15 +109,24 @@ export class CombosService {
     await this.findOne(id);
 
     return db.transaction(async (tx: any) => {
-      await tx.update(schema.combos).set({
-        ...(dto.nombre !== undefined && { nombre: dto.nombre }),
-        ...(dto.precioTotal !== undefined && { precioTotal: dto.precioTotal.toString() }),
-        ...(dto.duracionAjustadaMinutos !== undefined && { duracionAjustadaMinutos: dto.duracionAjustadaMinutos }),
-      }).where(eq(schema.combos.id, id));
+      await tx
+        .update(schema.combos)
+        .set({
+          ...(dto.nombre !== undefined && { nombre: dto.nombre }),
+          ...(dto.precioTotal !== undefined && {
+            precioTotal: dto.precioTotal.toString(),
+          }),
+          ...(dto.duracionAjustadaMinutos !== undefined && {
+            duracionAjustadaMinutos: dto.duracionAjustadaMinutos,
+          }),
+        })
+        .where(eq(schema.combos.id, id));
 
       if (dto.servicios) {
         // Reemplazo en bloque: se borran las líneas anteriores y se re-insertan las nuevas.
-        await tx.delete(schema.comboServicios).where(eq(schema.comboServicios.comboId, id));
+        await tx
+          .delete(schema.comboServicios)
+          .where(eq(schema.comboServicios.comboId, id));
         await tx.insert(schema.comboServicios).values(
           dto.servicios.map((s, idx) => ({
             tenantId,
@@ -105,7 +134,7 @@ export class CombosService {
             servicioId: s.servicioId,
             orden: s.orden ?? idx,
             precioAsignado: s.precioAsignado.toString(),
-          }))
+          })),
         );
       }
 
@@ -118,7 +147,8 @@ export class CombosService {
 
     await this.findOne(id);
 
-    await db.update(schema.combos)
+    await db
+      .update(schema.combos)
       .set({ activo: false })
       .where(eq(schema.combos.id, id));
 

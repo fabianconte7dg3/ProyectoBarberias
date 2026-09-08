@@ -4,6 +4,6 @@ import { CajaService } from './caja.service';
 
 @Module({
   controllers: [CajaController],
-  providers: [CajaService]
+  providers: [CajaService],
 })
 export class CajaModule {}

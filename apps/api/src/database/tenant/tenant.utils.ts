@@ -8,7 +8,8 @@ import * as schema from '../schema';
  * aislando el acceso al tenantId especificado, simulando lo que hace el TenantInterceptor
  * para requests HTTP. Ideal para Webhooks asíncronos o Workers.
  */
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function runInTenantScope<T>(
   db: NodePgDatabase<typeof schema>,
@@ -21,7 +22,9 @@ export async function runInTenantScope<T>(
 
   return db.transaction(async (tx) => {
     await tx.execute(sql`SET LOCAL ROLE app_user`);
-    await tx.execute(sql`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`);
+    await tx.execute(
+      sql`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`,
+    );
 
     return TenantContext.run({ tenantId, db: tx }, () => callback(tx));
   });

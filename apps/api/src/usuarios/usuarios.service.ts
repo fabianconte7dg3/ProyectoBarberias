@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../database/schema';
@@ -44,26 +49,41 @@ export class UsuariosService {
     const resultCount = await txDb
       .select({ count: sql<number>`count(*)` })
       .from(schema.usuarios)
-      .where(and(eq(schema.usuarios.tenantId, tenantId), eq(schema.usuarios.rol, 'empleado')));
+      .where(
+        and(
+          eq(schema.usuarios.tenantId, tenantId),
+          eq(schema.usuarios.rol, 'empleado'),
+        ),
+      );
 
     const totalActual = Number(resultCount[0]?.count || 0);
 
     if (totalActual >= limiteMaximo) {
       throw new BadRequestException(
-        `Has alcanzado el límite de ${limiteMaximo} empleados de tu plan actual (${planId.toUpperCase()}). Actualiza tu plan para agregar más personal.`
+        `Has alcanzado el límite de ${limiteMaximo} empleados de tu plan actual (${planId.toUpperCase()}). Actualiza tu plan para agregar más personal.`,
       );
     }
 
-    const [nuevoUsuario] = await txDb.insert(schema.usuarios).values({
-      tenantId,
-      nombreCompleto: dto.nombreCompleto,
-      rol: dto.rol,
-      porcentajeComision: dto.porcentajeComision ? dto.porcentajeComision.toString() : null,
-      porcentajeComisionProducto: dto.porcentajeComisionProducto ? dto.porcentajeComisionProducto.toString() : null,
-      tokenActivacion: token,
-      tokenExpiraEn: expiresAt,
-      activo: false, // Inactivo hasta que establezca el PIN
-    }).returning({ id: schema.usuarios.id, token: schema.usuarios.tokenActivacion });
+    const [nuevoUsuario] = await txDb
+      .insert(schema.usuarios)
+      .values({
+        tenantId,
+        nombreCompleto: dto.nombreCompleto,
+        rol: dto.rol,
+        porcentajeComision: dto.porcentajeComision
+          ? dto.porcentajeComision.toString()
+          : null,
+        porcentajeComisionProducto: dto.porcentajeComisionProducto
+          ? dto.porcentajeComisionProducto.toString()
+          : null,
+        tokenActivacion: token,
+        tokenExpiraEn: expiresAt,
+        activo: false, // Inactivo hasta que establezca el PIN
+      })
+      .returning({
+        id: schema.usuarios.id,
+        token: schema.usuarios.tokenActivacion,
+      });
 
     return {
       message: 'Invitación generada con éxito.',
@@ -71,13 +91,20 @@ export class UsuariosService {
     };
   }
 
-  async toggleKillSwitch(tenantId: string, adminId: string, activo: boolean, ipOrigen?: string, userAgent?: string) {
+  async toggleKillSwitch(
+    tenantId: string,
+    adminId: string,
+    activo: boolean,
+    ipOrigen?: string,
+    userAgent?: string,
+  ) {
     // El tenantId del admin que ejecuta esto ya está forzado por el interceptor RLS.
     // Solo permitimos modificar el propio tenant.
     const txDb = TenantContext.getDb();
-    
+
     // Obtenemos el estado anterior
-    const [barberiaActual] = await txDb.select({ killSwitchActivo: schema.barberias.killSwitchActivo })
+    const [barberiaActual] = await txDb
+      .select({ killSwitchActivo: schema.barberias.killSwitchActivo })
       .from(schema.barberias)
       .where(eq(schema.barberias.id, tenantId));
 
@@ -86,10 +113,13 @@ export class UsuariosService {
     }
 
     if (barberiaActual.killSwitchActivo === activo) {
-      return { message: `El Kill Switch ya se encuentra ${activo ? 'activado' : 'desactivado'}.` };
+      return {
+        message: `El Kill Switch ya se encuentra ${activo ? 'activado' : 'desactivado'}.`,
+      };
     }
 
-    await txDb.update(schema.barberias)
+    await txDb
+      .update(schema.barberias)
       .set({ killSwitchActivo: activo })
       .where(eq(schema.barberias.id, tenantId));
 
@@ -102,24 +132,25 @@ export class UsuariosService {
       payloadAntes: { killSwitchActivo: barberiaActual.killSwitchActivo },
       payloadDespues: { killSwitchActivo: activo },
       ipOrigen,
-      userAgent
+      userAgent,
     });
 
     return {
       message: `El Kill Switch ha sido ${activo ? 'ACTIVADO. Todas las mutaciones están bloqueadas.' : 'DESACTIVADO. Sistema operando normalmente.'}`,
-      killSwitchActivo: activo
+      killSwitchActivo: activo,
     };
   }
 
   async obtenerIdentidad(tenantId: string) {
     const txDb = TenantContext.getDb();
-    const [barberia] = await txDb.select({
-      nombreComercial: schema.barberias.nombreComercial,
-      ruc: schema.barberias.ruc,
-      telefonoNegocio: schema.barberias.telefonoNegocio,
-      colorPrimario: schema.barberias.colorPrimario,
-      logoUrl: schema.barberias.logoUrl,
-    })
+    const [barberia] = await txDb
+      .select({
+        nombreComercial: schema.barberias.nombreComercial,
+        ruc: schema.barberias.ruc,
+        telefonoNegocio: schema.barberias.telefonoNegocio,
+        colorPrimario: schema.barberias.colorPrimario,
+        logoUrl: schema.barberias.logoUrl,
+      })
       .from(schema.barberias)
       .where(eq(schema.barberias.id, tenantId));
 
@@ -133,19 +164,26 @@ export class UsuariosService {
   async actualizarIdentidad(
     tenantId: string,
     adminId: string,
-    cambios: { nombreComercial?: string; ruc?: string; telefonoNegocio?: string; colorPrimario?: string; logoUrl?: string },
+    cambios: {
+      nombreComercial?: string;
+      ruc?: string;
+      telefonoNegocio?: string;
+      colorPrimario?: string;
+      logoUrl?: string;
+    },
     ipOrigen?: string,
     userAgent?: string,
   ) {
     const txDb = TenantContext.getDb();
 
-    const [barberiaActual] = await txDb.select({
-      nombreComercial: schema.barberias.nombreComercial,
-      ruc: schema.barberias.ruc,
-      telefonoNegocio: schema.barberias.telefonoNegocio,
-      colorPrimario: schema.barberias.colorPrimario,
-      logoUrl: schema.barberias.logoUrl,
-    })
+    const [barberiaActual] = await txDb
+      .select({
+        nombreComercial: schema.barberias.nombreComercial,
+        ruc: schema.barberias.ruc,
+        telefonoNegocio: schema.barberias.telefonoNegocio,
+        colorPrimario: schema.barberias.colorPrimario,
+        logoUrl: schema.barberias.logoUrl,
+      })
       .from(schema.barberias)
       .where(eq(schema.barberias.id, tenantId));
 
@@ -153,7 +191,8 @@ export class UsuariosService {
       throw new NotFoundException('Negocio no encontrado.');
     }
 
-    const [barberiaActualizada] = await txDb.update(schema.barberias)
+    const [barberiaActualizada] = await txDb
+      .update(schema.barberias)
       .set(cambios)
       .where(eq(schema.barberias.id, tenantId))
       .returning({
@@ -186,30 +225,50 @@ export class UsuariosService {
    * había usado su enlace de invitación (mismo efecto que `activateStaff`
    * sobre `activo`/`tokenActivacion`, sin depender del token).
    */
-  async resetPin(usuarioId: string, adminId: string, nuevoPin: string, ipOrigen?: string, userAgent?: string) {
+  async resetPin(
+    usuarioId: string,
+    adminId: string,
+    nuevoPin: string,
+    ipOrigen?: string,
+    userAgent?: string,
+  ) {
     const txDb = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    const [usuario] = await txDb.select({
-      id: schema.usuarios.id,
-      nombreCompleto: schema.usuarios.nombreCompleto,
-      rol: schema.usuarios.rol,
-    })
+    const [usuario] = await txDb
+      .select({
+        id: schema.usuarios.id,
+        nombreCompleto: schema.usuarios.nombreCompleto,
+        rol: schema.usuarios.rol,
+      })
       .from(schema.usuarios)
-      .where(and(eq(schema.usuarios.id, usuarioId), eq(schema.usuarios.tenantId, tenantId)));
+      .where(
+        and(
+          eq(schema.usuarios.id, usuarioId),
+          eq(schema.usuarios.tenantId, tenantId),
+        ),
+      );
 
     if (!usuario) {
       throw new NotFoundException('Integrante del equipo no encontrado.');
     }
 
     if (usuario.rol === 'admin') {
-      throw new BadRequestException('Los administradores no usan PIN de acceso; no aplica el reseteo.');
+      throw new BadRequestException(
+        'Los administradores no usan PIN de acceso; no aplica el reseteo.',
+      );
     }
 
     const pinHash = await bcrypt.hash(nuevoPin, 10);
 
-    await txDb.update(schema.usuarios)
-      .set({ pinAcceso: pinHash, activo: true, tokenActivacion: null, tokenExpiraEn: null })
+    await txDb
+      .update(schema.usuarios)
+      .set({
+        pinAcceso: pinHash,
+        activo: true,
+        tokenActivacion: null,
+        tokenExpiraEn: null,
+      })
       .where(eq(schema.usuarios.id, usuarioId));
 
     // El PIN nunca se guarda en el log de auditoría, ni siquiera hasheado —
@@ -226,16 +285,31 @@ export class UsuariosService {
       userAgent,
     });
 
-    return { message: `PIN de ${usuario.nombreCompleto} actualizado correctamente.` };
+    return {
+      message: `PIN de ${usuario.nombreCompleto} actualizado correctamente.`,
+    };
   }
 
-  async updateComision(usuarioId: string, porcentaje: number, porcentajeProducto?: number, adminId?: string, ipOrigen?: string, userAgent?: string) {
+  async updateComision(
+    usuarioId: string,
+    porcentaje: number,
+    porcentajeProducto?: number,
+    adminId?: string,
+    ipOrigen?: string,
+    userAgent?: string,
+  ) {
     const txDb = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    const [usuarioActual] = await txDb.select()
+    const [usuarioActual] = await txDb
+      .select()
       .from(schema.usuarios)
-      .where(and(eq(schema.usuarios.id, usuarioId), eq(schema.usuarios.tenantId, tenantId)));
+      .where(
+        and(
+          eq(schema.usuarios.id, usuarioId),
+          eq(schema.usuarios.tenantId, tenantId),
+        ),
+      );
 
     if (!usuarioActual) {
       throw new NotFoundException('Usuario no encontrado.');
@@ -249,9 +323,15 @@ export class UsuariosService {
       updateFields.porcentajeComisionProducto = porcentajeProducto.toString();
     }
 
-    await txDb.update(schema.usuarios)
+    await txDb
+      .update(schema.usuarios)
       .set(updateFields)
-      .where(and(eq(schema.usuarios.id, usuarioId), eq(schema.usuarios.tenantId, tenantId)));
+      .where(
+        and(
+          eq(schema.usuarios.id, usuarioId),
+          eq(schema.usuarios.tenantId, tenantId),
+        ),
+      );
 
     await this.auditService.logAction({
       tenantId,
@@ -259,18 +339,27 @@ export class UsuariosService {
       tablaAfectada: 'usuarios',
       registroId: usuarioId,
       accion: 'cambio_comision',
-      payloadAntes: { porcentajeComision: anteriorComision, porcentajeComisionProducto: anteriorComisionProducto },
+      payloadAntes: {
+        porcentajeComision: anteriorComision,
+        porcentajeComisionProducto: anteriorComisionProducto,
+      },
       payloadDespues: updateFields,
       ipOrigen,
-      userAgent
+      userAgent,
     });
 
-    return { success: true, porcentajeComision: porcentaje, porcentajeComisionProducto: porcentajeProducto };
+    return {
+      success: true,
+      porcentajeComision: porcentaje,
+      porcentajeComisionProducto: porcentajeProducto,
+    };
   }
 
   async activateStaff(dto: ActivateStaffDto) {
     // Buscar globalmente por token (no requiere tenantId en el request, por eso puede ser Public)
-    const result = await this.db.execute(sql`SELECT id, tenant_id as "tenantId", token_expira_en as "tokenExpiraEn" FROM auth_get_user_by_token(${dto.token})`);
+    const result = await this.db.execute(
+      sql`SELECT id, tenant_id as "tenantId", token_expira_en as "tokenExpiraEn" FROM auth_get_user_by_token(${dto.token})`,
+    );
     const usuario = result.rows[0] as any;
 
     if (!usuario) {
@@ -287,9 +376,12 @@ export class UsuariosService {
     // En este caso, haremos el update directamente, pero debemos asegurar que el RLS lo permita,
     // o hacer el update abriendo una transacción con el tenantId del usuario encontrado.
     await this.db.transaction(async (tx) => {
-      await tx.execute(sql`SELECT set_config('app.current_tenant_id', ${usuario.tenantId}, true)`);
-      
-      await tx.update(schema.usuarios)
+      await tx.execute(
+        sql`SELECT set_config('app.current_tenant_id', ${usuario.tenantId}, true)`,
+      );
+
+      await tx
+        .update(schema.usuarios)
         .set({
           pinAcceso: hashedPin,
           tokenActivacion: null,
@@ -299,7 +391,10 @@ export class UsuariosService {
         .where(eq(schema.usuarios.id, usuario.id));
     });
 
-    return { message: 'Cuenta activada exitosamente. Ya puedes iniciar sesión con tu PIN.' };
+    return {
+      message:
+        'Cuenta activada exitosamente. Ya puedes iniciar sesión con tu PIN.',
+    };
   }
 
   async findAll() {
@@ -318,7 +413,7 @@ export class UsuariosService {
     if (!usuario) {
       throw new NotFoundException(`Usuario con ID ${id} no encontrado.`);
     }
-    
+
     return usuario;
   }
 }

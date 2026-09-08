@@ -27,14 +27,20 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         ExtractJwt.fromAuthHeaderAsBearerToken(),
       ]),
       ignoreExpiration: false,
-      secretOrKey: configService.get<string>('JWT_SECRET', 'super_secret_dev_key_change_in_prod'),
+      secretOrKey: configService.get<string>(
+        'JWT_SECRET',
+        'super_secret_dev_key_change_in_prod',
+      ),
     });
   }
 
   async validate(payload: any) {
     if (payload.rol === 'superadmin') {
       const [superAdmin] = await this.db
-        .select({ id: schema.plataformaAdmins.id, activo: schema.plataformaAdmins.activo })
+        .select({
+          id: schema.plataformaAdmins.id,
+          activo: schema.plataformaAdmins.activo,
+        })
         .from(schema.plataformaAdmins)
         .where(eq(schema.plataformaAdmins.id, payload.sub))
         .limit(1);
@@ -57,14 +63,18 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     // Validar en BD que el usuario siga activo (Kill Switch y revocaciones)
-    const user = await runInTenantScope(this.db, payload.tenantId, async (tx) => {
-      const [u] = await tx
-        .select({ id: schema.usuarios.id, activo: schema.usuarios.activo })
-        .from(schema.usuarios)
-        .where(eq(schema.usuarios.id, payload.sub))
-        .limit(1);
-      return u;
-    });
+    const user = await runInTenantScope(
+      this.db,
+      payload.tenantId,
+      async (tx) => {
+        const [u] = await tx
+          .select({ id: schema.usuarios.id, activo: schema.usuarios.activo })
+          .from(schema.usuarios)
+          .where(eq(schema.usuarios.id, payload.sub))
+          .limit(1);
+        return u;
+      },
+    );
 
     if (!user || !user.activo) {
       throw new UnauthorizedException('Usuario inactivo o no encontrado.');
@@ -77,7 +87,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       // Impersonation (Fase 6.3): se propagan estos claims solo si el JWT los
       // trae (tokens de login normal no los tienen) para que GET /auth/me
       // exponga el aviso al frontend sin tocar el resto del contrato.
-      ...(payload.imp ? { imp: true, impBy: payload.impBy, impByEmail: payload.impByEmail } : {}),
+      ...(payload.imp
+        ? { imp: true, impBy: payload.impBy, impByEmail: payload.impByEmail }
+        : {}),
     };
   }
 }

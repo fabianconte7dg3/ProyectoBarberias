@@ -1,4 +1,10 @@
-import { CanActivate, ExecutionContext, Injectable, Inject, ServiceUnavailableException } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  Inject,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { DRIZZLE_POOL_DB } from '../../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../../database/schema';
@@ -8,7 +14,9 @@ import { TenantContext } from '../../database/tenant/tenant-context';
 
 @Injectable()
 export class KillSwitchGuard implements CanActivate {
-  constructor(@Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>) {}
+  constructor(
+    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
@@ -36,7 +44,9 @@ export class KillSwitchGuard implements CanActivate {
     if (!tenantId) {
       const tenantSlug = request.headers?.['x-tenant-slug'];
       if (tenantSlug) {
-        const slugResult = await this.db.execute(sql`SELECT id FROM auth_get_tenant_by_slug(${tenantSlug})`);
+        const slugResult = await this.db.execute(
+          sql`SELECT id FROM auth_get_tenant_by_slug(${tenantSlug})`,
+        );
         tenantId = slugResult.rows[0]?.id as string | undefined;
       }
     }
@@ -50,18 +60,25 @@ export class KillSwitchGuard implements CanActivate {
 
     const [barberia] = await runInTenantScope(this.db, tenantId, async () => {
       const txDb = TenantContext.getDb();
-      const currentTenantRes = await txDb.execute(sql`SELECT current_setting('app.current_tenant_id', true) as ct`);
-      console.log(`[KillSwitchGuard] Inside runInTenantScope, app.current_tenant_id = ${currentTenantRes.rows[0].ct}`);
-      return await txDb.select({
-        killSwitchActivo: schema.barberias.killSwitchActivo,
-        bloqueadoPorPlataforma: schema.barberias.bloqueadoPorPlataforma,
-      })
+      const currentTenantRes = await txDb.execute(
+        sql`SELECT current_setting('app.current_tenant_id', true) as ct`,
+      );
+      console.log(
+        `[KillSwitchGuard] Inside runInTenantScope, app.current_tenant_id = ${currentTenantRes.rows[0].ct}`,
+      );
+      return await txDb
+        .select({
+          killSwitchActivo: schema.barberias.killSwitchActivo,
+          bloqueadoPorPlataforma: schema.barberias.bloqueadoPorPlataforma,
+        })
         .from(schema.barberias)
         .where(eq(schema.barberias.id, tenantId))
         .limit(1);
     });
 
-    console.log(`[KillSwitchGuard] barberia killSwitchActivo: ${barberia?.killSwitchActivo}, bloqueadoPorPlataforma: ${barberia?.bloqueadoPorPlataforma}`);
+    console.log(
+      `[KillSwitchGuard] barberia killSwitchActivo: ${barberia?.killSwitchActivo}, bloqueadoPorPlataforma: ${barberia?.bloqueadoPorPlataforma}`,
+    );
 
     // Bloqueo por Plataforma (SuperAdmin SaaS) — nivel de severidad mayor que la pausa
     // del dueño, sin excepción para admin (ver matriz-permisos-y-bloqueos.md §2). Se
@@ -69,8 +86,12 @@ export class KillSwitchGuard implements CanActivate {
     // admin puede seguir mutando datos aunque siga con una sesión JWT válida de antes
     // del bloqueo (auth.service.ts ya lo corta en el login, esto lo corta por request).
     if (barberia?.bloqueadoPorPlataforma) {
-      console.log(`[KillSwitchGuard] Bloqueando request por bloqueo de plataforma`);
-      throw new ServiceUnavailableException('Este negocio no está disponible en este momento.');
+      console.log(
+        `[KillSwitchGuard] Bloqueando request por bloqueo de plataforma`,
+      );
+      throw new ServiceUnavailableException(
+        'Este negocio no está disponible en este momento.',
+      );
     }
 
     // Los administradores NUNCA quedan bloqueados por su propia Pausa de Auto-Servicio
@@ -81,7 +102,9 @@ export class KillSwitchGuard implements CanActivate {
 
     if (barberia?.killSwitchActivo) {
       console.log(`[KillSwitchGuard] Bloqueando request`);
-      throw new ServiceUnavailableException('Las operaciones para esta sucursal se encuentran temporalmente suspendidas por emergencia o falta de pago.');
+      throw new ServiceUnavailableException(
+        'Las operaciones para esta sucursal se encuentran temporalmente suspendidas por emergencia o falta de pago.',
+      );
     }
 
     return true;

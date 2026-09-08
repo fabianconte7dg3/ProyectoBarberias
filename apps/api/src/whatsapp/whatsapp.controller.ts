@@ -23,7 +23,9 @@ export class WhatsappController {
     @Param('tenantId') tenantId: string,
     @Body() payload: any,
   ) {
-    this.logger.log(`Recibido webhook de Evolution API para tenant ${tenantId}`);
+    this.logger.log(
+      `Recibido webhook de Evolution API para tenant ${tenantId}`,
+    );
 
     // Evolution API manda un array de eventos o un evento principal
     // Asumiremos la estructura básica "messages.upsert" para un mensaje entrante
@@ -31,12 +33,16 @@ export class WhatsappController {
       const msg = payload.data;
       const remoteJid = msg.key.remoteJid;
       const fromMe = msg.key.fromMe;
-      
+
       // Solo responder a mensajes que provienen de clientes, no del propio bot
-      if (!fromMe && remoteJid && !remoteJid.includes('@g.us')) { // ignorar grupos
-        
+      if (!fromMe && remoteJid && !remoteJid.includes('@g.us')) {
+        // ignorar grupos
+
         // Extraer texto
-        const messageContent = msg.message?.conversation || msg.message?.extendedTextMessage?.text || '';
+        const messageContent =
+          msg.message?.conversation ||
+          msg.message?.extendedTextMessage?.text ||
+          '';
         const incomingText = messageContent.trim().toLowerCase();
         const telefono = remoteJid.split('@')[0];
 
@@ -46,41 +52,48 @@ export class WhatsappController {
         runInTenantScope(this.db, tenantId, async () => {
           try {
             const txDb = TenantContext.getDb();
-            await txDb.update(schema.clientes)
+            await txDb
+              .update(schema.clientes)
               .set({ ultimoMensajeRecibidoAt: new Date() })
               .where(eq(schema.clientes.telefonoWhatsapp, telefono));
           } catch (error) {
-            this.logger.error(`Error actualizando last interaction para ${telefono}: ${error.message}`);
+            this.logger.error(
+              `Error actualizando last interaction para ${telefono}: ${error.message}`,
+            );
           }
-        }).catch(err => this.logger.error(err));
+        }).catch((err) => this.logger.error(err));
 
         // Lógica de Menú Numerado o Fallback (Bot estricto anti-frustración)
         if (incomingText === '1') {
           // Reservar
           await this.whatsappService.enviarMensajeTexto(
-            tenantId, 
-            telefono, 
-            `¡Perfecto! Para agendar tu cita y ver nuestra disponibilidad en tiempo real, ingresa a nuestro portal web:\n\n🌐 https://reserva.tuberberia.com/${tenantId}`
+            tenantId,
+            telefono,
+            `¡Perfecto! Para agendar tu cita y ver nuestra disponibilidad en tiempo real, ingresa a nuestro portal web:\n\n🌐 https://reserva.tuberberia.com/${tenantId}`,
           );
         } else if (incomingText === '2') {
           // Cancelar
           await this.whatsappService.enviarMensajeTexto(
             tenantId,
             telefono,
-            `Entendido. Escribe '3' para que nuestro equipo te ayude a cancelar tu cita directamente.`
+            `Entendido. Escribe '3' para que nuestro equipo te ayude a cancelar tu cita directamente.`,
           );
         } else if (incomingText === '3') {
           // Hablar con alguien
           await this.whatsappService.enviarMensajeTexto(
-            tenantId, 
-            telefono, 
-            `Hemos notificado a nuestro equipo. Un humano se pondrá en contacto contigo a la brevedad posible. 🕒`
+            tenantId,
+            telefono,
+            `Hemos notificado a nuestro equipo. Un humano se pondrá en contacto contigo a la brevedad posible. 🕒`,
           );
           // (Acá se crearía una notificación para el staff o cita en estado 'revision_manual')
         } else {
           // Mensaje no reconocido - Mostrar menú principal
           const menu = `¡Hola! Soy el asistente virtual de la barbería. 🤖\n\nPor favor, responde con el número de la opción que deseas:\n\n1️⃣ Agendar una nueva cita\n2️⃣ Cancelar una cita existente\n3️⃣ Hablar con un humano\n\n*Nota:* Para garantizar la mejor atención, mi comprensión de texto es limitada, ¡solo escribe el número!`;
-          await this.whatsappService.enviarMensajeTexto(tenantId, telefono, menu);
+          await this.whatsappService.enviarMensajeTexto(
+            tenantId,
+            telefono,
+            menu,
+          );
         }
       }
     }

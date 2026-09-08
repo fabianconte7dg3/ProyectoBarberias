@@ -9,7 +9,7 @@ import { AuditService } from '../audit/audit.service';
 @Injectable()
 export class CajaService {
   constructor(private readonly auditService: AuditService) {}
-  
+
   /**
    * Obtiene el balance esperado en efectivo para el día actual.
    * Solo considera las transacciones pagadas en efectivo, o la parte en efectivo de los pagos mixtos.
@@ -24,8 +24,8 @@ export class CajaService {
       where: and(
         eq(transacciones.tenantId, tenantId),
         gte(transacciones.createdAt, hoy),
-        sql`${transacciones.metodoPago} IN ('efectivo', 'mixto')`
-      )
+        sql`${transacciones.metodoPago} IN ('efectivo', 'mixto')`,
+      ),
     });
 
     let efectivoEsperado = 0;
@@ -41,14 +41,19 @@ export class CajaService {
     return {
       fecha: hoy,
       efectivoEsperado,
-      cantidadTransaccionesEfectivo: txsDelDia.length
+      cantidadTransaccionesEfectivo: txsDelDia.length,
     };
   }
 
   /**
    * Cierra la caja registrando el efectivo declarado y comparando con el esperado.
    */
-  async cerrarCaja(usuarioId: string, dto: CerrarCajaDto, ipOrigen?: string, userAgent?: string) {
+  async cerrarCaja(
+    usuarioId: string,
+    dto: CerrarCajaDto,
+    ipOrigen?: string,
+    userAgent?: string,
+  ) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
     const hoy = new Date(); // Usamos la fecha/hora actual del cierre
@@ -60,19 +65,22 @@ export class CajaService {
     // Determinar estado de la caja
     let estado: 'cuadrado' | 'sobrante' | 'faltante' = 'cuadrado';
     const diferencia = dto.efectivoDeclarado - balance.efectivoEsperado;
-    
+
     if (diferencia > 0) estado = 'sobrante';
     if (diferencia < 0) estado = 'faltante';
 
-    const [nuevoCierre] = await db.insert(cierresDeCaja).values({
-      tenantId,
-      declaradoPorId: usuarioId,
-      fechaCierre: hoy.toISOString(), // date type en schema puede requerir 'YYYY-MM-DD'
-      efectivoDeclarado: dto.efectivoDeclarado.toString(),
-      efectivoEsperado: balance.efectivoEsperado.toString(),
-      estado,
-      notasAdmin: dto.notasAdmin
-    }).returning();
+    const [nuevoCierre] = await db
+      .insert(cierresDeCaja)
+      .values({
+        tenantId,
+        declaradoPorId: usuarioId,
+        fechaCierre: hoy.toISOString(), // date type en schema puede requerir 'YYYY-MM-DD'
+        efectivoDeclarado: dto.efectivoDeclarado.toString(),
+        efectivoEsperado: balance.efectivoEsperado.toString(),
+        estado,
+        notasAdmin: dto.notasAdmin,
+      })
+      .returning();
 
     // Log inmutable de auditoría para TODOS los cierres de caja (normal o descuadre)
     await this.auditService.logAction({
@@ -84,10 +92,9 @@ export class CajaService {
       payloadAntes: { esperado: balance.efectivoEsperado },
       payloadDespues: { declarado: dto.efectivoDeclarado, diferencia, estado },
       ipOrigen,
-      userAgent
+      userAgent,
     });
 
     return nuevoCierre;
   }
 }
-

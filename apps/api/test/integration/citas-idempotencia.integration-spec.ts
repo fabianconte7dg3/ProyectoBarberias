@@ -26,7 +26,12 @@ describe('Idempotencia de CitasService', () => {
   const queueStub = { add: jest.fn().mockResolvedValue(undefined) };
   const eventEmitterStub = { emit: jest.fn() };
   const combosServiceStub = { findOne: jest.fn() };
-  const citasService = new CitasService(appDb as any, queueStub as any, combosServiceStub as any, eventEmitterStub as any);
+  const citasService = new CitasService(
+    appDb,
+    queueStub as any,
+    combosServiceStub as any,
+    eventEmitterStub as any,
+  );
 
   let tenant: typeof schema.barberias.$inferSelect;
   let empleado: typeof schema.usuarios.$inferSelect;
@@ -70,7 +75,10 @@ describe('Idempotencia de CitasService', () => {
     expect(r2.cita.id).toBe(r1.cita.id);
 
     const filas = await runInTenantScope(appDb, tenant.id, async (tx) =>
-      tx.select().from(schema.citas).where(eq(schema.citas.idempotencyKey, key)),
+      tx
+        .select()
+        .from(schema.citas)
+        .where(eq(schema.citas.idempotencyKey, key)),
     );
     expect(filas).toHaveLength(1);
   });
@@ -86,7 +94,11 @@ describe('Idempotencia de CitasService', () => {
     const inicioSolapado = new Date(inicio.getTime() + 15 * 60000);
     await expect(
       runInTenantScope(appDb, tenant.id, () =>
-        citasService.crearCita(dtoBase(inicioSolapado), crypto.randomUUID(), false),
+        citasService.crearCita(
+          dtoBase(inicioSolapado),
+          crypto.randomUUID(),
+          false,
+        ),
       ),
     ).rejects.toThrow(ConflictException);
   });
@@ -102,7 +114,9 @@ describe('Idempotencia de CitasService', () => {
 
   it('crearCitasGrupales: reintentar con el mismo idempotencyKeyBase devuelve el mismo grupo', async () => {
     const inicio1 = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
-    const inicio2 = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000 + 60 * 60000); // +1h, sin solapar
+    const inicio2 = new Date(
+      Date.now() + 10 * 24 * 60 * 60 * 1000 + 60 * 60000,
+    ); // +1h, sin solapar
     const dtoGrupal: CreateCitasGrupalesDto = {
       citas: [dtoBase(inicio1), dtoBase(inicio2)],
     };
@@ -122,7 +136,10 @@ describe('Idempotencia de CitasService', () => {
     expect(r2.grupoReservaId).toBe(r1.grupoReservaId);
 
     const filas = await runInTenantScope(appDb, tenant.id, async (tx) =>
-      tx.select().from(schema.citas).where(eq(schema.citas.grupoReservaId, r1.grupoReservaId as string)),
+      tx
+        .select()
+        .from(schema.citas)
+        .where(eq(schema.citas.grupoReservaId, r1.grupoReservaId as string)),
     );
     expect(filas).toHaveLength(2);
   });

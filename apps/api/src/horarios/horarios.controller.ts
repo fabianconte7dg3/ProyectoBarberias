@@ -1,4 +1,13 @@
-import { Controller, Post, Get, Sse, Body, Param, Query, MessageEvent } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Sse,
+  Body,
+  Param,
+  Query,
+  MessageEvent,
+} from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { Public } from '../common/decorators/public.decorator';
 import { HorariosService } from './horarios.service';
@@ -14,8 +23,8 @@ export class HorariosController {
   @Roles('admin')
   @Post('empleado/:empleadoId')
   setHorarioSemanal(
-    @Param('empleadoId') empleadoId: string, 
-    @Body() dto: UpsertHorarioSemanalDto
+    @Param('empleadoId') empleadoId: string,
+    @Body() dto: UpsertHorarioSemanalDto,
   ) {
     return this.horariosService.setHorarioSemanal(empleadoId, dto);
   }

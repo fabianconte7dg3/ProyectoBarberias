@@ -8,11 +8,13 @@ import { sql, eq } from 'drizzle-orm';
 @Injectable()
 export class TenantsService {
   constructor(
-    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>
+    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
   ) {}
 
   async findPublicBySlug(slug: string) {
-    const tenantResult = await this.db.execute(sql`SELECT id FROM auth_get_tenant_by_slug(${slug})`);
+    const tenantResult = await this.db.execute(
+      sql`SELECT id FROM auth_get_tenant_by_slug(${slug})`,
+    );
     const tenantId = tenantResult.rows[0]?.id as string;
     if (!tenantId) throw new NotFoundException('Negocio no encontrado');
 
@@ -63,7 +65,9 @@ export class TenantsService {
     if (TenantsService.HOSTS_FIJOS.has(domain)) return true;
 
     const slug = domain.split('.')[0];
-    const tenantResult = await this.db.execute(sql`SELECT id FROM auth_get_tenant_by_slug(${slug})`);
+    const tenantResult = await this.db.execute(
+      sql`SELECT id FROM auth_get_tenant_by_slug(${slug})`,
+    );
     return Boolean(tenantResult.rows[0]?.id);
   }
 }

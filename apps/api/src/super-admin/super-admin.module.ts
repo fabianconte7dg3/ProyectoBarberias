@@ -13,7 +13,10 @@ import { AuditModule } from '../audit/audit.module';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({
-        secret: configService.get('JWT_SECRET', 'super_secret_dev_key_change_in_prod'),
+        secret: configService.get(
+          'JWT_SECRET',
+          'super_secret_dev_key_change_in_prod',
+        ),
         signOptions: { expiresIn: '12h' },
       }),
       inject: [ConfigService],

@@ -1,4 +1,15 @@
-import { Controller, Post, Patch, Body, UseGuards, Req, Get, Param, Ip, Headers } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Patch,
+  Body,
+  UseGuards,
+  Req,
+  Get,
+  Param,
+  Ip,
+  Headers,
+} from '@nestjs/common';
 import { UsuariosService } from './usuarios.service';
 import { InviteStaffDto } from './dto/invite-staff.dto';
 import { ActivateStaffDto } from './dto/activate-staff.dto';
@@ -25,9 +36,15 @@ export class UsuariosController {
     @Req() req: any,
     @Body('activo') activo: boolean,
     @Ip() ip: string,
-    @Headers('user-agent') userAgent: string
+    @Headers('user-agent') userAgent: string,
   ) {
-    return this.usuariosService.toggleKillSwitch(req.user.tenantId, req.user.userId, activo, ip, userAgent);
+    return this.usuariosService.toggleKillSwitch(
+      req.user.tenantId,
+      req.user.userId,
+      activo,
+      ip,
+      userAgent,
+    );
   }
 
   @Roles('admin')
@@ -42,9 +59,15 @@ export class UsuariosController {
     @Body() dto: UpdateIdentidadDto,
     @Req() req: any,
     @Ip() ip: string,
-    @Headers('user-agent') userAgent: string
+    @Headers('user-agent') userAgent: string,
   ) {
-    return this.usuariosService.actualizarIdentidad(req.user.tenantId, req.user.userId, dto, ip, userAgent);
+    return this.usuariosService.actualizarIdentidad(
+      req.user.tenantId,
+      req.user.userId,
+      dto,
+      ip,
+      userAgent,
+    );
   }
 
   @Public()
@@ -60,9 +83,15 @@ export class UsuariosController {
     @Body() dto: ResetPinDto,
     @Req() req: any,
     @Ip() ip: string,
-    @Headers('user-agent') userAgent: string
+    @Headers('user-agent') userAgent: string,
   ) {
-    return this.usuariosService.resetPin(id, req.user.userId, dto.nuevoPin, ip, userAgent);
+    return this.usuariosService.resetPin(
+      id,
+      req.user.userId,
+      dto.nuevoPin,
+      ip,
+      userAgent,
+    );
   }
 
   @Roles('admin')
@@ -72,9 +101,16 @@ export class UsuariosController {
     @Body() dto: UpdateComisionDto,
     @Req() req: any,
     @Ip() ip: string,
-    @Headers('user-agent') userAgent: string
+    @Headers('user-agent') userAgent: string,
   ) {
-    return this.usuariosService.updateComision(id, dto.porcentajeComision, dto.porcentajeComisionProducto, req.user.userId, ip, userAgent);
+    return this.usuariosService.updateComision(
+      id,
+      dto.porcentajeComision,
+      dto.porcentajeComisionProducto,
+      req.user.userId,
+      ip,
+      userAgent,
+    );
   }
 
   @Roles('admin', 'empleado', 'recepcion')

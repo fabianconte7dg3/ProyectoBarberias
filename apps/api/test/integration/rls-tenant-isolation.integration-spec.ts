@@ -22,7 +22,9 @@ describe('Aislamiento RLS multi-tenant', () => {
   beforeAll(async () => {
     tenantA = await crearTenantFixture({ nombreComercial: 'Tenant A' });
     tenantB = await crearTenantFixture({ nombreComercial: 'Tenant B' });
-    clienteDeA = await crearClienteFixture(tenantA.id, { nombreCompleto: 'Cliente de A' });
+    clienteDeA = await crearClienteFixture(tenantA.id, {
+      nombreCompleto: 'Cliente de A',
+    });
   });
 
   afterAll(async () => {
@@ -30,20 +32,35 @@ describe('Aislamiento RLS multi-tenant', () => {
   });
 
   it('un tenant no ve las filas de otro tenant en un SELECT normal', async () => {
-    const clientesVistosPorB = await runInTenantScope(appDb, tenantB.id, async (tx) =>
-      tx.select().from(schema.clientes).where(eq(schema.clientes.tenantId, tenantA.id)),
+    const clientesVistosPorB = await runInTenantScope(
+      appDb,
+      tenantB.id,
+      async (tx) =>
+        tx
+          .select()
+          .from(schema.clientes)
+          .where(eq(schema.clientes.tenantId, tenantA.id)),
     );
     expect(clientesVistosPorB).toHaveLength(0);
 
-    const clientesVistosPorA = await runInTenantScope(appDb, tenantA.id, async (tx) =>
-      tx.select().from(schema.clientes).where(eq(schema.clientes.tenantId, tenantA.id)),
+    const clientesVistosPorA = await runInTenantScope(
+      appDb,
+      tenantA.id,
+      async (tx) =>
+        tx
+          .select()
+          .from(schema.clientes)
+          .where(eq(schema.clientes.tenantId, tenantA.id)),
     );
     expect(clientesVistosPorA).toHaveLength(1);
   });
 
   it('un tenant no puede leer una fila ajena aunque tenga su ID exacto', async () => {
     const resultado = await runInTenantScope(appDb, tenantB.id, async (tx) =>
-      tx.select().from(schema.clientes).where(eq(schema.clientes.id, clienteDeA.id)),
+      tx
+        .select()
+        .from(schema.clientes)
+        .where(eq(schema.clientes.id, clienteDeA.id)),
     );
     expect(resultado).toHaveLength(0);
   });
@@ -63,10 +80,15 @@ describe('Aislamiento RLS multi-tenant', () => {
       errorCapturado = err;
     }
     expect(errorCapturado).toBeDefined();
-    expect(errorCapturado.cause?.message ?? errorCapturado.message).toMatch(/row-level security/i);
+    expect(errorCapturado.cause?.message ?? errorCapturado.message).toMatch(
+      /row-level security/i,
+    );
 
     const clientesDeB = await runInTenantScope(appDb, tenantB.id, async (tx) =>
-      tx.select().from(schema.clientes).where(eq(schema.clientes.tenantId, tenantB.id)),
+      tx
+        .select()
+        .from(schema.clientes)
+        .where(eq(schema.clientes.tenantId, tenantB.id)),
     );
     expect(clientesDeB).toHaveLength(0);
   });
@@ -75,12 +97,16 @@ describe('Aislamiento RLS multi-tenant', () => {
     const vistoDesdeA = await runInTenantScope(appDb, tenantA.id, async (tx) =>
       tx.select().from(schema.barberias),
     );
-    expect(vistoDesdeA.map((b: typeof schema.barberias.$inferSelect) => b.id)).toEqual([tenantA.id]);
+    expect(
+      vistoDesdeA.map((b: typeof schema.barberias.$inferSelect) => b.id),
+    ).toEqual([tenantA.id]);
 
     const vistoDesdeB = await runInTenantScope(appDb, tenantB.id, async (tx) =>
       tx.select().from(schema.barberias),
     );
-    expect(vistoDesdeB.map((b: typeof schema.barberias.$inferSelect) => b.id)).toEqual([tenantB.id]);
+    expect(
+      vistoDesdeB.map((b: typeof schema.barberias.$inferSelect) => b.id),
+    ).toEqual([tenantB.id]);
   });
 
   it('sin tenant activo (current_tenant_id nulo) no se ve ninguna fila', async () => {

@@ -1,4 +1,8 @@
-import { Injectable, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
 import * as schema from '../database/schema';
 import { eq, desc } from 'drizzle-orm';
@@ -15,15 +19,18 @@ export class NotasClinicasService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    const [nuevaNota] = await db.insert(schema.notasClinicas).values({
-      tenantId,
-      citaId: dto.citaId,
-      pacienteId: dto.pacienteId,
-      empleadoId: user.userId,
-      diagnostico: dto.diagnostico,
-      tratamiento: dto.tratamiento,
-      proximaRevisionEn: dto.proximaRevisionEn,
-    }).returning();
+    const [nuevaNota] = await db
+      .insert(schema.notasClinicas)
+      .values({
+        tenantId,
+        citaId: dto.citaId,
+        pacienteId: dto.pacienteId,
+        empleadoId: user.userId,
+        diagnostico: dto.diagnostico,
+        tratamiento: dto.tratamiento,
+        proximaRevisionEn: dto.proximaRevisionEn,
+      })
+      .returning();
 
     return nuevaNota;
   }
@@ -45,7 +52,9 @@ export class NotasClinicasService {
     }
 
     if (nota.empleadoId !== user.userId) {
-      throw new ForbiddenException('Solo el profesional que atendió esta cita puede ver el contenido clínico.');
+      throw new ForbiddenException(
+        'Solo el profesional que atendió esta cita puede ver el contenido clínico.',
+      );
     }
 
     return nota;
@@ -92,7 +101,10 @@ export class NotasClinicasService {
         createdAt: schema.notasClinicas.createdAt,
       })
       .from(schema.notasClinicas)
-      .leftJoin(schema.usuarios, eq(schema.notasClinicas.empleadoId, schema.usuarios.id))
+      .leftJoin(
+        schema.usuarios,
+        eq(schema.notasClinicas.empleadoId, schema.usuarios.id),
+      )
       .where(eq(schema.notasClinicas.pacienteId, pacienteId))
       .orderBy(desc(schema.notasClinicas.createdAt));
 

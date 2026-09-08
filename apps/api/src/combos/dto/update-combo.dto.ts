@@ -1,4 +1,12 @@
-import { IsString, IsNumber, IsOptional, IsArray, ValidateNested, ArrayMinSize, Min } from 'class-validator';
+import {
+  IsString,
+  IsNumber,
+  IsOptional,
+  IsArray,
+  ValidateNested,
+  ArrayMinSize,
+  Min,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { ComboServicioDto } from './create-combo.dto';
 

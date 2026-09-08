@@ -20,46 +20,131 @@ import { relations, sql } from 'drizzle-orm';
 // ENUMS
 // ============================================================================
 
-export const planSuscripcionEnum = pgEnum('plan_suscripcion', ['independiente', 'basico', 'pro', 'premium']);
-export const estadoTenantEnum = pgEnum('estado_barberia', ['activo', 'suspendido_pago', 'cancelado']);
-export const rolUsuarioEnum = pgEnum('rol_usuario', ['superadmin', 'admin', 'empleado', 'recepcion']);
+export const planSuscripcionEnum = pgEnum('plan_suscripcion', [
+  'independiente',
+  'basico',
+  'pro',
+  'premium',
+]);
+export const estadoTenantEnum = pgEnum('estado_barberia', [
+  'activo',
+  'suspendido_pago',
+  'cancelado',
+]);
+export const rolUsuarioEnum = pgEnum('rol_usuario', [
+  'superadmin',
+  'admin',
+  'empleado',
+  'recepcion',
+]);
 export const diaSemanaEnum = pgEnum('dia_semana', [
-  'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo',
+  'lunes',
+  'martes',
+  'miercoles',
+  'jueves',
+  'viernes',
+  'sabado',
+  'domingo',
 ]);
-export const origenCitaEnum = pgEnum('origen_cita', ['bot_whatsapp', 'walk_in', 'manual_admin', 'web_publica', 'importacion_historica']);
+export const origenCitaEnum = pgEnum('origen_cita', [
+  'bot_whatsapp',
+  'walk_in',
+  'manual_admin',
+  'web_publica',
+  'importacion_historica',
+]);
 export const estadoCitaEnum = pgEnum('estado_cita', [
-  'programada', 'en_curso', 'completada', 'ausente_strike', 'cancelada', 'revision_manual',
+  'programada',
+  'en_curso',
+  'completada',
+  'ausente_strike',
+  'cancelada',
+  'revision_manual',
 ]);
-export const metodoPagoEnum = pgEnum('metodo_pago', ['efectivo', 'yappy', 'mixto', 'deuda']);
-export const estadoDgiEnum = pgEnum('estado_dgi', ['pendiente', 'procesando', 'emitida', 'error_pac']);
+export const metodoPagoEnum = pgEnum('metodo_pago', [
+  'efectivo',
+  'yappy',
+  'mixto',
+  'deuda',
+]);
+export const estadoDgiEnum = pgEnum('estado_dgi', [
+  'pendiente',
+  'procesando',
+  'emitida',
+  'error_pac',
+]);
 export const tipoBloqueoEnum = pgEnum('tipo_bloqueo', [
-  'almuerzo_dinamico', 'walk_in', 'lock_reserva', 'emergencia', 'extension_turno',
+  'almuerzo_dinamico',
+  'walk_in',
+  'lock_reserva',
+  'emergencia',
+  'extension_turno',
 ]);
-export const origenBloqueoEnum = pgEnum('origen_bloqueo', ['sistema', 'empleado', 'admin']);
+export const origenBloqueoEnum = pgEnum('origen_bloqueo', [
+  'sistema',
+  'empleado',
+  'admin',
+]);
 export const accionAuditEnum = pgEnum('accion_audit', [
-  'login', 'logout', 'cobro', 'update_intento', 'delete_intento',
-  'kill_switch', 'cambio_comision', 'cierre_emergencia', 'conciliacion_yappy',
-  'crear_tenant', 'cambiar_estado_tenant', 'cambiar_plan_tenant', 'kill_switch_plataforma',
-  'impersonacion', 'actualizar_identidad', 'reset_pin_staff',
-  'marcar_pagante', 'suspender_trial_vencido',
+  'login',
+  'logout',
+  'cobro',
+  'update_intento',
+  'delete_intento',
+  'kill_switch',
+  'cambio_comision',
+  'cierre_emergencia',
+  'conciliacion_yappy',
+  'crear_tenant',
+  'cambiar_estado_tenant',
+  'cambiar_plan_tenant',
+  'kill_switch_plataforma',
+  'impersonacion',
+  'actualizar_identidad',
+  'reset_pin_staff',
+  'marcar_pagante',
+  'suspender_trial_vencido',
 ]);
 export const estadoWhatsappEnum = pgEnum('estado_whatsapp', [
-  'conectado', 'desconectado', 'pendiente_qr', 'suspendido',
+  'conectado',
+  'desconectado',
+  'pendiente_qr',
+  'suspendido',
 ]);
-export const estadoCierreEnum = pgEnum('estado_cierre', ['cuadrado', 'faltante', 'sobrante']);
+export const estadoCierreEnum = pgEnum('estado_cierre', [
+  'cuadrado',
+  'faltante',
+  'sobrante',
+]);
 export const tipoPlantillaEnum = pgEnum('tipo_plantilla', [
-  'confirmacion_reserva', 'recordatorio_24h', 'confirmacion_pago',
-  'recordatorio_deuda', 'cierre_emergencia', 'bienvenida_bot',
+  'confirmacion_reserva',
+  'recordatorio_24h',
+  'confirmacion_pago',
+  'recordatorio_deuda',
+  'cierre_emergencia',
+  'bienvenida_bot',
 ]);
 export const yappyModoEnum = pgEnum('yappy_modo', ['manual', 'comercial']);
-export const tipoImportacionEnum = pgEnum('tipo_importacion', ['clientes', 'productos', 'servicios', 'citas_historicas']);
-export const estadoTrabajoImportacionEnum = pgEnum('estado_trabajo_importacion', [
-  'procesando', 'completado', 'completado_con_errores', 'fallido',
+export const tipoImportacionEnum = pgEnum('tipo_importacion', [
+  'clientes',
+  'productos',
+  'servicios',
+  'citas_historicas',
 ]);
+export const estadoTrabajoImportacionEnum = pgEnum(
+  'estado_trabajo_importacion',
+  ['procesando', 'completado', 'completado_con_errores', 'fallido'],
+);
 export const tipoItemEnum = pgEnum('tipo_item', ['servicio', 'producto']);
 export const industriaNegocioEnum = pgEnum('industria_negocio', [
-  'barberia', 'salon_belleza', 'spa_masajes', 'veterinaria',
-  'clinica_medica', 'taller_mecanico', 'espacio_alquiler', 'otro',
+  'barberia',
+  'salon_belleza',
+  'spa_masajes',
+  'veterinaria',
+  'clinica_medica',
+  'taller_mecanico',
+  'espacio_alquiler',
+  'otro',
 ]);
 
 // ============================================================================
@@ -69,10 +154,15 @@ export const industriaNegocioEnum = pgEnum('industria_negocio', [
 export const planes = pgTable('planes', {
   id: varchar('id', { length: 50 }).primaryKey(),
   nombre: varchar('nombre', { length: 255 }).notNull(),
-  precioMensual: decimal('precio_mensual', { precision: 10, scale: 2 }).notNull(),
+  precioMensual: decimal('precio_mensual', {
+    precision: 10,
+    scale: 2,
+  }).notNull(),
   limiteEmpleados: integer('limite_empleados').notNull().default(3),
   activo: boolean('activo').notNull().default(true),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 export const barberias = pgTable('barberias', {
@@ -80,12 +170,18 @@ export const barberias = pgTable('barberias', {
   nombreComercial: varchar('nombre_comercial', { length: 255 }).notNull(),
   ruc: varchar('ruc', { length: 50 }),
   telefonoNegocio: varchar('telefono_negocio', { length: 30 }),
-  planSuscripcion: planSuscripcionEnum('plan_suscripcion').notNull().default('basico'),
-  planId: varchar('plan_id', { length: 50 }).references(() => planes.id).default('basico'),
+  planSuscripcion: planSuscripcionEnum('plan_suscripcion')
+    .notNull()
+    .default('basico'),
+  planId: varchar('plan_id', { length: 50 })
+    .references(() => planes.id)
+    .default('basico'),
   estado: estadoTenantEnum('estado').notNull().default('activo'),
   slug: varchar('slug', { length: 255 }).notNull().unique(),
   killSwitchActivo: boolean('kill_switch_activo').notNull().default(false),
-  bloqueadoPorPlataforma: boolean('bloqueado_por_plataforma').notNull().default(false),
+  bloqueadoPorPlataforma: boolean('bloqueado_por_plataforma')
+    .notNull()
+    .default(false),
   // Suscripción de prueba (migración 0023 — ver docs/01-vision-y-plan/Estrategia_Precios.md §2):
   // `trialTerminaEn` es la fecha de corte de la prueba gratis (NULL = nunca tuvo prueba).
   // `esPagante` distingue "activo porque está en prueba" de "activo porque paga" — con solo
@@ -98,19 +194,33 @@ export const barberias = pgTable('barberias', {
   // Multi-industria (Fase 1 — ver docs/02-arquitectura-y-db/Plan_Multi_Industria_Schema.md):
   // controla la terminología dinámica del frontend sin tocar nombres de columnas existentes.
   industria: industriaNegocioEnum('industria').notNull().default('barberia'),
-  terminologiaEmpleado: varchar('terminologia_empleado', { length: 100 }).notNull().default('Barbero'),
-  terminologiaServicio: varchar('terminologia_servicio', { length: 100 }).notNull().default('Servicio'),
-  terminologiaCliente: varchar('terminologia_cliente', { length: 100 }).notNull().default('Cliente'),
+  terminologiaEmpleado: varchar('terminologia_empleado', { length: 100 })
+    .notNull()
+    .default('Barbero'),
+  terminologiaServicio: varchar('terminologia_servicio', { length: 100 })
+    .notNull()
+    .default('Servicio'),
+  terminologiaCliente: varchar('terminologia_cliente', { length: 100 })
+    .notNull()
+    .default('Cliente'),
   // Multi-industria (Fase 2.1 — ver docs/02-arquitectura-y-db/Plan_Multi_Industria_Fase3_DatosPorVertical.md):
   // define la forma de camposPersonalizados en `pacientes`/`clientes.datosAdicionales` para este tenant.
-  configCamposPersonalizados: jsonb('config_campos_personalizados').notNull().default([]),
+  configCamposPersonalizados: jsonb('config_campos_personalizados')
+    .notNull()
+    .default([]),
   // Multi-industria (Fase 2.2 — ver docs/02-arquitectura-y-db/Plan_Multi_Industria_Fase4_CombosGruposTemplates.md):
   // array de claves de widget + orden para la zona de widgets destacados del dashboard.
-  configWidgetsDestacados: jsonb('config_widgets_destacados').notNull().default([]),
+  configWidgetsDestacados: jsonb('config_widgets_destacados')
+    .notNull()
+    .default([]),
   // Multi-industria / Fase 2.3 (ver docs/02-arquitectura-y-db/Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md):
   // ventana de anticipación (horas) para pedir confirmación de una cita antes de que empiece.
-  horasAntesConfirmacion: integer('horas_antes_confirmacion').notNull().default(4),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  horasAntesConfirmacion: integer('horas_antes_confirmacion')
+    .notNull()
+    .default(4),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 // ============================================================================
@@ -119,19 +229,29 @@ export const barberias = pgTable('barberias', {
 
 export const usuarios = pgTable('usuarios', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
   nombreCompleto: varchar('nombre_completo', { length: 255 }).notNull(),
   email: varchar('email', { length: 255 }).unique(),
   password: varchar('password', { length: 255 }),
   rol: rolUsuarioEnum('rol').notNull(),
-  porcentajeComision: decimal('porcentaje_comision', { precision: 4, scale: 2 }),
-  porcentajeComisionProducto: decimal('porcentaje_comision_producto', { precision: 4, scale: 2 }),
+  porcentajeComision: decimal('porcentaje_comision', {
+    precision: 4,
+    scale: 2,
+  }),
+  porcentajeComisionProducto: decimal('porcentaje_comision_producto', {
+    precision: 4,
+    scale: 2,
+  }),
   pinAcceso: varchar('pin_acceso', { length: 255 }), // hash (nullable para admin)
   tokenActivacion: varchar('token_activacion', { length: 255 }),
   tokenExpiraEn: timestamp('token_expira_en', { withTimezone: true }),
   webauthnCredentialId: text('webauthn_credential_id'),
   activo: boolean('activo').notNull().default(true),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 // ============================================================================
@@ -140,7 +260,9 @@ export const usuarios = pgTable('usuarios', {
 
 export const servicios = pgTable('servicios', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
   nombre: varchar('nombre', { length: 255 }).notNull(),
   duracionMinutos: integer('duracion_minutos').notNull(),
   precioBase: decimal('precio_base', { precision: 10, scale: 2 }).notNull(),
@@ -151,20 +273,31 @@ export const servicios = pgTable('servicios', {
 // TABLA 3.5: productos (catálogo e inventario retail)
 // ============================================================================
 
-export const productos = pgTable('productos', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
-  nombre: varchar('nombre', { length: 255 }).notNull(),
-  descripcion: text('descripcion'),
-  precioVenta: decimal('precio_venta', { precision: 10, scale: 2 }).notNull(),
-  costoCompra: decimal('costo_compra', { precision: 10, scale: 2 }).notNull(),
-  stockActual: integer('stock_actual').notNull().default(0),
-  stockMinimo: integer('stock_minimo').notNull().default(2),
-  activo: boolean('activo').notNull().default(true),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (table) => ({
-  idxProductosTenantStock: index('idx_productos_tenant_stock').on(table.tenantId, table.stockActual),
-}));
+export const productos = pgTable(
+  'productos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => barberias.id, { onDelete: 'cascade' }),
+    nombre: varchar('nombre', { length: 255 }).notNull(),
+    descripcion: text('descripcion'),
+    precioVenta: decimal('precio_venta', { precision: 10, scale: 2 }).notNull(),
+    costoCompra: decimal('costo_compra', { precision: 10, scale: 2 }).notNull(),
+    stockActual: integer('stock_actual').notNull().default(0),
+    stockMinimo: integer('stock_minimo').notNull().default(2),
+    activo: boolean('activo').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    idxProductosTenantStock: index('idx_productos_tenant_stock').on(
+      table.tenantId,
+      table.stockActual,
+    ),
+  }),
+);
 
 // ============================================================================
 // TABLA 3.6: combos (bundle de servicios rastreado — ver
@@ -176,13 +309,17 @@ export const productos = pgTable('productos', {
 
 export const combos = pgTable('combos', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
   nombre: varchar('nombre', { length: 255 }).notNull(),
   precioTotal: decimal('precio_total', { precision: 10, scale: 2 }).notNull(),
   // NULL = usar la suma de duracionMinutos de los servicios del combo.
   duracionAjustadaMinutos: integer('duracion_ajustada_minutos'),
   activo: boolean('activo').notNull().default(true),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 // ============================================================================
@@ -193,44 +330,71 @@ export const combos = pgTable('combos', {
 // esquema (ninguna otra tabla usa PK compuesta) y con tenantId propio para que la
 // policy RLS sea directa, igual que detalles_transaccion.
 
-export const comboServicios = pgTable('combo_servicios', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
-  comboId: uuid('combo_id').notNull().references(() => combos.id, { onDelete: 'cascade' }),
-  servicioId: uuid('servicio_id').notNull().references(() => servicios.id),
-  orden: integer('orden').notNull().default(0),
-  // Porción del precioTotal atribuida a este servicio — usada para poblar
-  // detallesTransaccion (y por tanto la comisión) al cobrar el combo.
-  precioAsignado: decimal('precio_asignado', { precision: 10, scale: 2 }).notNull(),
-}, (table) => ({
-  comboServicioUnico: unique().on(table.comboId, table.servicioId),
-}));
+export const comboServicios = pgTable(
+  'combo_servicios',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => barberias.id, { onDelete: 'cascade' }),
+    comboId: uuid('combo_id')
+      .notNull()
+      .references(() => combos.id, { onDelete: 'cascade' }),
+    servicioId: uuid('servicio_id')
+      .notNull()
+      .references(() => servicios.id),
+    orden: integer('orden').notNull().default(0),
+    // Porción del precioTotal atribuida a este servicio — usada para poblar
+    // detallesTransaccion (y por tanto la comisión) al cobrar el combo.
+    precioAsignado: decimal('precio_asignado', {
+      precision: 10,
+      scale: 2,
+    }).notNull(),
+  },
+  (table) => ({
+    comboServicioUnico: unique().on(table.comboId, table.servicioId),
+  }),
+);
 
 // ============================================================================
 // TABLA 4: clientes
 // ============================================================================
 
-export const clientes = pgTable('clientes', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
-  telefonoWhatsapp: varchar('telefono_whatsapp', { length: 30 }).notNull(),
-  nombreCompleto: varchar('nombre_completo', { length: 255 }),
-  empleadoFrecuenteId: uuid('empleado_frecuente_id').references(() => usuarios.id),
-  notasPreferencia: text('notas_preferencia'),
-  totalAsistencias: integer('total_asistencias').notNull().default(0),
-  ausenciasStrikes: integer('ausencias_strikes').notNull().default(0),
-  totalGastado: decimal('total_gastado', { precision: 12, scale: 2 }).notNull().default('0'),
-  emailFacturacion: varchar('email_facturacion', { length: 255 }),
-  bloqueado: boolean('bloqueado').notNull().default(false),
-  aceptaMarketing: boolean('acepta_marketing').notNull().default(false),
-  ultimoMensajeRecibidoAt: timestamp('ultimo_mensaje_recibido_at', { withTimezone: true }),
-  // Multi-industria: campos estructurados específicos del vertical (ej. nombre_mascota/raza
-  // en veterinarias, alergias en clínicas) sin normalizar una tabla nueva por industria.
-  datosAdicionales: jsonb('datos_adicionales').notNull().default({}),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (table) => ({
-  telefonoPorTenantUnico: unique().on(table.tenantId, table.telefonoWhatsapp),
-}));
+export const clientes = pgTable(
+  'clientes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => barberias.id, { onDelete: 'cascade' }),
+    telefonoWhatsapp: varchar('telefono_whatsapp', { length: 30 }).notNull(),
+    nombreCompleto: varchar('nombre_completo', { length: 255 }),
+    empleadoFrecuenteId: uuid('empleado_frecuente_id').references(
+      () => usuarios.id,
+    ),
+    notasPreferencia: text('notas_preferencia'),
+    totalAsistencias: integer('total_asistencias').notNull().default(0),
+    ausenciasStrikes: integer('ausencias_strikes').notNull().default(0),
+    totalGastado: decimal('total_gastado', { precision: 12, scale: 2 })
+      .notNull()
+      .default('0'),
+    emailFacturacion: varchar('email_facturacion', { length: 255 }),
+    bloqueado: boolean('bloqueado').notNull().default(false),
+    aceptaMarketing: boolean('acepta_marketing').notNull().default(false),
+    ultimoMensajeRecibidoAt: timestamp('ultimo_mensaje_recibido_at', {
+      withTimezone: true,
+    }),
+    // Multi-industria: campos estructurados específicos del vertical (ej. nombre_mascota/raza
+    // en veterinarias, alergias en clínicas) sin normalizar una tabla nueva por industria.
+    datosAdicionales: jsonb('datos_adicionales').notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    telefonoPorTenantUnico: unique().on(table.tenantId, table.telefonoWhatsapp),
+  }),
+);
 
 // ============================================================================
 // TABLA 4.5: pacientes (sujeto del servicio, opcional — veterinaria/clínica)
@@ -240,56 +404,84 @@ export const clientes = pgTable('clientes', {
 
 export const pacientes = pgTable('pacientes', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
-  clienteId: uuid('cliente_id').notNull().references(() => clientes.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
+  clienteId: uuid('cliente_id')
+    .notNull()
+    .references(() => clientes.id, { onDelete: 'cascade' }),
   nombre: varchar('nombre', { length: 255 }).notNull(),
   camposPersonalizados: jsonb('campos_personalizados').notNull().default({}),
   activo: boolean('activo').notNull().default(true),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 // ============================================================================
 // TABLA 5: citas (núcleo operativo)
 // ============================================================================
 
-export const citas = pgTable('citas', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
-  clienteId: uuid('cliente_id').references(() => clientes.id),
-  empleadoId: uuid('empleado_id').notNull().references(() => usuarios.id),
-  // Exactamente uno de servicioId/comboId debe estar presente — regla de aplicación
-  // (no constraint SQL, a propósito, ver Plan_Multi_Industria_Fase4_CombosGruposTemplates.md §2).
-  servicioId: uuid('servicio_id').references(() => servicios.id),
-  comboId: uuid('combo_id').references(() => combos.id),
-  // Multi-industria: sujeto del servicio cuando no es el cliente mismo (mascota/paciente).
-  // Nula siempre para barbería/salón; requerida a nivel de aplicación para veterinaria/clínica.
-  pacienteId: uuid('paciente_id').references(() => pacientes.id),
-  // Citas grupales (cliente + acompañante): NULL = cita individual, sin cambios.
-  // Mismo valor en 2+ citas = una sola visita para UX/cobro conjunto (ver transacciones
-  // .grupoReservaId). No afecta el motor de disponibilidad — es puramente de presentación/cobro.
-  grupoReservaId: uuid('grupo_reserva_id'),
-  inicioEstimado: timestamp('inicio_estimado', { withTimezone: true }).notNull(),
-  finEstimado: timestamp('fin_estimado', { withTimezone: true }).notNull(),
-  inicioReal: timestamp('inicio_real', { withTimezone: true }),
-  finReal: timestamp('fin_real', { withTimezone: true }),
-  origen: origenCitaEnum('origen').notNull(),
-  estado: estadoCitaEnum('estado').notNull().default('programada'),
-  idempotencyKey: varchar('idempotency_key', { length: 255 }).notNull().unique(),
-  tokenCliente: varchar('token_cliente', { length: 255 }),
-  tokenExpiraEn: timestamp('token_expira_en', { withTimezone: true }),
-  // Multi-industria: nota por visita (ej. evolución clínica), distinta de
-  // clientes.notasPreferencia que vive a nivel de perfil, no por cita puntual.
-  notas: text('notas'),
-  // Fase 2.3 — confirmación obligatoria (ver Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §2).
-  // Flag independiente del estado_cita (no interfiere con la máquina de estados existente).
-  confirmada: boolean('confirmada').notNull().default(false),
-  // Cuándo se encoló/envió el pedido de confirmación — evita reenviar duplicado si el job corre 2 veces.
-  confirmacionSolicitadaEn: timestamp('confirmacion_solicitada_en', { withTimezone: true }),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (table) => ({
-  idxCitasTenantEmpleadoInicio: index('idx_citas_tenant_empleado_inicio').on(table.tenantId, table.empleadoId, table.inicioEstimado),
-  idxCitasGrupoReserva: index('idx_citas_grupo_reserva').on(table.grupoReservaId),
-}));
+export const citas = pgTable(
+  'citas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => barberias.id, { onDelete: 'cascade' }),
+    clienteId: uuid('cliente_id').references(() => clientes.id),
+    empleadoId: uuid('empleado_id')
+      .notNull()
+      .references(() => usuarios.id),
+    // Exactamente uno de servicioId/comboId debe estar presente — regla de aplicación
+    // (no constraint SQL, a propósito, ver Plan_Multi_Industria_Fase4_CombosGruposTemplates.md §2).
+    servicioId: uuid('servicio_id').references(() => servicios.id),
+    comboId: uuid('combo_id').references(() => combos.id),
+    // Multi-industria: sujeto del servicio cuando no es el cliente mismo (mascota/paciente).
+    // Nula siempre para barbería/salón; requerida a nivel de aplicación para veterinaria/clínica.
+    pacienteId: uuid('paciente_id').references(() => pacientes.id),
+    // Citas grupales (cliente + acompañante): NULL = cita individual, sin cambios.
+    // Mismo valor en 2+ citas = una sola visita para UX/cobro conjunto (ver transacciones
+    // .grupoReservaId). No afecta el motor de disponibilidad — es puramente de presentación/cobro.
+    grupoReservaId: uuid('grupo_reserva_id'),
+    inicioEstimado: timestamp('inicio_estimado', {
+      withTimezone: true,
+    }).notNull(),
+    finEstimado: timestamp('fin_estimado', { withTimezone: true }).notNull(),
+    inicioReal: timestamp('inicio_real', { withTimezone: true }),
+    finReal: timestamp('fin_real', { withTimezone: true }),
+    origen: origenCitaEnum('origen').notNull(),
+    estado: estadoCitaEnum('estado').notNull().default('programada'),
+    idempotencyKey: varchar('idempotency_key', { length: 255 })
+      .notNull()
+      .unique(),
+    tokenCliente: varchar('token_cliente', { length: 255 }),
+    tokenExpiraEn: timestamp('token_expira_en', { withTimezone: true }),
+    // Multi-industria: nota por visita (ej. evolución clínica), distinta de
+    // clientes.notasPreferencia que vive a nivel de perfil, no por cita puntual.
+    notas: text('notas'),
+    // Fase 2.3 — confirmación obligatoria (ver Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §2).
+    // Flag independiente del estado_cita (no interfiere con la máquina de estados existente).
+    confirmada: boolean('confirmada').notNull().default(false),
+    // Cuándo se encoló/envió el pedido de confirmación — evita reenviar duplicado si el job corre 2 veces.
+    confirmacionSolicitadaEn: timestamp('confirmacion_solicitada_en', {
+      withTimezone: true,
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    idxCitasTenantEmpleadoInicio: index('idx_citas_tenant_empleado_inicio').on(
+      table.tenantId,
+      table.empleadoId,
+      table.inicioEstimado,
+    ),
+    idxCitasGrupoReserva: index('idx_citas_grupo_reserva').on(
+      table.grupoReservaId,
+    ),
+  }),
+);
 
 // ============================================================================
 // TABLA 5.5: notas_clinicas (historial estructurado, confidencial por autor)
@@ -299,14 +491,24 @@ export const citas = pgTable('citas', {
 
 export const notasClinicas = pgTable('notas_clinicas', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
-  citaId: uuid('cita_id').notNull().references(() => citas.id, { onDelete: 'cascade' }),
-  pacienteId: uuid('paciente_id').notNull().references(() => pacientes.id, { onDelete: 'cascade' }),
-  empleadoId: uuid('empleado_id').notNull().references(() => usuarios.id), // autor / profesional responsable
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
+  citaId: uuid('cita_id')
+    .notNull()
+    .references(() => citas.id, { onDelete: 'cascade' }),
+  pacienteId: uuid('paciente_id')
+    .notNull()
+    .references(() => pacientes.id, { onDelete: 'cascade' }),
+  empleadoId: uuid('empleado_id')
+    .notNull()
+    .references(() => usuarios.id), // autor / profesional responsable
   diagnostico: text('diagnostico'),
   tratamiento: text('tratamiento'),
   proximaRevisionEn: date('proxima_revision_en'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 // ============================================================================
@@ -319,16 +521,30 @@ export const notasClinicas = pgTable('notas_clinicas', {
 
 export const inasistencias = pgTable('inasistencias', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
-  clienteId: uuid('cliente_id').notNull().references(() => clientes.id, { onDelete: 'cascade' }),
-  citaId: uuid('cita_id').notNull().references(() => citas.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
+  clienteId: uuid('cliente_id')
+    .notNull()
+    .references(() => clientes.id, { onDelete: 'cascade' }),
+  citaId: uuid('cita_id')
+    .notNull()
+    .references(() => citas.id, { onDelete: 'cascade' }),
   fecha: timestamp('fecha', { withTimezone: true }).notNull(), // inicioEstimado de la cita a la que faltó
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 export const inasistenciasRelations = relations(inasistencias, ({ one }) => ({
-  barberia: one(barberias, { fields: [inasistencias.tenantId], references: [barberias.id] }),
-  cliente: one(clientes, { fields: [inasistencias.clienteId], references: [clientes.id] }),
+  barberia: one(barberias, {
+    fields: [inasistencias.tenantId],
+    references: [barberias.id],
+  }),
+  cliente: one(clientes, {
+    fields: [inasistencias.clienteId],
+    references: [clientes.id],
+  }),
   cita: one(citas, { fields: [inasistencias.citaId], references: [citas.id] }),
 }));
 
@@ -336,33 +552,59 @@ export const inasistenciasRelations = relations(inasistencias, ({ one }) => ({
 // TABLA 6: transacciones (append-only — finanzas + DGI)
 // ============================================================================
 
-export const transacciones = pgTable('transacciones', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
-  citaId: uuid('cita_id').references(() => citas.id), // NULLABLE para ventas directas de mostrador o cobro de grupo
-  // Citas grupales: tag compartido cuando esta transacción cubre 2+ citas del mismo
-  // grupoReservaId en un solo checkout. citaId queda NULL en ese caso — cada cita del
-  // grupo se enlaza vía detallesTransaccion.citaId, no aquí (ver transacciones.service.ts).
-  grupoReservaId: uuid('grupo_reserva_id'),
-  idempotencyKey: varchar('idempotency_key', { length: 255 }).notNull().unique(),
-  metodoPago: metodoPagoEnum('metodo_pago').notNull(),
-  totalFacturado: decimal('total_facturado', { precision: 10, scale: 2 }).notNull(),
-  montoEfectivoIngresado: decimal('monto_efectivo_ingresado', { precision: 10, scale: 2 }),
-  comisionEmpleado: decimal('comision_empleado', { precision: 10, scale: 2 }).notNull(),
-  propinaEmpleado: decimal('propina_empleado', { precision: 10, scale: 2 }).notNull().default('0'),
-  estadoDgi: estadoDgiEnum('estado_dgi').notNull().default('pendiente'),
-  numeroFacturaDgi: varchar('numero_factura_dgi', { length: 100 }),
-  rucCliente: varchar('ruc_cliente', { length: 50 }),
-  nombreFiscalCliente: varchar('nombre_fiscal_cliente', { length: 255 }),
-  yappyOrderId: varchar('yappy_order_id', { length: 15 }),
-  yappyTransactionId: varchar('yappy_transaction_id', { length: 255 }),
-  yappyWebhookReceivedAt: timestamp('yappy_webhook_received_at', { withTimezone: true }),
-  yappyWebhookPayload: jsonb('yappy_webhook_payload'),
-  confirmadoPorId: uuid('confirmado_por_id').references(() => usuarios.id),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (table) => ({
-  idxTransaccionesTenantCreated: index('idx_transacciones_tenant_created').on(table.tenantId, table.createdAt),
-}));
+export const transacciones = pgTable(
+  'transacciones',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => barberias.id, { onDelete: 'cascade' }),
+    citaId: uuid('cita_id').references(() => citas.id), // NULLABLE para ventas directas de mostrador o cobro de grupo
+    // Citas grupales: tag compartido cuando esta transacción cubre 2+ citas del mismo
+    // grupoReservaId en un solo checkout. citaId queda NULL en ese caso — cada cita del
+    // grupo se enlaza vía detallesTransaccion.citaId, no aquí (ver transacciones.service.ts).
+    grupoReservaId: uuid('grupo_reserva_id'),
+    idempotencyKey: varchar('idempotency_key', { length: 255 })
+      .notNull()
+      .unique(),
+    metodoPago: metodoPagoEnum('metodo_pago').notNull(),
+    totalFacturado: decimal('total_facturado', {
+      precision: 10,
+      scale: 2,
+    }).notNull(),
+    montoEfectivoIngresado: decimal('monto_efectivo_ingresado', {
+      precision: 10,
+      scale: 2,
+    }),
+    comisionEmpleado: decimal('comision_empleado', {
+      precision: 10,
+      scale: 2,
+    }).notNull(),
+    propinaEmpleado: decimal('propina_empleado', { precision: 10, scale: 2 })
+      .notNull()
+      .default('0'),
+    estadoDgi: estadoDgiEnum('estado_dgi').notNull().default('pendiente'),
+    numeroFacturaDgi: varchar('numero_factura_dgi', { length: 100 }),
+    rucCliente: varchar('ruc_cliente', { length: 50 }),
+    nombreFiscalCliente: varchar('nombre_fiscal_cliente', { length: 255 }),
+    yappyOrderId: varchar('yappy_order_id', { length: 15 }),
+    yappyTransactionId: varchar('yappy_transaction_id', { length: 255 }),
+    yappyWebhookReceivedAt: timestamp('yappy_webhook_received_at', {
+      withTimezone: true,
+    }),
+    yappyWebhookPayload: jsonb('yappy_webhook_payload'),
+    confirmadoPorId: uuid('confirmado_por_id').references(() => usuarios.id),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    idxTransaccionesTenantCreated: index('idx_transacciones_tenant_created').on(
+      table.tenantId,
+      table.createdAt,
+    ),
+  }),
+);
 
 // ============================================================================
 // TABLA 6.5: detalles_transaccion (líneas de venta itemizadas)
@@ -370,8 +612,12 @@ export const transacciones = pgTable('transacciones', {
 
 export const detallesTransaccion = pgTable('detalles_transaccion', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
-  transaccionId: uuid('transaccion_id').notNull().references(() => transacciones.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
+  transaccionId: uuid('transaccion_id')
+    .notNull()
+    .references(() => transacciones.id, { onDelete: 'cascade' }),
   tipoItem: tipoItemEnum('tipo_item').notNull(),
   servicioId: uuid('servicio_id').references(() => servicios.id),
   productoId: uuid('producto_id').references(() => productos.id),
@@ -385,10 +631,17 @@ export const detallesTransaccion = pgTable('detalles_transaccion', {
   // cita.empleadoId (ver reportes.service.ts).
   empleadoId: uuid('empleado_id').references(() => usuarios.id),
   cantidad: integer('cantidad').notNull().default(1),
-  precioUnitario: decimal('precio_unitario', { precision: 10, scale: 2 }).notNull(),
+  precioUnitario: decimal('precio_unitario', {
+    precision: 10,
+    scale: 2,
+  }).notNull(),
   subtotal: decimal('subtotal', { precision: 10, scale: 2 }).notNull(),
-  comisionAplicada: decimal('comision_aplicada', { precision: 10, scale: 2 }).notNull().default('0'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  comisionAplicada: decimal('comision_aplicada', { precision: 10, scale: 2 })
+    .notNull()
+    .default('0'),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 // ============================================================================
@@ -397,8 +650,12 @@ export const detallesTransaccion = pgTable('detalles_transaccion', {
 
 export const horarios = pgTable('horarios', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
-  empleadoId: uuid('empleado_id').notNull().references(() => usuarios.id),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
+  empleadoId: uuid('empleado_id')
+    .notNull()
+    .references(() => usuarios.id),
   diaSemana: diaSemanaEnum('dia_semana').notNull(),
   horaInicio: time('hora_inicio').notNull(),
   horaFin: time('hora_fin').notNull(),
@@ -413,8 +670,12 @@ export const horarios = pgTable('horarios', {
 
 export const bloqueosTemporales = pgTable('bloqueos_temporales', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
-  empleadoId: uuid('empleado_id').notNull().references(() => usuarios.id),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
+  empleadoId: uuid('empleado_id')
+    .notNull()
+    .references(() => usuarios.id),
   inicio: timestamp('inicio', { withTimezone: true }).notNull(),
   fin: timestamp('fin', { withTimezone: true }).notNull(),
   tipo: tipoBloqueoEnum('tipo').notNull(),
@@ -438,7 +699,9 @@ export const auditLogs = pgTable('audit_logs', {
   payloadDespues: jsonb('payload_despues'),
   ipOrigen: varchar('ip_origen', { length: 45 }).notNull(),
   userAgent: text('user_agent'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 // ============================================================================
@@ -447,14 +710,21 @@ export const auditLogs = pgTable('audit_logs', {
 
 export const whatsappConfig = pgTable('whatsapp_config', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().unique().references(() => barberias.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .unique()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
   numeroWhatsapp: varchar('numero_whatsapp', { length: 30 }).notNull(),
-  evolutionInstanceName: varchar('evolution_instance_name', { length: 255 }).notNull(),
+  evolutionInstanceName: varchar('evolution_instance_name', {
+    length: 255,
+  }).notNull(),
   evolutionServerUrl: text('evolution_server_url').notNull(),
   estado: estadoWhatsappEnum('estado').notNull().default('pendiente_qr'),
   ultimoPing: timestamp('ultimo_ping', { withTimezone: true }),
   qrCodeUrl: text('qr_code_url'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 // ============================================================================
@@ -463,15 +733,27 @@ export const whatsappConfig = pgTable('whatsapp_config', {
 
 export const cierresDeCaja = pgTable('cierres_de_caja', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
-  declaradoPorId: uuid('declarado_por_id').notNull().references(() => usuarios.id),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
+  declaradoPorId: uuid('declarado_por_id')
+    .notNull()
+    .references(() => usuarios.id),
   fechaCierre: date('fecha_cierre').notNull(),
-  efectivoDeclarado: decimal('efectivo_declarado', { precision: 10, scale: 2 }).notNull(),
-  efectivoEsperado: decimal('efectivo_esperado', { precision: 10, scale: 2 }).notNull(),
+  efectivoDeclarado: decimal('efectivo_declarado', {
+    precision: 10,
+    scale: 2,
+  }).notNull(),
+  efectivoEsperado: decimal('efectivo_esperado', {
+    precision: 10,
+    scale: 2,
+  }).notNull(),
   // `diferencia` se genera en Postgres como columna calculada — ver migración SQL.
   estado: estadoCierreEnum('estado').notNull(),
   notasAdmin: text('notas_admin'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 // ============================================================================
@@ -480,7 +762,9 @@ export const cierresDeCaja = pgTable('cierres_de_caja', {
 
 export const plantillasWhatsapp = pgTable('plantillas_whatsapp', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
   tipo: tipoPlantillaEnum('tipo').notNull(),
   contenido: text('contenido').notNull(),
   activo: boolean('activo').notNull().default(true),
@@ -492,12 +776,17 @@ export const plantillasWhatsapp = pgTable('plantillas_whatsapp', {
 
 export const yappyConfig = pgTable('yappy_config', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().unique().references(() => barberias.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .unique()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
   modo: yappyModoEnum('modo').notNull().default('manual'),
   numeroPersonal: varchar('numero_personal', { length: 30 }),
   merchantId: varchar('merchant_id', { length: 255 }),
   secretKeyCifrada: text('secret_key_cifrada'),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 // ============================================================================
@@ -516,82 +805,184 @@ export const barberiasRelations = relations(barberias, ({ many, one }) => ({
 }));
 
 export const usuariosRelations = relations(usuarios, ({ one, many }) => ({
-  barberia: one(barberias, { fields: [usuarios.tenantId], references: [barberias.id] }),
+  barberia: one(barberias, {
+    fields: [usuarios.tenantId],
+    references: [barberias.id],
+  }),
   horarios: many(horarios),
   citasComoEmpleado: many(citas),
 }));
 
 export const productosRelations = relations(productos, ({ one, many }) => ({
-  barberia: one(barberias, { fields: [productos.tenantId], references: [barberias.id] }),
+  barberia: one(barberias, {
+    fields: [productos.tenantId],
+    references: [barberias.id],
+  }),
   detalles: many(detallesTransaccion),
 }));
 
 export const clientesRelations = relations(clientes, ({ one, many }) => ({
-  barberia: one(barberias, { fields: [clientes.tenantId], references: [barberias.id] }),
-  empleadoFrecuente: one(usuarios, { fields: [clientes.empleadoFrecuenteId], references: [usuarios.id] }),
+  barberia: one(barberias, {
+    fields: [clientes.tenantId],
+    references: [barberias.id],
+  }),
+  empleadoFrecuente: one(usuarios, {
+    fields: [clientes.empleadoFrecuenteId],
+    references: [usuarios.id],
+  }),
   citas: many(citas),
   pacientes: many(pacientes),
 }));
 
 export const pacientesRelations = relations(pacientes, ({ one, many }) => ({
-  barberia: one(barberias, { fields: [pacientes.tenantId], references: [barberias.id] }),
-  cliente: one(clientes, { fields: [pacientes.clienteId], references: [clientes.id] }),
+  barberia: one(barberias, {
+    fields: [pacientes.tenantId],
+    references: [barberias.id],
+  }),
+  cliente: one(clientes, {
+    fields: [pacientes.clienteId],
+    references: [clientes.id],
+  }),
   citas: many(citas),
   notasClinicas: many(notasClinicas),
 }));
 
 export const citasRelations = relations(citas, ({ one }) => ({
-  barberia: one(barberias, { fields: [citas.tenantId], references: [barberias.id] }),
-  cliente: one(clientes, { fields: [citas.clienteId], references: [clientes.id] }),
-  empleado: one(usuarios, { fields: [citas.empleadoId], references: [usuarios.id] }),
-  servicio: one(servicios, { fields: [citas.servicioId], references: [servicios.id] }),
+  barberia: one(barberias, {
+    fields: [citas.tenantId],
+    references: [barberias.id],
+  }),
+  cliente: one(clientes, {
+    fields: [citas.clienteId],
+    references: [clientes.id],
+  }),
+  empleado: one(usuarios, {
+    fields: [citas.empleadoId],
+    references: [usuarios.id],
+  }),
+  servicio: one(servicios, {
+    fields: [citas.servicioId],
+    references: [servicios.id],
+  }),
   combo: one(combos, { fields: [citas.comboId], references: [combos.id] }),
-  paciente: one(pacientes, { fields: [citas.pacienteId], references: [pacientes.id] }),
-  transaccion: one(transacciones, { fields: [citas.id], references: [transacciones.citaId] }),
+  paciente: one(pacientes, {
+    fields: [citas.pacienteId],
+    references: [pacientes.id],
+  }),
+  transaccion: one(transacciones, {
+    fields: [citas.id],
+    references: [transacciones.citaId],
+  }),
 }));
 
 export const combosRelations = relations(combos, ({ one, many }) => ({
-  barberia: one(barberias, { fields: [combos.tenantId], references: [barberias.id] }),
+  barberia: one(barberias, {
+    fields: [combos.tenantId],
+    references: [barberias.id],
+  }),
   servicios: many(comboServicios),
 }));
 
 export const comboServiciosRelations = relations(comboServicios, ({ one }) => ({
-  barberia: one(barberias, { fields: [comboServicios.tenantId], references: [barberias.id] }),
-  combo: one(combos, { fields: [comboServicios.comboId], references: [combos.id] }),
-  servicio: one(servicios, { fields: [comboServicios.servicioId], references: [servicios.id] }),
+  barberia: one(barberias, {
+    fields: [comboServicios.tenantId],
+    references: [barberias.id],
+  }),
+  combo: one(combos, {
+    fields: [comboServicios.comboId],
+    references: [combos.id],
+  }),
+  servicio: one(servicios, {
+    fields: [comboServicios.servicioId],
+    references: [servicios.id],
+  }),
 }));
 
 export const notasClinicasRelations = relations(notasClinicas, ({ one }) => ({
-  barberia: one(barberias, { fields: [notasClinicas.tenantId], references: [barberias.id] }),
+  barberia: one(barberias, {
+    fields: [notasClinicas.tenantId],
+    references: [barberias.id],
+  }),
   cita: one(citas, { fields: [notasClinicas.citaId], references: [citas.id] }),
-  paciente: one(pacientes, { fields: [notasClinicas.pacienteId], references: [pacientes.id] }),
-  empleado: one(usuarios, { fields: [notasClinicas.empleadoId], references: [usuarios.id] }),
+  paciente: one(pacientes, {
+    fields: [notasClinicas.pacienteId],
+    references: [pacientes.id],
+  }),
+  empleado: one(usuarios, {
+    fields: [notasClinicas.empleadoId],
+    references: [usuarios.id],
+  }),
 }));
 
-export const transaccionesRelations = relations(transacciones, ({ one, many }) => ({
-  barberia: one(barberias, { fields: [transacciones.tenantId], references: [barberias.id] }),
-  cita: one(citas, { fields: [transacciones.citaId], references: [citas.id] }),
-  detalles: many(detallesTransaccion),
-}));
+export const transaccionesRelations = relations(
+  transacciones,
+  ({ one, many }) => ({
+    barberia: one(barberias, {
+      fields: [transacciones.tenantId],
+      references: [barberias.id],
+    }),
+    cita: one(citas, {
+      fields: [transacciones.citaId],
+      references: [citas.id],
+    }),
+    detalles: many(detallesTransaccion),
+  }),
+);
 
 export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
-  barberia: one(barberias, { fields: [auditLogs.tenantId], references: [barberias.id] }),
-  usuario: one(usuarios, { fields: [auditLogs.usuarioId], references: [usuarios.id] }),
+  barberia: one(barberias, {
+    fields: [auditLogs.tenantId],
+    references: [barberias.id],
+  }),
+  usuario: one(usuarios, {
+    fields: [auditLogs.usuarioId],
+    references: [usuarios.id],
+  }),
 }));
 
-export const bloqueosTemporalesRelations = relations(bloqueosTemporales, ({ one }) => ({
-  barberia: one(barberias, { fields: [bloqueosTemporales.tenantId], references: [barberias.id] }),
-  empleado: one(usuarios, { fields: [bloqueosTemporales.empleadoId], references: [usuarios.id] }),
-}));
+export const bloqueosTemporalesRelations = relations(
+  bloqueosTemporales,
+  ({ one }) => ({
+    barberia: one(barberias, {
+      fields: [bloqueosTemporales.tenantId],
+      references: [barberias.id],
+    }),
+    empleado: one(usuarios, {
+      fields: [bloqueosTemporales.empleadoId],
+      references: [usuarios.id],
+    }),
+  }),
+);
 
-export const detallesTransaccionRelations = relations(detallesTransaccion, ({ one }) => ({
-  barberia: one(barberias, { fields: [detallesTransaccion.tenantId], references: [barberias.id] }),
-  transaccion: one(transacciones, { fields: [detallesTransaccion.transaccionId], references: [transacciones.id] }),
-  servicio: one(servicios, { fields: [detallesTransaccion.servicioId], references: [servicios.id] }),
-  producto: one(productos, { fields: [detallesTransaccion.productoId], references: [productos.id] }),
-  cita: one(citas, { fields: [detallesTransaccion.citaId], references: [citas.id] }),
-  empleado: one(usuarios, { fields: [detallesTransaccion.empleadoId], references: [usuarios.id] }),
-}));
+export const detallesTransaccionRelations = relations(
+  detallesTransaccion,
+  ({ one }) => ({
+    barberia: one(barberias, {
+      fields: [detallesTransaccion.tenantId],
+      references: [barberias.id],
+    }),
+    transaccion: one(transacciones, {
+      fields: [detallesTransaccion.transaccionId],
+      references: [transacciones.id],
+    }),
+    servicio: one(servicios, {
+      fields: [detallesTransaccion.servicioId],
+      references: [servicios.id],
+    }),
+    producto: one(productos, {
+      fields: [detallesTransaccion.productoId],
+      references: [productos.id],
+    }),
+    cita: one(citas, {
+      fields: [detallesTransaccion.citaId],
+      references: [citas.id],
+    }),
+    empleado: one(usuarios, {
+      fields: [detallesTransaccion.empleadoId],
+      references: [usuarios.id],
+    }),
+  }),
+);
 
 // ============================================================================
 // TABLA 18: trabajos_importacion (auditoría y estado de cargas masivas)
@@ -599,24 +990,41 @@ export const detallesTransaccionRelations = relations(detallesTransaccion, ({ on
 
 export const trabajosImportacion = pgTable('trabajos_importacion', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').notNull().references(() => barberias.id, { onDelete: 'cascade' }),
-  iniciadoPorId: uuid('iniciado_por_id').references(() => usuarios.id, { onDelete: 'set null' }),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
+  iniciadoPorId: uuid('iniciado_por_id').references(() => usuarios.id, {
+    onDelete: 'set null',
+  }),
   tipo: tipoImportacionEnum('tipo').notNull(),
   nombreArchivo: varchar('nombre_archivo', { length: 255 }).notNull(),
-  estado: estadoTrabajoImportacionEnum('estado').notNull().default('procesando'),
+  estado: estadoTrabajoImportacionEnum('estado')
+    .notNull()
+    .default('procesando'),
   totalFilas: integer('total_filas').notNull().default(0),
   filasCreadas: integer('filas_creadas').notNull().default(0),
   filasActualizadas: integer('filas_actualizadas').notNull().default(0),
   filasConError: integer('filas_con_error').notNull().default(0),
   detalleErrores: jsonb('detalle_errores').default([]),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
   completadoAt: timestamp('completado_at', { withTimezone: true }),
 });
 
-export const trabajosImportacionRelations = relations(trabajosImportacion, ({ one }) => ({
-  barberia: one(barberias, { fields: [trabajosImportacion.tenantId], references: [barberias.id] }),
-  iniciadoPor: one(usuarios, { fields: [trabajosImportacion.iniciadoPorId], references: [usuarios.id] }),
-}));
+export const trabajosImportacionRelations = relations(
+  trabajosImportacion,
+  ({ one }) => ({
+    barberia: one(barberias, {
+      fields: [trabajosImportacion.tenantId],
+      references: [barberias.id],
+    }),
+    iniciadoPor: one(usuarios, {
+      fields: [trabajosImportacion.iniciadoPorId],
+      references: [usuarios.id],
+    }),
+  }),
+);
 
 // ============================================================================
 // TABLA 19: plataforma_admins (Administradores globales del SaaS - fuera de RLS)
@@ -629,7 +1037,9 @@ export const plataformaAdmins = pgTable('plataforma_admins', {
   totpSecretCifrado: text('totp_secret_cifrado').notNull(),
   totpHabilitado: boolean('totp_habilitado').notNull().default(true),
   activo: boolean('activo').notNull().default(true),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 // ============================================================================
@@ -638,15 +1048,25 @@ export const plataformaAdmins = pgTable('plataforma_admins', {
 
 export const alertasSeguridad = pgTable('alertas_seguridad', {
   id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id').references(() => barberias.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id').references(() => barberias.id, {
+    onDelete: 'cascade',
+  }),
   tipo: varchar('tipo', { length: 50 }).notNull(),
   nivel: varchar('nivel', { length: 20 }).notNull().default('info'),
   mensaje: text('mensaje').notNull(),
   metadatos: jsonb('metadatos').default({}),
   atendida: boolean('atendida').notNull().default(false),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
-export const alertasSeguridadRelations = relations(alertasSeguridad, ({ one }) => ({
-  barberia: one(barberias, { fields: [alertasSeguridad.tenantId], references: [barberias.id] }),
-}));
+export const alertasSeguridadRelations = relations(
+  alertasSeguridad,
+  ({ one }) => ({
+    barberia: one(barberias, {
+      fields: [alertasSeguridad.tenantId],
+      references: [barberias.id],
+    }),
+  }),
+);

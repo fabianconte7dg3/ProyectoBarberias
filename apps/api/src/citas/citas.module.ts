@@ -13,6 +13,6 @@ import { CombosModule } from '../combos/combos.module';
   ],
   controllers: [CitasController],
   providers: [CitasService],
-  exports: [CitasService]
+  exports: [CitasService],
 })
 export class CitasModule {}

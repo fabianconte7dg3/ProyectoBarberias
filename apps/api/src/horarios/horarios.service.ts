@@ -1,14 +1,26 @@
-import { Injectable, BadRequestException, NotFoundException, Inject, MessageEvent } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+  Inject,
+  MessageEvent,
+} from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
 import * as schema from '../database/schema';
 import { eq, and, gt, or, isNull, asc, lte, sql, desc } from 'drizzle-orm';
-import { UpsertHorarioSemanalDto, DiaHorarioDto } from './dto/upsert-horario-semanal.dto';
+import {
+  UpsertHorarioSemanalDto,
+  DiaHorarioDto,
+} from './dto/upsert-horario-semanal.dto';
 import { CreateBloqueoDto } from './dto/create-bloqueo.dto';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { runInTenantScope } from '../database/tenant/tenant.utils';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { AGENDA_ACTUALIZADA, AgendaActualizadaPayload } from '../common/events/agenda-actualizada.event';
+import {
+  AGENDA_ACTUALIZADA,
+  AgendaActualizadaPayload,
+} from '../common/events/agenda-actualizada.event';
 import { format } from 'date-fns';
 import { Observable, fromEvent, interval, merge } from 'rxjs';
 import { filter, map } from 'rxjs/operators';
@@ -19,7 +31,7 @@ export class HorariosService {
     @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
     private readonly eventEmitter: EventEmitter2,
   ) {}
-  
+
   // Helpers para validación de tiempo "HH:mm"
   private parseTime(timeStr: string): number {
     const [h, m] = timeStr.split(':').map(Number);
@@ -29,9 +41,11 @@ export class HorariosService {
   private validateDia(dia: DiaHorarioDto) {
     const inicio = this.parseTime(dia.horaInicio);
     const fin = this.parseTime(dia.horaFin);
-    
+
     if (inicio >= fin) {
-      throw new BadRequestException(`Para el día ${dia.diaSemana}, la hora de inicio (${dia.horaInicio}) debe ser anterior a la hora de fin (${dia.horaFin}).`);
+      throw new BadRequestException(
+        `Para el día ${dia.diaSemana}, la hora de inicio (${dia.horaInicio}) debe ser anterior a la hora de fin (${dia.horaFin}).`,
+      );
     }
 
     if (dia.horaAlmuerzoInicio && dia.horaAlmuerzoFin) {
@@ -39,14 +53,20 @@ export class HorariosService {
       const almFin = this.parseTime(dia.horaAlmuerzoFin);
 
       if (almInicio >= almFin) {
-        throw new BadRequestException(`Para el día ${dia.diaSemana}, el inicio del almuerzo debe ser anterior a su fin.`);
+        throw new BadRequestException(
+          `Para el día ${dia.diaSemana}, el inicio del almuerzo debe ser anterior a su fin.`,
+        );
       }
 
       if (almInicio < inicio || almFin > fin) {
-        throw new BadRequestException(`Para el día ${dia.diaSemana}, el horario de almuerzo debe estar contenido dentro de la jornada laboral.`);
+        throw new BadRequestException(
+          `Para el día ${dia.diaSemana}, el horario de almuerzo debe estar contenido dentro de la jornada laboral.`,
+        );
       }
     } else if (dia.horaAlmuerzoInicio || dia.horaAlmuerzoFin) {
-      throw new BadRequestException(`Para el día ${dia.diaSemana}, debe especificar inicio y fin de almuerzo, o ninguno de los dos.`);
+      throw new BadRequestException(
+        `Para el día ${dia.diaSemana}, debe especificar inicio y fin de almuerzo, o ninguno de los dos.`,
+      );
     }
   }
 
@@ -55,21 +75,23 @@ export class HorariosService {
     const tenantId = TenantContext.getTenantId();
 
     // 1. Validar reglas de negocio para todos los días
-    dto.dias.forEach(dia => this.validateDia(dia));
+    dto.dias.forEach((dia) => this.validateDia(dia));
 
     // 2. Transacción para reemplazar horarios existentes
     return await db.transaction(async (tx: any) => {
       // Eliminar configuración anterior
-      await tx.delete(schema.horarios).where(
-        and(
-          eq(schema.horarios.tenantId, tenantId),
-          eq(schema.horarios.empleadoId, empleadoId)
-        )
-      );
+      await tx
+        .delete(schema.horarios)
+        .where(
+          and(
+            eq(schema.horarios.tenantId, tenantId),
+            eq(schema.horarios.empleadoId, empleadoId),
+          ),
+        );
 
       // Insertar nuevos días
       if (dto.dias.length > 0) {
-        const valores = dto.dias.map(d => ({
+        const valores = dto.dias.map((d) => ({
           tenantId,
           empleadoId,
           diaSemana: d.diaSemana,
@@ -91,7 +113,7 @@ export class HorariosService {
     return db.query.horarios.findMany({
       where: and(
         eq(schema.horarios.empleadoId, empleadoId),
-        eq(schema.horarios.activo, true)
+        eq(schema.horarios.activo, true),
       ),
     });
   }
@@ -104,21 +126,30 @@ export class HorariosService {
     const fin = new Date(dto.fin);
 
     if (inicio >= fin) {
-      throw new BadRequestException('La fecha/hora de inicio del bloqueo debe ser anterior a la de fin.');
+      throw new BadRequestException(
+        'La fecha/hora de inicio del bloqueo debe ser anterior a la de fin.',
+      );
     }
 
-    const [bloqueo] = await db.insert(schema.bloqueosTemporales).values({
+    const [bloqueo] = await db
+      .insert(schema.bloqueosTemporales)
+      .values({
+        tenantId,
+        empleadoId: dto.empleadoId,
+        inicio,
+        fin,
+        tipo: dto.tipo,
+        origen: 'admin', // En este hito, todo es originado por admin/sistema
+        notas: dto.motivo,
+        expiraEn: fin, // El bloqueo expira automáticamente cuando llega su fin
+      })
+      .returning();
+
+    this.eventEmitter.emit(AGENDA_ACTUALIZADA, {
       tenantId,
       empleadoId: dto.empleadoId,
-      inicio,
-      fin,
-      tipo: dto.tipo,
-      origen: 'admin', // En este hito, todo es originado por admin/sistema
-      notas: dto.motivo,
-      expiraEn: fin, // El bloqueo expira automáticamente cuando llega su fin
-    }).returning();
-
-    this.eventEmitter.emit(AGENDA_ACTUALIZADA, { tenantId, empleadoId: dto.empleadoId, fecha: format(inicio, 'yyyy-MM-dd') } satisfies AgendaActualizadaPayload);
+      fecha: format(inicio, 'yyyy-MM-dd'),
+    } satisfies AgendaActualizadaPayload);
 
     return bloqueo;
   }
@@ -132,8 +163,8 @@ export class HorariosService {
         eq(schema.bloqueosTemporales.empleadoId, empleadoId),
         or(
           gt(schema.bloqueosTemporales.expiraEn, ahora),
-          isNull(schema.bloqueosTemporales.expiraEn)
-        )
+          isNull(schema.bloqueosTemporales.expiraEn),
+        ),
       ),
       orderBy: [asc(schema.bloqueosTemporales.inicio)],
     });
@@ -153,17 +184,19 @@ export class HorariosService {
             id: true,
             nombreCompleto: true,
             rol: true,
-          }
-        }
-      }
+          },
+        },
+      },
     });
   }
 
   async getDisponibilidad(empleadoId: string, fechaYYYYMMDD: string) {
     // Buscar tenant del empleado con SECURITY DEFINER
-    const res = await this.db.execute(sql`SELECT get_tenant_for_usuario(${empleadoId}) as tenant_id`);
+    const res = await this.db.execute(
+      sql`SELECT get_tenant_for_usuario(${empleadoId}) as tenant_id`,
+    );
     const tenantId = res.rows[0]?.tenant_id as string;
-    
+
     if (!tenantId) {
       return { disponible: false, jornada: null, ocupados: [], almuerzo: null };
     }
@@ -171,20 +204,35 @@ export class HorariosService {
     return runInTenantScope(this.db, tenantId, async () => {
       const db = TenantContext.getDb();
       const fechaDate = new Date(`${fechaYYYYMMDD}T00:00:00Z`); // UTC start of day
-      
-      const diasSemana = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
-      const diaString = diasSemana[fechaDate.getUTCDay()] as typeof schema.diaSemanaEnum.enumValues[number];
+
+      const diasSemana = [
+        'domingo',
+        'lunes',
+        'martes',
+        'miercoles',
+        'jueves',
+        'viernes',
+        'sabado',
+      ];
+      const diaString = diasSemana[
+        fechaDate.getUTCDay()
+      ] as (typeof schema.diaSemanaEnum.enumValues)[number];
 
       const [horario] = await db.query.horarios.findMany({
         where: and(
           eq(schema.horarios.empleadoId, empleadoId),
           eq(schema.horarios.diaSemana, diaString),
-          eq(schema.horarios.activo, true)
+          eq(schema.horarios.activo, true),
         ),
       });
 
       if (!horario) {
-        return { disponible: false, jornada: null, ocupados: [], almuerzo: null };
+        return {
+          disponible: false,
+          jornada: null,
+          ocupados: [],
+          almuerzo: null,
+        };
       }
 
       // Buscar citas del día
@@ -201,8 +249,8 @@ export class HorariosService {
             eq(schema.citas.estado, 'programada'),
             eq(schema.citas.estado, 'en_curso'),
             eq(schema.citas.estado, 'completada'),
-            eq(schema.citas.estado, 'revision_manual')
-          )
+            eq(schema.citas.estado, 'revision_manual'),
+          ),
         ),
       });
 
@@ -213,8 +261,8 @@ export class HorariosService {
           lte(schema.bloqueosTemporales.inicio, finDia),
           or(
             gt(schema.bloqueosTemporales.expiraEn, new Date()),
-            isNull(schema.bloqueosTemporales.expiraEn)
-          )
+            isNull(schema.bloqueosTemporales.expiraEn),
+          ),
         ),
       });
 
@@ -235,31 +283,54 @@ export class HorariosService {
       // Calcular auto-almuerzo dinámico
       let almuerzoCalculado = null;
       if (horario.horaAlmuerzoInicio && horario.horaAlmuerzoFin) {
-        const almInicioMins = this.parseTime(horario.horaAlmuerzoInicio) + maxRetrasoMinutos;
+        const almInicioMins =
+          this.parseTime(horario.horaAlmuerzoInicio) + maxRetrasoMinutos;
         const jornadaFinMins = this.parseTime(horario.horaFin);
-        const duracionOriginalMins = this.parseTime(horario.horaAlmuerzoFin) - this.parseTime(horario.horaAlmuerzoInicio);
-        
+        const duracionOriginalMins =
+          this.parseTime(horario.horaAlmuerzoFin) -
+          this.parseTime(horario.horaAlmuerzoInicio);
+
         let almFinMins = almInicioMins + duracionOriginalMins;
-        
+
         // Regla de compresión contra horaFin
         if (almFinMins > jornadaFinMins) {
           almFinMins = jornadaFinMins;
         }
-        
+
         if (almInicioMins < jornadaFinMins && almFinMins > almInicioMins) {
           almuerzoCalculado = {
             inicioMinutos: almInicioMins,
             finMinutos: almFinMins,
-            strInicio: `${Math.floor(almInicioMins/60).toString().padStart(2,'0')}:${(almInicioMins%60).toString().padStart(2,'0')}`,
-            strFin: `${Math.floor(almFinMins/60).toString().padStart(2,'0')}:${(almFinMins%60).toString().padStart(2,'0')}`,
+            strInicio: `${Math.floor(almInicioMins / 60)
+              .toString()
+              .padStart(
+                2,
+                '0',
+              )}:${(almInicioMins % 60).toString().padStart(2, '0')}`,
+            strFin: `${Math.floor(almFinMins / 60)
+              .toString()
+              .padStart(
+                2,
+                '0',
+              )}:${(almFinMins % 60).toString().padStart(2, '0')}`,
           };
         }
       }
 
       // Formatear bloques ocupados para el frontend
       const ocupados = [
-        ...citasHoy.map((c: any) => ({ tipo: 'cita', id: c.id, inicio: c.inicioEstimado, fin: c.finEstimado })),
-        ...bloqueosHoy.map((b: any) => ({ tipo: 'bloqueo', id: b.id, inicio: b.inicio, fin: b.fin }))
+        ...citasHoy.map((c: any) => ({
+          tipo: 'cita',
+          id: c.id,
+          inicio: c.inicioEstimado,
+          fin: c.finEstimado,
+        })),
+        ...bloqueosHoy.map((b: any) => ({
+          tipo: 'bloqueo',
+          id: b.id,
+          inicio: b.inicio,
+          fin: b.fin,
+        })),
       ];
 
       return {
@@ -279,9 +350,18 @@ export class HorariosService {
    * recibirlo. Limitación conocida y documentada: EventEmitter2 vive en memoria del
    * proceso, no escala a 2+ instancias de apps/api sin enrutar por Redis pub/sub.
    */
-  getDisponibilidadStream(empleadoId: string, fecha: string): Observable<MessageEvent> {
-    const eventos$ = fromEvent<AgendaActualizadaPayload>(this.eventEmitter as any, AGENDA_ACTUALIZADA).pipe(
-      filter((payload) => payload.empleadoId === empleadoId && payload.fecha === fecha),
+  getDisponibilidadStream(
+    empleadoId: string,
+    fecha: string,
+  ): Observable<MessageEvent> {
+    const eventos$ = fromEvent<AgendaActualizadaPayload>(
+      this.eventEmitter as any,
+      AGENDA_ACTUALIZADA,
+    ).pipe(
+      filter(
+        (payload) =>
+          payload.empleadoId === empleadoId && payload.fecha === fecha,
+      ),
       map((): MessageEvent => ({ data: { tipo: 'actualizacion' } })),
     );
 

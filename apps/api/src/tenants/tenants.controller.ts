@@ -1,4 +1,10 @@
-import { Controller, ForbiddenException, Get, Param, Query } from '@nestjs/common';
+import {
+  Controller,
+  ForbiddenException,
+  Get,
+  Param,
+  Query,
+} from '@nestjs/common';
 import { TenantsService } from './tenants.service';
 import { Public } from '../common/decorators/public.decorator';
 
@@ -21,7 +27,9 @@ export class TenantsController {
   @Public()
   @Get('validar-dominio')
   async validarDominio(@Query('domain') domain: string) {
-    const permitido = domain ? await this.tenantsService.validarDominioParaTls(domain) : false;
+    const permitido = domain
+      ? await this.tenantsService.validarDominioParaTls(domain)
+      : false;
     if (!permitido) throw new ForbiddenException();
     return { ok: true };
   }

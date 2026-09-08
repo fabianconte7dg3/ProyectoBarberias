@@ -1,4 +1,19 @@
-import { Controller, Post, Body, Headers, Patch, Param, Get, Query, Req, UnauthorizedException, Inject, Res, HttpStatus, NotFoundException } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Headers,
+  Patch,
+  Param,
+  Get,
+  Query,
+  Req,
+  UnauthorizedException,
+  Inject,
+  Res,
+  HttpStatus,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Response, Request } from 'express';
 import { CitasService } from './citas.service';
 import { CreateCitaDto } from './dto/create-cita.dto';
@@ -18,7 +33,7 @@ import { runInTenantScope } from '../database/tenant/tenant.utils';
 export class CitasController {
   constructor(
     private readonly citasService: CitasService,
-    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>
+    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
   ) {}
 
   @Public()
@@ -32,14 +47,20 @@ export class CitasController {
     if (!idempotencyKey) {
       idempotencyKey = `pub_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     }
-    
+
     // Resolver Tenant por Slug para peticiones públicas
-    const tenantResult = await this.db.execute(sql`SELECT id FROM auth_get_tenant_by_slug(${tenantSlug || 'barberia-carlos'})`);
+    const tenantResult = await this.db.execute(
+      sql`SELECT id FROM auth_get_tenant_by_slug(${tenantSlug || 'barberia-carlos'})`,
+    );
     const tenantId = tenantResult.rows[0]?.id as string;
     if (!tenantId) throw new NotFoundException('Negocio no encontrado');
 
     return runInTenantScope(this.db, tenantId, async () => {
-      const result = await this.citasService.crearCita(data, idempotencyKey, true);
+      const result = await this.citasService.crearCita(
+        data,
+        idempotencyKey,
+        true,
+      );
       if (result.isExisting) {
         res.status(HttpStatus.OK);
       }
@@ -67,11 +88,11 @@ export class CitasController {
       idempotencyKey = crypto.randomUUID();
     }
     const result = await this.citasService.crearCita(data, idempotencyKey);
-    
+
     if (result.isExisting) {
       res.status(HttpStatus.OK);
     }
-    
+
     return result.cita;
   }
 
@@ -87,12 +108,18 @@ export class CitasController {
       idempotencyKey = `pub_grupo_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     }
 
-    const tenantResult = await this.db.execute(sql`SELECT id FROM auth_get_tenant_by_slug(${tenantSlug || 'barberia-carlos'})`);
+    const tenantResult = await this.db.execute(
+      sql`SELECT id FROM auth_get_tenant_by_slug(${tenantSlug || 'barberia-carlos'})`,
+    );
     const tenantId = tenantResult.rows[0]?.id as string;
     if (!tenantId) throw new NotFoundException('Negocio no encontrado');
 
     return runInTenantScope(this.db, tenantId, async () => {
-      const result = await this.citasService.crearCitasGrupales(data, idempotencyKey, true);
+      const result = await this.citasService.crearCitasGrupales(
+        data,
+        idempotencyKey,
+        true,
+      );
       if (result.isExisting) {
         res.status(HttpStatus.OK);
       }
@@ -110,7 +137,10 @@ export class CitasController {
     if (!idempotencyKey) {
       idempotencyKey = crypto.randomUUID();
     }
-    const result = await this.citasService.crearCitasGrupales(data, idempotencyKey);
+    const result = await this.citasService.crearCitasGrupales(
+      data,
+      idempotencyKey,
+    );
 
     if (result.isExisting) {
       res.status(HttpStatus.OK);
@@ -145,7 +175,7 @@ export class CitasController {
   async cambiarEstado(
     @Param('id') id: string,
     @Body() dto: UpdateEstadoCitaDto,
-    @Req() req: Request
+    @Req() req: Request,
   ) {
     return this.citasService.cambiarEstado(id, dto.estado, (req as any).user);
   }

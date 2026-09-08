@@ -14,21 +14,29 @@ export class WhatsappService {
     private readonly configService: ConfigService,
   ) {}
 
-  async enviarMensajeTexto(tenantId: string, telefono: string, mensaje: string): Promise<boolean> {
+  async enviarMensajeTexto(
+    tenantId: string,
+    telefono: string,
+    mensaje: string,
+  ): Promise<boolean> {
     try {
-      // 1. Obtener config del tenant (ignoramos el contexto de RLS manual aquí si lo llamamos desde bullmq sin interceptor, 
+      // 1. Obtener config del tenant (ignoramos el contexto de RLS manual aquí si lo llamamos desde bullmq sin interceptor,
       // pero tenantId viene explícito así que hacemos query directa)
       const config = await this.db.query.whatsappConfig.findFirst({
         where: eq(schema.whatsappConfig.tenantId, tenantId),
       });
 
       if (!config) {
-        this.logger.warn(`No hay configuración de WhatsApp para el tenant ${tenantId}`);
+        this.logger.warn(
+          `No hay configuración de WhatsApp para el tenant ${tenantId}`,
+        );
         return false;
       }
 
       if (config.estado === 'desconectado' || config.estado === 'suspendido') {
-        this.logger.error(`Tenant ${tenantId} intentó enviar mensaje pero su estado WhatsApp es ${config.estado}. Alertando a administrador.`);
+        this.logger.error(
+          `Tenant ${tenantId} intentó enviar mensaje pero su estado WhatsApp es ${config.estado}. Alertando a administrador.`,
+        );
         // Aquí iría una notificación al admin
         return false;
       }
@@ -43,13 +51,15 @@ export class WhatsappService {
 
       const cleanPhone = telefono.replace(/[^0-9]/g, '');
 
-      this.logger.log(`Enviando mensaje a ${cleanPhone} vía Evolution API (${config.evolutionInstanceName})...`);
+      this.logger.log(
+        `Enviando mensaje a ${cleanPhone} vía Evolution API (${config.evolutionInstanceName})...`,
+      );
 
       const response = await fetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'apikey': globalApiKey,
+          apikey: globalApiKey,
         },
         body: JSON.stringify({
           number: cleanPhone,
@@ -59,7 +69,9 @@ export class WhatsappService {
 
       if (!response.ok) {
         const errorData = await response.text();
-        this.logger.error(`Error enviando mensaje: HTTP ${response.status} - ${errorData}`);
+        this.logger.error(
+          `Error enviando mensaje: HTTP ${response.status} - ${errorData}`,
+        );
         return false;
       }
 

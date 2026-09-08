@@ -8,8 +8,11 @@ export interface ITenantContext {
 const asyncLocalStorage = new AsyncLocalStorage<ITenantContext>();
 
 export class TenantContext {
-  static run<T>(context: ITenantContext, callback: () => Promise<T> | T): Promise<T> | T {
-    return asyncLocalStorage.run(context, callback) as Promise<T> | T;
+  static run<T>(
+    context: ITenantContext,
+    callback: () => Promise<T> | T,
+  ): Promise<T> | T {
+    return asyncLocalStorage.run(context, callback);
   }
 
   static getTenantId(): string {

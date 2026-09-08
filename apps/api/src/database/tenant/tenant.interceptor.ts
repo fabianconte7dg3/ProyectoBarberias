@@ -35,7 +35,8 @@ export class TenantInterceptor implements NestInterceptor {
     }
     const tenantId: string | undefined = request.user?.tenantId;
 
-    const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const UUID_REGEX =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
     if (!tenantId || !UUID_REGEX.test(tenantId)) {
       throw new UnauthorizedException('Tenant ID inválido o malformado.');
@@ -46,7 +47,9 @@ export class TenantInterceptor implements NestInterceptor {
         this.db
           .transaction(async (tx) => {
             await tx.execute(sql`SET LOCAL ROLE app_user`);
-            await tx.execute(sql`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`);
+            await tx.execute(
+              sql`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`,
+            );
 
             const result = await TenantContext.run({ tenantId, db: tx }, () =>
               firstValueFromObservable(next.handle()),
@@ -56,7 +59,7 @@ export class TenantInterceptor implements NestInterceptor {
           })
           .then(resolve)
           .catch((err) => {
-            console.error("Interceptor caught error:", err, "Code:", err?.code);
+            console.error('Interceptor caught error:', err, 'Code:', err?.code);
             reject(err);
           });
       }),

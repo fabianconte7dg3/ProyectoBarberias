@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
 import { productos } from '../database/schema';
 import { eq, and, sql, asc } from 'drizzle-orm';
@@ -82,8 +86,10 @@ export class ProductosService {
     const updateData: any = {};
     if (dto.nombre !== undefined) updateData.nombre = dto.nombre;
     if (dto.descripcion !== undefined) updateData.descripcion = dto.descripcion;
-    if (dto.precioVenta !== undefined) updateData.precioVenta = dto.precioVenta.toFixed(2);
-    if (dto.costoCompra !== undefined) updateData.costoCompra = dto.costoCompra.toFixed(2);
+    if (dto.precioVenta !== undefined)
+      updateData.precioVenta = dto.precioVenta.toFixed(2);
+    if (dto.costoCompra !== undefined)
+      updateData.costoCompra = dto.costoCompra.toFixed(2);
     if (dto.stockActual !== undefined) updateData.stockActual = dto.stockActual;
     if (dto.stockMinimo !== undefined) updateData.stockMinimo = dto.stockMinimo;
     if (dto.activo !== undefined) updateData.activo = dto.activo;
@@ -97,7 +103,11 @@ export class ProductosService {
     return actualizado;
   }
 
-  async descontarStockAtomico(productoId: string, cantidad: number, txClient?: any) {
+  async descontarStockAtomico(
+    productoId: string,
+    cantidad: number,
+    txClient?: any,
+  ) {
     const db = txClient || TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
@@ -112,7 +122,9 @@ export class ProductosService {
 
     const updatedRows = res.rows || res;
     if (!updatedRows || updatedRows.length === 0) {
-      throw new BadRequestException(`Stock insuficiente o producto inactivo/inexistente (ID: ${productoId}).`);
+      throw new BadRequestException(
+        `Stock insuficiente o producto inactivo/inexistente (ID: ${productoId}).`,
+      );
     }
 
     return updatedRows[0];

@@ -26,14 +26,16 @@ interface JobPayload {
 @Injectable()
 export class ImportacionesProcessor extends WorkerHost {
   constructor(
-    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>
+    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
   ) {
     super();
   }
 
   async process(job: Job<JobPayload>): Promise<any> {
     const { trabajoId, tenantId, tipo, filas } = job.data;
-    console.log(`[ImportacionesProcessor] Procesando trabajo ${trabajoId} para tenant ${tenantId} (${tipo})`);
+    console.log(
+      `[ImportacionesProcessor] Procesando trabajo ${trabajoId} para tenant ${tenantId} (${tipo})`,
+    );
 
     return await runInTenantScope(this.db, tenantId, async (tx) => {
       let creados = 0;
@@ -54,14 +56,17 @@ export class ImportacionesProcessor extends WorkerHost {
           if (tipo === 'clientes') {
             const dto = plainToInstance(FilaImportClienteDto, {
               nombreCompleto: data.nombrecompleto || data.nombre,
-              telefonoWhatsapp: data.telefonowhatsapp || data.telefono || data.celular,
+              telefonoWhatsapp:
+                data.telefonowhatsapp || data.telefono || data.celular,
               email: data.email || data.emailfacturacion,
               notasPreferencia: data.notaspreferencia || data.notas,
             });
 
             const validationErrors = await validate(dto);
             if (validationErrors.length > 0) {
-              const msg = validationErrors.map(e => Object.values(e.constraints || {}).join(', ')).join('; ');
+              const msg = validationErrors
+                .map((e) => Object.values(e.constraints || {}).join(', '))
+                .join('; ');
               erroresCount++;
               detalleErrores.push({ fila: rowNumber, motivo: msg });
               continue;
@@ -71,16 +76,22 @@ export class ImportacionesProcessor extends WorkerHost {
             const [clienteExistente] = await tx
               .select()
               .from(schema.clientes)
-              .where(eq(schema.clientes.telefonoWhatsapp, dto.telefonoWhatsapp));
+              .where(
+                eq(schema.clientes.telefonoWhatsapp, dto.telefonoWhatsapp),
+              );
 
             if (clienteExistente) {
               // Actualizar SOLO datos editables de contacto (NUNCA aceptaMarketing ni métricas calculadas)
               await tx
                 .update(schema.clientes)
                 .set({
-                  ...(dto.nombreCompleto && { nombreCompleto: dto.nombreCompleto }),
+                  ...(dto.nombreCompleto && {
+                    nombreCompleto: dto.nombreCompleto,
+                  }),
                   ...(dto.email && { emailFacturacion: dto.email }),
-                  ...(dto.notasPreferencia && { notasPreferencia: dto.notasPreferencia }),
+                  ...(dto.notasPreferencia && {
+                    notasPreferencia: dto.notasPreferencia,
+                  }),
                 })
                 .where(eq(schema.clientes.id, clienteExistente.id));
               actualizados++;
@@ -96,7 +107,6 @@ export class ImportacionesProcessor extends WorkerHost {
               });
               creados++;
             }
-
           } else if (tipo === 'productos') {
             const dto = plainToInstance(FilaImportProductoDto, {
               nombre: data.nombre || data.producto,
@@ -108,7 +118,9 @@ export class ImportacionesProcessor extends WorkerHost {
 
             const validationErrors = await validate(dto);
             if (validationErrors.length > 0) {
-              const msg = validationErrors.map(e => Object.values(e.constraints || {}).join(', ')).join('; ');
+              const msg = validationErrors
+                .map((e) => Object.values(e.constraints || {}).join(', '))
+                .join('; ');
               erroresCount++;
               detalleErrores.push({ fila: rowNumber, motivo: msg });
               continue;
@@ -127,7 +139,9 @@ export class ImportacionesProcessor extends WorkerHost {
                 .set({
                   precioVenta: dto.precioVenta.toString(),
                   costoCompra: dto.costoCompra.toString(),
-                  ...(dto.stockMinimo !== undefined && { stockMinimo: dto.stockMinimo }),
+                  ...(dto.stockMinimo !== undefined && {
+                    stockMinimo: dto.stockMinimo,
+                  }),
                 })
                 .where(eq(schema.productos.id, productoExistente.id));
               actualizados++;
@@ -143,7 +157,6 @@ export class ImportacionesProcessor extends WorkerHost {
               });
               creados++;
             }
-
           } else if (tipo === 'servicios') {
             const dto = plainToInstance(FilaImportServicioDto, {
               nombre: data.nombre || data.servicio,
@@ -153,7 +166,9 @@ export class ImportacionesProcessor extends WorkerHost {
 
             const validationErrors = await validate(dto);
             if (validationErrors.length > 0) {
-              const msg = validationErrors.map(e => Object.values(e.constraints || {}).join(', ')).join('; ');
+              const msg = validationErrors
+                .map((e) => Object.values(e.constraints || {}).join(', '))
+                .join('; ');
               erroresCount++;
               detalleErrores.push({ fila: rowNumber, motivo: msg });
               continue;
@@ -182,10 +197,10 @@ export class ImportacionesProcessor extends WorkerHost {
               });
               creados++;
             }
-
           } else if (tipo === 'citas_historicas') {
             const dto = plainToInstance(FilaImportCitaHistoricaDto, {
-              telefonoWhatsapp: data.telefonowhatsapp || data.telefono || data.celular,
+              telefonoWhatsapp:
+                data.telefonowhatsapp || data.telefono || data.celular,
               servicioNombre: data.servicionombre || data.servicio,
               fecha: data.fecha,
               empleadoNombre: data.empleadonombre || data.empleado,
@@ -196,7 +211,9 @@ export class ImportacionesProcessor extends WorkerHost {
 
             const validationErrors = await validate(dto);
             if (validationErrors.length > 0) {
-              const msg = validationErrors.map(e => Object.values(e.constraints || {}).join(', ')).join('; ');
+              const msg = validationErrors
+                .map((e) => Object.values(e.constraints || {}).join(', '))
+                .join('; ');
               erroresCount++;
               detalleErrores.push({ fila: rowNumber, motivo: msg });
               continue;
@@ -207,11 +224,16 @@ export class ImportacionesProcessor extends WorkerHost {
             const [clienteExistente] = await tx
               .select()
               .from(schema.clientes)
-              .where(eq(schema.clientes.telefonoWhatsapp, dto.telefonoWhatsapp));
+              .where(
+                eq(schema.clientes.telefonoWhatsapp, dto.telefonoWhatsapp),
+              );
 
             if (!clienteExistente) {
               erroresCount++;
-              detalleErrores.push({ fila: rowNumber, motivo: `No existe un cliente con el teléfono ${dto.telefonoWhatsapp}. Impórtalo primero.` });
+              detalleErrores.push({
+                fila: rowNumber,
+                motivo: `No existe un cliente con el teléfono ${dto.telefonoWhatsapp}. Impórtalo primero.`,
+              });
               continue;
             }
 
@@ -222,7 +244,10 @@ export class ImportacionesProcessor extends WorkerHost {
 
             if (!servicioExistente) {
               erroresCount++;
-              detalleErrores.push({ fila: rowNumber, motivo: `No existe un servicio llamado "${dto.servicioNombre}".` });
+              detalleErrores.push({
+                fila: rowNumber,
+                motivo: `No existe un servicio llamado "${dto.servicioNombre}".`,
+              });
               continue;
             }
 
@@ -234,7 +259,10 @@ export class ImportacionesProcessor extends WorkerHost {
                 .where(eq(schema.usuarios.nombreCompleto, dto.empleadoNombre));
               if (!empleadoExistente) {
                 erroresCount++;
-                detalleErrores.push({ fila: rowNumber, motivo: `No existe un empleado llamado "${dto.empleadoNombre}".` });
+                detalleErrores.push({
+                  fila: rowNumber,
+                  motivo: `No existe un empleado llamado "${dto.empleadoNombre}".`,
+                });
                 continue;
               }
               empleadoId = empleadoExistente.id;
@@ -246,14 +274,21 @@ export class ImportacionesProcessor extends WorkerHost {
                 .limit(2);
               if (staffActivo.length !== 1) {
                 erroresCount++;
-                detalleErrores.push({ fila: rowNumber, motivo: 'Debes especificar empleadoNombre (hay más de un empleado activo, o ninguno).' });
+                detalleErrores.push({
+                  fila: rowNumber,
+                  motivo:
+                    'Debes especificar empleadoNombre (hay más de un empleado activo, o ninguno).',
+                });
                 continue;
               }
               empleadoId = staffActivo[0].id;
             }
 
             const inicioEstimado = new Date(dto.fecha);
-            const finEstimado = new Date(inicioEstimado.getTime() + servicioExistente.duracionMinutos * 60000);
+            const finEstimado = new Date(
+              inicioEstimado.getTime() +
+                servicioExistente.duracionMinutos * 60000,
+            );
             const estadoFila = dto.estado || 'completada';
 
             await tx.insert(schema.citas).values({
@@ -271,20 +306,33 @@ export class ImportacionesProcessor extends WorkerHost {
             });
 
             if (estadoFila === 'completada') {
-              await tx.update(schema.clientes)
+              await tx
+                .update(schema.clientes)
                 .set({
                   totalAsistencias: clienteExistente.totalAsistencias + 1,
-                  ...(dto.monto !== undefined && { totalGastado: (Number(clienteExistente.totalGastado) + dto.monto).toString() }),
+                  ...(dto.monto !== undefined && {
+                    totalGastado: (
+                      Number(clienteExistente.totalGastado) + dto.monto
+                    ).toString(),
+                  }),
                 })
                 .where(eq(schema.clientes.id, clienteExistente.id));
             } else if (estadoFila === 'ausente_strike') {
               const [citaInsertada] = await tx
                 .select({ id: schema.citas.id })
                 .from(schema.citas)
-                .where(eq(schema.citas.idempotencyKey, `hist_${trabajoId}_${rowNumber}`));
+                .where(
+                  eq(
+                    schema.citas.idempotencyKey,
+                    `hist_${trabajoId}_${rowNumber}`,
+                  ),
+                );
 
-              await tx.update(schema.clientes)
-                .set({ ausenciasStrikes: clienteExistente.ausenciasStrikes + 1 })
+              await tx
+                .update(schema.clientes)
+                .set({
+                  ausenciasStrikes: clienteExistente.ausenciasStrikes + 1,
+                })
                 .where(eq(schema.clientes.id, clienteExistente.id));
 
               if (citaInsertada) {
@@ -304,12 +352,16 @@ export class ImportacionesProcessor extends WorkerHost {
         } catch (err: any) {
           await tx.execute(sql`ROLLBACK TO SAVEPOINT fila_import`);
           erroresCount++;
-          detalleErrores.push({ fila: rowNumber, motivo: err.message || 'Error desconocido al procesar fila' });
+          detalleErrores.push({
+            fila: rowNumber,
+            motivo: err.message || 'Error desconocido al procesar fila',
+          });
         }
       }
 
       // Determinar estado final
-      let estadoFinal: 'completado' | 'completado_con_errores' | 'fallido' = 'completado';
+      let estadoFinal: 'completado' | 'completado_con_errores' | 'fallido' =
+        'completado';
       if (erroresCount > 0 && (creados > 0 || actualizados > 0)) {
         estadoFinal = 'completado_con_errores';
       } else if (erroresCount > 0 && creados === 0 && actualizados === 0) {

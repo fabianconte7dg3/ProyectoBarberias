@@ -1,4 +1,11 @@
-import { IsString, IsOptional, MaxLength, IsUUID, IsBoolean, IsEmail } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  MaxLength,
+  IsUUID,
+  IsBoolean,
+  IsEmail,
+} from 'class-validator';
 
 export class UpdateClienteDto {
   @IsOptional()

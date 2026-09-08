@@ -8,7 +8,9 @@ import * as schema from '../../database/schema';
 export class CustomThrottlerGuard extends ThrottlerGuard {
   @Inject(DRIZZLE_POOL_DB) private readonly db!: NodePgDatabase<typeof schema>;
 
-  protected async throwThrottlingException(context: ExecutionContext): Promise<void> {
+  protected async throwThrottlingException(
+    context: ExecutionContext,
+  ): Promise<void> {
     const req = context.switchToHttp().getRequest();
     const url = req.url || '';
     const ip = req.ip || req.headers['x-forwarded-for'] || 'unknown';
@@ -34,6 +36,8 @@ export class CustomThrottlerGuard extends ThrottlerGuard {
       }
     }
 
-    throw new ThrottlerException('Demasiadas peticiones. Por favor, intenta más tarde.');
+    throw new ThrottlerException(
+      'Demasiadas peticiones. Por favor, intenta más tarde.',
+    );
   }
 }

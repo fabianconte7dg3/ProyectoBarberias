@@ -1,4 +1,16 @@
-import { Controller, Get, Post, Body, Param, Query, UseInterceptors, UseGuards, Request, Res, HttpStatus } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Param,
+  Query,
+  UseInterceptors,
+  UseGuards,
+  Request,
+  Res,
+  HttpStatus,
+} from '@nestjs/common';
 import { TransaccionesService } from './transacciones.service';
 import { CobrarCitaDto } from './dto/cobrar-cita.dto';
 import { TenantInterceptor } from '../database/tenant/tenant.interceptor';
@@ -21,7 +33,11 @@ export class TransaccionesController {
     @Body() cobrarCitaDto: CobrarCitaDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.transaccionesService.cobrarCita(id, cobrarCitaDto, req.user);
+    const result = await this.transaccionesService.cobrarCita(
+      id,
+      cobrarCitaDto,
+      req.user,
+    );
     if (result.idempotent) {
       res.status(HttpStatus.OK);
     }
@@ -36,7 +52,11 @@ export class TransaccionesController {
     @Body() cobrarCitaDto: CobrarCitaDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.transaccionesService.cobrarGrupo(grupoReservaId, cobrarCitaDto, req.user);
+    const result = await this.transaccionesService.cobrarGrupo(
+      grupoReservaId,
+      cobrarCitaDto,
+      req.user,
+    );
     if (result.idempotent) {
       res.status(HttpStatus.OK);
     }
@@ -50,7 +70,11 @@ export class TransaccionesController {
     @Body() cobrarCitaDto: CobrarCitaDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.transaccionesService.cobrarCita(null, cobrarCitaDto, req.user);
+    const result = await this.transaccionesService.cobrarCita(
+      null,
+      cobrarCitaDto,
+      req.user,
+    );
     if (result.idempotent) {
       res.status(HttpStatus.OK);
     }

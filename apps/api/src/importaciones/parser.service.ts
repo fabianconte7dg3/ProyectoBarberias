@@ -14,10 +14,14 @@ export class ParserService {
 
   async parseFile(fileBuffer: Buffer, fileName: string): Promise<ParsedRow[]> {
     if (fileBuffer.length > this.MAX_FILE_SIZE_BYTES) {
-      throw new BadRequestException('El archivo excede el tamaño máximo permitido de 10MB.');
+      throw new BadRequestException(
+        'El archivo excede el tamaño máximo permitido de 10MB.',
+      );
     }
 
-    const extension = fileName.substring(fileName.lastIndexOf('.')).toLowerCase();
+    const extension = fileName
+      .substring(fileName.lastIndexOf('.'))
+      .toLowerCase();
     const workbook = new ExcelJS.Workbook();
 
     try {
@@ -27,16 +31,22 @@ export class ParserService {
       } else if (extension === '.xlsx' || extension === '.xls') {
         await workbook.xlsx.load(fileBuffer as any);
       } else {
-        throw new BadRequestException('Formato de archivo no soportado. Formatos válidos: .csv, .xlsx');
+        throw new BadRequestException(
+          'Formato de archivo no soportado. Formatos válidos: .csv, .xlsx',
+        );
       }
     } catch (err: any) {
       if (err instanceof BadRequestException) throw err;
-      throw new BadRequestException('No se pudo procesar la estructura del archivo. Verifica que no esté corrupto.');
+      throw new BadRequestException(
+        'No se pudo procesar la estructura del archivo. Verifica que no esté corrupto.',
+      );
     }
 
     const worksheet = workbook.worksheets[0];
     if (!worksheet || worksheet.rowCount <= 1) {
-      throw new BadRequestException('El archivo está vacío o no contiene filas de datos.');
+      throw new BadRequestException(
+        'El archivo está vacío o no contiene filas de datos.',
+      );
     }
 
     // 1. Mapear Encabezados de la Fila 1
@@ -56,7 +66,9 @@ export class ParserService {
 
       dataRowCount++;
       if (dataRowCount > this.MAX_ROWS) {
-        throw new BadRequestException(`El archivo excede el límite máximo de ${this.MAX_ROWS} filas.`);
+        throw new BadRequestException(
+          `El archivo excede el límite máximo de ${this.MAX_ROWS} filas.`,
+        );
       }
 
       const rowData: Record<string, any> = {};
@@ -79,7 +91,10 @@ export class ParserService {
 
         // Obtener valor plano de la celda
         let val = cell.value;
-        if (cell.type === ExcelJS.ValueType.Formula && cell.result !== undefined) {
+        if (
+          cell.type === ExcelJS.ValueType.Formula &&
+          cell.result !== undefined
+        ) {
           val = cell.result;
         } else if (typeof val === 'object' && val !== null && 'text' in val) {
           val = (val as any).text;
@@ -92,7 +107,8 @@ export class ParserService {
           val = val.toISOString();
         }
 
-        rowData[cleanKey] = val !== null && val !== undefined ? String(val).trim() : undefined;
+        rowData[cleanKey] =
+          val !== null && val !== undefined ? String(val).trim() : undefined;
       });
 
       // Solo agregar si la fila tiene al menos algún dato
@@ -105,7 +121,9 @@ export class ParserService {
     });
 
     if (results.length === 0) {
-      throw new BadRequestException('El archivo no contiene filas válidas para procesar.');
+      throw new BadRequestException(
+        'El archivo no contiene filas válidas para procesar.',
+      );
     }
 
     return results;

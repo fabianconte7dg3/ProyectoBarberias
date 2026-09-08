@@ -12,7 +12,7 @@ export function sanitizarCeldaExport(valor: any): string {
   if (str.length === 0) return '';
 
   const primerCaracter = str.charAt(0);
-  
+
   // OWASP: Si empieza con '=', '+', '-', '@', TAB (\t) o CR (\r), anteponer apóstrofe (')
   if (
     primerCaracter === '=' ||

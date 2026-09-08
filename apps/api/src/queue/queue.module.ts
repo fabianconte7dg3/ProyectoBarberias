@@ -37,7 +37,7 @@ import { DatabaseModule } from '../database/database.module';
           removeOnComplete: true,
           removeOnFail: false,
         },
-      }
+      },
     ),
   ],
   providers: [CitasProcessor, CanaryProcessor, SuscripcionesProcessor],
@@ -46,7 +46,8 @@ import { DatabaseModule } from '../database/database.module';
 export class QueueModule implements OnModuleInit {
   constructor(
     @InjectQueue('CANARY_QUEUE') private readonly canaryQueue: Queue,
-    @InjectQueue('SUSCRIPCIONES_QUEUE') private readonly suscripcionesQueue: Queue
+    @InjectQueue('SUSCRIPCIONES_QUEUE')
+    private readonly suscripcionesQueue: Queue,
   ) {}
 
   async onModuleInit() {
@@ -57,7 +58,7 @@ export class QueueModule implements OnModuleInit {
         {
           repeat: { pattern: '0 * * * *' },
           jobId: 'canary-rls-hourly-job',
-        }
+        },
       );
     } catch (err) {
       console.error('Error al inicializar Canary Queue:', err);
@@ -72,7 +73,7 @@ export class QueueModule implements OnModuleInit {
         {
           repeat: { pattern: '0 3 * * *' },
           jobId: 'suscripciones-trials-vencidos-diario',
-        }
+        },
       );
     } catch (err) {
       console.error('Error al inicializar Suscripciones Queue:', err);

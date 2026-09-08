@@ -32,7 +32,9 @@ export async function closeTestDb() {
   await superPool.end();
 }
 
-export async function crearTenantFixture(overrides: Partial<typeof schema.barberias.$inferInsert> = {}) {
+export async function crearTenantFixture(
+  overrides: Partial<typeof schema.barberias.$inferInsert> = {},
+) {
   const [tenant] = await superDb
     .insert(schema.barberias)
     .values({
@@ -103,7 +105,9 @@ export async function crearCitaFixture(
   // Horario por defecto aleatorio (no "new Date()" fijo): 2 fixtures del mismo empleado sin
   // inicioEstimado explícito no deben chocar contra no_solapamiento_empleado (EXCLUDE constraint)
   // solo por haber corrido en el mismo milisegundo de test.
-  const inicioPorDefecto = new Date(Date.now() + (1 + Math.floor(Math.random() * 3650)) * 24 * 60 * 60 * 1000);
+  const inicioPorDefecto = new Date(
+    Date.now() + (1 + Math.floor(Math.random() * 3650)) * 24 * 60 * 60 * 1000,
+  );
   const finPorDefecto = new Date(inicioPorDefecto.getTime() + 30 * 60000);
 
   const [cita] = await superDb

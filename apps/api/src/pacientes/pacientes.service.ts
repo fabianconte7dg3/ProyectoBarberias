@@ -11,12 +11,15 @@ export class PacientesService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    const [nuevoPaciente] = await db.insert(schema.pacientes).values({
-      tenantId,
-      clienteId: dto.clienteId,
-      nombre: dto.nombre,
-      camposPersonalizados: dto.camposPersonalizados ?? {},
-    }).returning();
+    const [nuevoPaciente] = await db
+      .insert(schema.pacientes)
+      .values({
+        tenantId,
+        clienteId: dto.clienteId,
+        nombre: dto.nombre,
+        camposPersonalizados: dto.camposPersonalizados ?? {},
+      })
+      .returning();
 
     return nuevoPaciente;
   }
@@ -25,7 +28,10 @@ export class PacientesService {
     const db = TenantContext.getDb();
 
     return db.query.pacientes.findMany({
-      where: and(eq(schema.pacientes.clienteId, clienteId), eq(schema.pacientes.activo, true)),
+      where: and(
+        eq(schema.pacientes.clienteId, clienteId),
+        eq(schema.pacientes.activo, true),
+      ),
       orderBy: [desc(schema.pacientes.createdAt)],
     });
   }
@@ -48,13 +54,17 @@ export class PacientesService {
 
     await this.findOne(id);
 
-    const [pacienteActualizado] = await db.update(schema.pacientes).set({
-      ...(dto.nombre !== undefined && { nombre: dto.nombre }),
-      ...(dto.camposPersonalizados !== undefined && { camposPersonalizados: dto.camposPersonalizados }),
-      ...(dto.activo !== undefined && { activo: dto.activo }),
-    })
-    .where(eq(schema.pacientes.id, id))
-    .returning();
+    const [pacienteActualizado] = await db
+      .update(schema.pacientes)
+      .set({
+        ...(dto.nombre !== undefined && { nombre: dto.nombre }),
+        ...(dto.camposPersonalizados !== undefined && {
+          camposPersonalizados: dto.camposPersonalizados,
+        }),
+        ...(dto.activo !== undefined && { activo: dto.activo }),
+      })
+      .where(eq(schema.pacientes.id, id))
+      .returning();
 
     return pacienteActualizado;
   }

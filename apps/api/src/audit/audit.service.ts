@@ -11,7 +11,9 @@ import { eq, desc } from 'drizzle-orm';
 export class AuditService {
   private readonly logger = new Logger(AuditService.name);
 
-  constructor(@Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>) {}
+  constructor(
+    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
+  ) {}
 
   /**
    * Registra un log de auditoría inmutable.
@@ -49,8 +51,10 @@ export class AuditService {
         // Global action
         await this.db.insert(schema.auditLogs).values(registro);
       }
-      
-      this.logger.log(`Audit log: [${params.accion}] en ${params.tablaAfectada} (User: ${params.usuarioId || 'system'})`);
+
+      this.logger.log(
+        `Audit log: [${params.accion}] en ${params.tablaAfectada} (User: ${params.usuarioId || 'system'})`,
+      );
     } catch (error) {
       // Nunca detener el flujo principal por un error de log, pero alertar severamente
       this.logger.error('CRITICAL: Error al escribir log de auditoría', error);
@@ -74,9 +78,9 @@ export class AuditService {
             id: true,
             nombreCompleto: true,
             rol: true,
-          }
-        }
-      }
+          },
+        },
+      },
     });
   }
 }

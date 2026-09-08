@@ -1,6 +1,6 @@
 /**
-  * Utility functions for CSV sanitization, parsing, and anti-injection (OWASP CSV Injection)
-  */
+ * Utility functions for CSV sanitization, parsing, and anti-injection (OWASP CSV Injection)
+ */
 
 /**
  * Escapes cells against OWASP CSV / Formula Injection.
@@ -35,7 +35,9 @@ export function sanitizeCsvCell(val: unknown): string {
 /**
  * Robust CSV parser supporting quotes, escaped quotes (""), and standard row/column delimiters.
  */
-export function parseCsvContent(csvString: string): Array<Record<string, string>> {
+export function parseCsvContent(
+  csvString: string,
+): Array<Record<string, string>> {
   const lines: string[][] = [];
   let currentRow: string[] = [];
   let currentCell = '';
@@ -60,7 +62,7 @@ export function parseCsvContent(csvString: string): Array<Record<string, string>
         i++;
       }
       currentRow.push(currentCell.trim());
-      if (currentRow.some(c => c.length > 0)) {
+      if (currentRow.some((c) => c.length > 0)) {
         lines.push(currentRow);
       }
       currentRow = [];
@@ -72,7 +74,7 @@ export function parseCsvContent(csvString: string): Array<Record<string, string>
 
   if (currentCell.length > 0 || currentRow.length > 0) {
     currentRow.push(currentCell.trim());
-    if (currentRow.some(c => c.length > 0)) {
+    if (currentRow.some((c) => c.length > 0)) {
       lines.push(currentRow);
     }
   }
@@ -81,7 +83,9 @@ export function parseCsvContent(csvString: string): Array<Record<string, string>
     return [];
   }
 
-  const headers = lines[0].map(h => h.toLowerCase().replace(/[^a-z0-9_]/g, ''));
+  const headers = lines[0].map((h) =>
+    h.toLowerCase().replace(/[^a-z0-9_]/g, ''),
+  );
   const result: Array<Record<string, string>> = [];
 
   for (let r = 1; r < lines.length; r++) {
