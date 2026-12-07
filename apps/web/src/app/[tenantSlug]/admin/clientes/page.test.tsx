@@ -153,4 +153,25 @@ describe('AdminClientesPage', () => {
     expect(screen.getByText('Mostrando 30 de 30 clientes')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Mostrar más/i })).toBeNull();
   });
+
+  it('tocar la tarjeta en móvil abre el perfil del cliente sin romper otros botones', async () => {
+    render(<AdminClientesPage />);
+
+    expect(await screen.findByText('Carlos Mendoza')).toBeTruthy();
+
+    // Tocar un botón interno (Ley 81) llama a PATCH sin navegar al perfil
+    mockFetchApi.mockResolvedValueOnce({ ...sampleClientes[0], aceptaMarketing: false });
+    fireEvent.click(screen.getByText('AUTORIZADO'));
+    await waitFor(() => {
+      expect(mockFetchApi).toHaveBeenCalledWith(
+        '/clientes/c1',
+        expect.objectContaining({ method: 'PATCH' }),
+      );
+    });
+    expect(mockPush).not.toHaveBeenCalled();
+
+    // Tocar un área no interactiva de la tarjeta sí abre el perfil
+    fireEvent.click(screen.getByText('$120.00'));
+    expect(mockPush).toHaveBeenCalledWith('/qa-test/admin/clientes/c1');
+  });
 });

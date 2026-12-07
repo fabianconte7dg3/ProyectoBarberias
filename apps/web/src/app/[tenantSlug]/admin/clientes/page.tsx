@@ -446,14 +446,31 @@ function AdminClientesContent() {
                     const displayName = c.nombreCompleto || 'Cliente Registrado';
 
                     return (
-                      <TableRow key={c.id}>
+                      <TableRow
+                        key={c.id}
+                        onClick={(e) => {
+                          const target = e.target as HTMLElement | null;
+                          if (
+                            target?.closest(
+                              'a, button, input, select, textarea, [role="button"], [role="link"], [data-no-row-nav]',
+                            )
+                          ) {
+                            return;
+                          }
+                          router.push(`/${tenantSlug}/admin/clientes/${c.id}`);
+                        }}
+                        className="cursor-pointer md:cursor-default"
+                      >
                         <TableCell label="Cliente">
                           <div className="flex items-center justify-end md:justify-start gap-3 min-w-0">
                             <Avatar name={displayName} size="md" className="hidden md:inline-flex" />
                             <div className="min-w-0 text-right md:text-left">
                               <button
                                 type="button"
-                                onClick={() => router.push(`/${tenantSlug}/admin/clientes/${c.id}`)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  router.push(`/${tenantSlug}/admin/clientes/${c.id}`);
+                                }}
                                 className="font-semibold text-foreground hover:text-primary transition-colors text-left truncate max-w-full cursor-pointer"
                               >
                                 {displayName}
@@ -473,6 +490,7 @@ function AdminClientesContent() {
                               href={`https://wa.me/${cleanPhone}`}
                               target="_blank"
                               rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
                               className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline tabular"
                             >
                               <MessageSquare className="size-3.5 shrink-0" />
@@ -499,7 +517,10 @@ function AdminClientesContent() {
                             <div className="inline-block relative">
                               <button
                                 type="button"
-                                onClick={() => handleVerInasistencias(c.id)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleVerInasistencias(c.id);
+                                }}
                                 title="Ver fechas de inasistencia"
                                 className="cursor-pointer"
                               >
@@ -513,7 +534,10 @@ function AdminClientesContent() {
                               </button>
 
                               {inasistenciasAbiertoParaCliente === c.id && (
-                                <div className="absolute z-20 right-0 mt-1.5 w-52 max-w-[calc(100vw-3rem)] bg-popover border border-border rounded-xl shadow-lg p-3 text-left">
+                                <div
+                                  data-no-row-nav="true"
+                                  className="absolute z-20 right-0 mt-1.5 w-52 max-w-[calc(100vw-3rem)] bg-popover border border-border rounded-xl shadow-lg p-3 text-left"
+                                >
                                   <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
                                     Fechas de inasistencia
                                   </p>
@@ -545,7 +569,10 @@ function AdminClientesContent() {
                         <TableCell label="Ley 81 Opt-In" className="md:text-center">
                           <button
                             type="button"
-                            onClick={() => handleToggleMarketingDirect(c)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleToggleMarketingDirect(c);
+                            }}
                             title="Haz clic para cambiar permiso Ley 81"
                             className="cursor-pointer"
                           >
@@ -561,7 +588,10 @@ function AdminClientesContent() {
                               type="button"
                               variant="outline"
                               size="icon-sm"
-                              onClick={() => router.push(`/${tenantSlug}/admin/clientes/${c.id}`)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                router.push(`/${tenantSlug}/admin/clientes/${c.id}`);
+                              }}
                               title="Ver perfil"
                               aria-label={`Ver perfil de ${displayName}`}
                             >
@@ -571,7 +601,10 @@ function AdminClientesContent() {
                               type="button"
                               variant={c.bloqueado ? 'destructive' : 'outline'}
                               size="icon-sm"
-                              onClick={() => handleToggleBloqueo(c)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleToggleBloqueo(c);
+                              }}
                               title={c.bloqueado ? 'Desbloquear cliente' : 'Bloquear cliente'}
                               aria-label={
                                 c.bloqueado ? `Desbloquear a ${displayName}` : `Bloquear a ${displayName}`
