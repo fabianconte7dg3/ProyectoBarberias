@@ -44,9 +44,14 @@ export default function AdminLoginPage() {
         }
         
         const data = await fetchApi<AdminUser[]>(`/auth/staff/${tenantSlug}`);
-        setStaffList(data);
+        const staffConPin = (data || []).filter((u) => u.rol !== 'admin');
+        setStaffList(staffConPin);
+        if (staffConPin.length === 0) {
+          setIsAdminMode(true);
+        }
       } catch (err) {
         console.error('Error cargando data inicial', err);
+        setIsAdminMode(true);
       } finally {
         setPageLoading(false);
       }
@@ -132,6 +137,9 @@ export default function AdminLoginPage() {
     return <div className="min-h-screen flex items-center justify-center text-sm font-semibold">Cargando perfiles...</div>;
   }
 
+  const hasStaff = staffList.length > 0;
+  const showingAdminLogin = isAdminMode || !hasStaff;
+
   return (
     <div className="min-h-screen flex flex-col justify-center items-center p-4 bg-background transition-all duration-300">
       
@@ -143,9 +151,11 @@ export default function AdminLoginPage() {
               <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400 truncate">
                 Sesión activa: {currentUser.nombreCompleto}
               </p>
-              <p className="text-[11px] text-muted-foreground">
-                También puedes entrar con tu PIN de staff abajo.
-              </p>
+              {hasStaff && (
+                <p className="text-[11px] text-muted-foreground">
+                  También puedes entrar con tu PIN de staff abajo.
+                </p>
+              )}
             </div>
             <div className="flex gap-2 shrink-0">
               <button
@@ -156,7 +166,7 @@ export default function AdminLoginPage() {
               </button>
               <button
                 onClick={handleLogout}
-                className="px-3 py-1.5 bg-secondary text-muted-foreground text-[11px] font-semibold rounded-lg hover:bg-destructive hover:text-destructive-foreground transition-colors"
+                className="px-3 py-1.5 bg-secondary text-secondary-foreground text-[11px] font-semibold rounded-lg hover:bg-destructive hover:text-destructive-foreground transition-colors"
               >
                 Salir
               </button>
@@ -166,21 +176,23 @@ export default function AdminLoginPage() {
       )}
 
       {/* Estado 1: Modo Login de Administrador (Email / Password) */}
-      {isAdminMode && (
+      {showingAdminLogin && (
         <div className="animate-in fade-in zoom-in-95 duration-300 w-full max-w-md mx-auto bg-card border border-border p-6 rounded-2xl shadow-xl space-y-6">
           <div className="flex items-center justify-between border-b border-border pb-4">
             <div className="flex items-center gap-2 font-bold text-lg">
               <Shield size={20} className="text-emerald-500" />
               <span>Acceso Administrador (Dueño)</span>
             </div>
-            <button
-              type="button"
-              onClick={() => { setIsAdminMode(false); setIsError(false); }}
-              className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors text-xs flex items-center gap-1"
-            >
-              <ArrowLeft size={16} />
-              <span>PIN Staff</span>
-            </button>
+            {hasStaff && (
+              <button
+                type="button"
+                onClick={() => { setIsAdminMode(false); setIsError(false); }}
+                className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-secondary-foreground transition-colors text-xs flex items-center gap-1"
+              >
+                <ArrowLeft size={16} />
+                <span>PIN Staff</span>
+              </button>
+            )}
           </div>
 
           {isError && (
@@ -198,7 +210,7 @@ export default function AdminLoginPage() {
               <input
                 type="email"
                 required
-                placeholder="carlos@barberia.com"
+                placeholder="admin@negocio.com"
                 value={adminEmail}
                 onChange={(e) => setAdminEmail(e.target.value)}
                 className="w-full px-3.5 py-2.5 bg-secondary/30 border border-border rounded-xl text-sm font-medium focus:border-emerald-500 focus:outline-hidden"
@@ -232,7 +244,7 @@ export default function AdminLoginPage() {
       )}
 
       {/* Estado 2: Seleccionar Perfil (Staff PIN) */}
-      {!selectedUser && !isAdminMode && (
+      {!selectedUser && !showingAdminLogin && (
         <div className="animate-in fade-in zoom-in-95 duration-500 w-full flex flex-col items-center gap-6">
           <ProfileSelector 
             staff={staffList} 
@@ -241,7 +253,7 @@ export default function AdminLoginPage() {
 
           <button
             onClick={() => setIsAdminMode(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-secondary/60 hover:bg-secondary border border-border text-xs font-semibold rounded-xl transition-all hover:scale-105 text-muted-foreground hover:text-foreground shadow-xs"
+            className="flex items-center gap-2 px-4 py-2 bg-secondary/60 hover:bg-secondary border border-border text-xs font-semibold rounded-xl transition-all hover:scale-105 text-foreground hover:text-secondary-foreground shadow-xs"
           >
             <Lock size={14} className="text-emerald-500" />
             <span>Iniciar Sesión como Administrador (Email / Contraseña)</span>
@@ -250,7 +262,7 @@ export default function AdminLoginPage() {
       )}
 
       {/* Estado 3: Ingresar PIN (Staff) */}
-      {selectedUser && !isAdminMode && (
+      {selectedUser && !showingAdminLogin && (
         <div className="animate-in fade-in slide-in-from-right-4 duration-300 w-full">
           <NumpadLogin
             userName={selectedUser.nombreCompleto}
