@@ -54,17 +54,19 @@ confirmando que ni el upgrade de Next ni la eliminación de TanStack Query rompi
 
 ## 4. Lo que queda sin resolver — y por qué es aceptable
 
-*(Actualizado 2026-12-07 tras la segunda pasada de remediación)*
+*(Actualizado 2026-12-07 tras la tercera pasada de remediación)*
 
 En **`apps/web`**, los 6 hallazgos previos (`postcss`, `@hono/node-server` y herramientas dev) quedaron resueltos (`0` vulnerabilidades) al actualizar `next` y `eslint-config-next` a `16.5.1` (misma versión mayor, ya incluye `postcss@8.5.23` y `sharp@^0.35.6`) y aplicar `npm audit fix` junto con overrides acotados (`brace-expansion@^5.0.12` y `minimatch@3 > brace-expansion@^1.1.21`).
 
-En **`apps/api`**, quedan **6 vulnerabilidades de severidad moderada** (`0` críticas, `0` altas) — todas en la cadena transitiva de `exceljs@4.4.0`:
+En **`apps/api`**, las **6 vulnerabilidades moderadas** en la cadena transitiva de `exceljs@4.4.0` (`GHSA-c6wh-w8c3-cv3g` en `glob <=14.0.5` vía `archiver-utils`, `zip-stream` y `unzipper > fstream > rimraf`) quedaron resueltas (`0` vulnerabilidades en `npm audit`) mediante overrides acotados bajo `exceljs` en `apps/api/package.json`:
 
-| Paquete | Por qué sigue vulnerable | Riesgo real para este proyecto |
-|---|---|---|
-| `glob <=14.0.5` (`7.2.3`) vía `archiver-utils`, `zip-stream`, `archiver`, `rimraf` (`2.7.1` vía `unzipper > fstream`) y `exceljs` (`4.4.0`) | `exceljs@4.4.0` es la última versión publicada (`npm audit fix --force` propone bajar a `exceljs@0.3.0`, cambio mayor incompatible). `archiver-utils` y `rimraf@2` dependen de la API de `glob@7` (callbacks), por lo que forzar `glob@^14` cruzaría 7 versiones mayores en una dependencia de producción | Muy bajo: `ParserService` e `ImportacionesService` solo procesan buffers/streams en memoria (`workbook.xlsx.load`, `workbook.csv.read`, `workbook.xlsx.writeBuffer`) y nunca pasan rutas ni patrones controlados por usuarios a `glob` ni a `rimraf` |
+- `exceljs > unzipper`: `^0.12.5` (CommonJS, elimina `fstream` y `rimraf@2.7.1`).
+- `exceljs > glob`: `^14.0.8` (soporte dual CommonJS/ESM, mantiene `archiver@5.3.2` porque `archiver@7`/`archiver-utils@5` llama `source.pipe(new PassThrough())` y `StreamBuf.pipe` de `exceljs` devuelve `undefined`, mientras `archiver@8` es ESM-only).
+- Verificado con `parser.service.spec.ts` e `importaciones.service.spec.ts` (lectura/escritura `.xlsx` con cabeceras, fechas, números, celdas vacías, texto enriquecido, fórmulas y streaming `WorkbookWriter`/`WorkbookReader`, `.csv` y exportaciones) y `npm ci` + `npm audit` + Jest en Docker `node:20-alpine` (`npm@10.8.2`).
 
-> **Nota sobre overrides acotados:** En ambos `package.json`, `minimatch@3` conserva `brace-expansion@^1.1.21` (en lugar del override global `^5.0.12`) para evitar que `eslint` falle con `expand is not a function`, y en `apps/api` los overrides de `glob@^14.0.8` y `minimatch@^11.0.10` están acotados por paquete padre (`@nestjs/cli`, `@jest/reporters`, `jest-config`, `jest-runtime`, `test-exclude`) y con el lockfile compatible con `npm ci` en Node 20 (`npm@10`).
+No quedan vulnerabilidades pendientes en `apps/api` ni en `apps/web`.
+
+> **Nota sobre overrides acotados:** En ambos `package.json`, `minimatch@3` conserva `brace-expansion@^1.1.21` (en lugar del override global `^5.0.12`) para evitar que `eslint` falle con `expand is not a function`, y en `apps/api` los overrides de `glob@^14.0.8` y `minimatch@^11.0.10` están acotados por paquete padre (`@nestjs/cli`, `@jest/reporters`, `jest-config`, `jest-runtime`, `test-exclude`, y `exceljs` con `unzipper@^0.12.5` + `glob@^14.0.8`), con el lockfile compatible con `npm ci` en Node 20 (`npm@10`).
 
 ## 5. Otros hallazgos del stack, aplicados
 

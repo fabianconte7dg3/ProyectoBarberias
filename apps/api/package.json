@@ -48,6 +48,10 @@
     "test-exclude": {
       "glob": "^14.0.8",
       "minimatch": "^11.0.10"
+    },
+    "exceljs": {
+      "unzipper": "^0.12.5",
+      "glob": "^14.0.8"
     }
   },
   "dependencies": {

@@ -4,7 +4,7 @@ import { Readable } from 'stream';
 
 export interface ParsedRow {
   rowNumber: number;
-  data: Record<string, any>;
+  data: Record<string, string | undefined>;
 }
 
 @Injectable()
@@ -29,13 +29,15 @@ export class ParserService {
         const stream = Readable.from(fileBuffer);
         await workbook.csv.read(stream);
       } else if (extension === '.xlsx' || extension === '.xls') {
-        await workbook.xlsx.load(fileBuffer as any);
+        await workbook.xlsx.load(
+          fileBuffer as unknown as Parameters<typeof workbook.xlsx.load>[0],
+        );
       } else {
         throw new BadRequestException(
           'Formato de archivo no soportado. Formatos válidos: .csv, .xlsx',
         );
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (err instanceof BadRequestException) throw err;
       throw new BadRequestException(
         'No se pudo procesar la estructura del archivo. Verifica que no esté corrupto.',
@@ -54,15 +56,7 @@ export class ParserService {
     const headers: string[] = [];
 
     headerRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-      const rawHeaderVal = cell.value || '';
-      const headerVal = (
-        typeof rawHeaderVal === 'string' ||
-        typeof rawHeaderVal === 'number' ||
-        typeof rawHeaderVal === 'boolean'
-          ? String(rawHeaderVal)
-          : Object.prototype.toString.call(rawHeaderVal)
-      ).trim();
-      headers[colNumber] = headerVal;
+      headers[colNumber] = this.extractCellValue(cell) ?? '';
     });
 
     const results: ParsedRow[] = [];
@@ -78,7 +72,7 @@ export class ParserService {
         );
       }
 
-      const rowData: Record<string, any> = {};
+      const rowData: Record<string, string | undefined> = {};
 
       row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
         const rawHeader = headers[colNumber];
@@ -96,35 +90,7 @@ export class ParserService {
           return;
         }
 
-        // Obtener valor plano de la celda
-        let val = cell.value;
-        if (
-          cell.type === ExcelJS.ValueType.Formula &&
-          cell.result !== undefined
-        ) {
-          val = cell.result;
-        } else if (typeof val === 'object' && val !== null && 'text' in val) {
-          val = (val as any).text;
-        }
-
-        // Celdas de fecha real (.xlsx con formato fecha) llegan como Date — String(Date)
-        // produce "Mon Jun 01 2026..." (no ISO), que rompe @IsDateString() en DTOs como
-        // FilaImportCitaHistoricaDto. toISOString() preserva un formato parseable.
-        if (val instanceof Date) {
-          val = val.toISOString();
-        }
-
-        rowData[cleanKey] =
-          val !== null && val !== undefined
-            ? (typeof val === 'string' ||
-              typeof val === 'number' ||
-              typeof val === 'boolean'
-                ? String(val)
-                : typeof (val as { toString?: unknown }).toString === 'function'
-                  ? (val as { toString: () => string }).toString()
-                  : Object.prototype.toString.call(val)
-              ).trim()
-            : undefined;
+        rowData[cleanKey] = this.extractCellValue(cell);
       });
 
       // Solo agregar si la fila tiene al menos algún dato
@@ -143,6 +109,64 @@ export class ParserService {
     }
 
     return results;
+  }
+
+  private extractCellValue(cell: ExcelJS.Cell): string | undefined {
+    if (cell.type === ExcelJS.ValueType.Formula) {
+      return cell.result !== undefined
+        ? this.extractRawValue(cell.result)
+        : undefined;
+    }
+
+    return this.extractRawValue(cell.value);
+  }
+
+  private extractRawValue(val: ExcelJS.CellValue): string | undefined {
+    if (val === null || val === undefined) {
+      return undefined;
+    }
+
+    if (
+      typeof val === 'string' ||
+      typeof val === 'number' ||
+      typeof val === 'boolean'
+    ) {
+      return String(val).trim();
+    }
+
+    // Celdas de fecha real (.xlsx con formato fecha) llegan como Date — String(Date)
+    // produce "Mon Jun 01 2026..." (no ISO), que rompe @IsDateString() en DTOs como
+    // FilaImportCitaHistoricaDto. toISOString() preserva un formato parseable.
+    if (val instanceof Date) {
+      return val.toISOString();
+    }
+
+    if (typeof val === 'object') {
+      if ('formula' in val || 'sharedFormula' in val) {
+        return val.result !== undefined
+          ? this.extractRawValue(val.result)
+          : undefined;
+      }
+
+      if ('richText' in val && Array.isArray(val.richText)) {
+        return val.richText
+          .map((part) => part.text)
+          .join('')
+          .trim();
+      }
+
+      if ('text' in val) {
+        return typeof val.text === 'string'
+          ? val.text.trim()
+          : this.extractRawValue(val.text);
+      }
+
+      if ('error' in val) {
+        return val.error;
+      }
+    }
+
+    return undefined;
   }
 
   private normalizarClave(key: string): string {
