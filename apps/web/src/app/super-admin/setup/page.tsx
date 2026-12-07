@@ -5,7 +5,13 @@ import Image from 'next/image';
 import { mensajeDeError } from '@/lib/errores';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
-import { ShieldCheck, Lock, Mail, KeyRound, AlertTriangle, ArrowRight, CheckCircle2, Copy, Check } from 'lucide-react';
+import { ShieldCheck, Lock, Mail, KeyRound, ArrowRight, CheckCircle2, Copy, Check } from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Alert } from '@/components/ui/alert';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function SuperAdminSetupPage() {
   const router = useRouter();
@@ -107,222 +113,219 @@ export default function SuperAdminSetupPage() {
 
   if (checkingStatus) {
     return (
-      <div className="relative min-h-screen bg-[#091426] text-white flex items-center justify-center p-4">
-        <div className="text-sm font-semibold text-[#bcc7de] flex items-center gap-2">
-          <ShieldCheck className="animate-pulse" size={24} />
-          <span>Verificando estado de instalación del sistema...</span>
+      <div className="min-h-screen bg-surface text-foreground flex items-center justify-center p-4">
+        <div className="w-full max-w-lg space-y-6">
+          <div className="flex flex-col items-center gap-3">
+            <Skeleton className="size-12 rounded-xl" />
+            <Skeleton className="h-6 w-64" />
+            <Skeleton className="h-4 w-48" />
+          </div>
+          <Skeleton className="h-80 w-full rounded-2xl" />
         </div>
       </div>
     );
   }
 
   return (
-    <div className="relative min-h-screen bg-[#091426] text-white flex flex-col items-center justify-center p-4 overflow-hidden">
-      {/* Fondo ambiental — navy con resplandor pink, ver Executive System */}
-      <div className="absolute inset-0 z-0 pointer-events-none opacity-30 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#1e293b] via-[#091426] to-[#091426]" />
-      <div className="absolute -bottom-32 -left-32 w-96 h-96 bg-[#de2264] rounded-full mix-blend-screen filter blur-[128px] opacity-10 z-0 pointer-events-none" />
-
-      <div className="relative w-full max-w-lg z-10">
+    <div className="min-h-screen bg-surface text-foreground flex flex-col items-center justify-center p-4">
+      <div className="w-full max-w-lg space-y-6">
         {/* Branding SuperAdmin */}
-        <div className="text-center mb-8">
-          <div className="w-14 h-14 bg-white/10 border border-white/15 text-white rounded-2xl flex items-center justify-center mx-auto shadow-inner">
-            <ShieldCheck size={30} />
+        <div className="text-center space-y-2">
+          <div className="size-12 bg-zinc-950 text-white border border-zinc-800 rounded-xl flex items-center justify-center mx-auto shadow-sm">
+            <ShieldCheck className="size-6" aria-hidden="true" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white mt-4">Instalación Inicial — Volumetrix SaaS</h1>
-          <p className="text-xs font-semibold uppercase tracking-widest text-[#bcc7de] mt-1.5">
-            Configura tu Cuenta de Propietario de Plataforma (Paso {step} de 3)
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
+            Instalación inicial · Volumetrix SaaS
+          </h1>
+          <p className="text-xs font-medium text-muted-foreground">
+            Configura tu cuenta de propietario de plataforma (Paso {step} de 3)
           </p>
         </div>
 
-        <div className="bg-card text-card-foreground rounded-xl shadow-2xl border border-border overflow-hidden animate-in fade-in zoom-in-95">
-          <div className="p-8 space-y-6">
+        <Card className="rounded-2xl shadow-sm overflow-hidden">
+          <CardContent className="p-6 sm:p-7 space-y-5">
             {error && (
-              <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive text-xs font-medium flex items-center gap-3 animate-in fade-in">
-                <AlertTriangle size={18} className="shrink-0" />
-                <span>{error}</span>
-              </div>
+              <Alert variant="destructive" title="Revisa los datos">
+                {error}
+              </Alert>
             )}
 
             {/* PASO 1: Email + Contraseña Privada */}
             {step === 1 && (
               <form onSubmit={handlePaso1} className="space-y-4">
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block mb-1.5">
-                    Tu Correo de Propietario (SuperAdmin)
-                  </label>
-                  <div className="relative">
-                    <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-outline" size={18} />
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="w-full pl-10 pr-4 py-3 bg-background border border-border rounded-lg text-sm font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
-                      placeholder="admin@tudominio.com"
-                    />
-                  </div>
-                </div>
+                <Field label="Tu correo de propietario (SuperAdmin)" required>
+                  <Input
+                    type="email"
+                    required
+                    leadingIcon={<Mail />}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="admin@tudominio.com"
+                    autoComplete="email"
+                  />
+                </Field>
 
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block mb-1.5">
-                    Crea tu Contraseña Privada de Propietario
-                  </label>
-                  <div className="relative">
-                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-outline" size={18} />
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full pl-10 pr-4 py-3 bg-background border border-border rounded-lg text-sm font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
-                      placeholder="••••••••••••"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block mb-1.5">
-                    Confirma tu Contraseña
-                  </label>
-                  <div className="relative">
-                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-outline" size={18} />
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="w-full pl-10 pr-4 py-3 bg-background border border-border rounded-lg text-sm font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
-                      placeholder="••••••••••••"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  className="w-full py-3.5 bg-primary hover:opacity-90 active:scale-[0.99] text-primary-foreground text-xs font-extrabold rounded-lg transition-all shadow-sm flex items-center justify-center gap-2"
+                <Field
+                  label="Crea tu contraseña privada de propietario"
+                  hint="Mínimo 8 caracteres."
+                  required
                 >
-                  <span>Continuar a Configuración 2FA</span>
-                  <ArrowRight size={16} />
-                </button>
+                  <Input
+                    type="password"
+                    required
+                    minLength={8}
+                    leadingIcon={<Lock />}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••••••"
+                    autoComplete="new-password"
+                  />
+                </Field>
+
+                <Field label="Confirma tu contraseña" required>
+                  <Input
+                    type="password"
+                    required
+                    minLength={8}
+                    leadingIcon={<Lock />}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="••••••••••••"
+                    autoComplete="new-password"
+                  />
+                </Field>
+
+                <Button type="submit" size="lg" className="w-full">
+                  <span>Continuar a configuración 2FA</span>
+                  <ArrowRight aria-hidden="true" />
+                </Button>
               </form>
             )}
 
             {/* PASO 2: Vinculación 2FA (Clave Secreta TOTP) */}
             {step === 2 && (
-              <div className="space-y-5 animate-in fade-in slide-in-from-right-4">
-                <div className="p-4 bg-primary/10 border border-primary/20 rounded-lg text-primary text-xs font-medium space-y-1">
-                  <div className="flex items-center gap-2 font-bold">
-                    <KeyRound size={16} />
-                    <span>Vinculación de Seguridad TOTP (2FA)</span>
-                  </div>
-                  <p className="text-[11px] text-foreground/80">
-                    Copia la clave secreta o escanéala en tu aplicación autenticadora (Google Authenticator, Authy, 1Password, etc.).
-                  </p>
-                </div>
+              <div className="space-y-4">
+                <Alert
+                  variant="info"
+                  icon={<KeyRound />}
+                  title="Vinculación de seguridad TOTP (2FA)"
+                >
+                  Copia la clave secreta o escanéala en tu aplicación autenticadora (Google Authenticator, Authy, 1Password, etc.).
+                </Alert>
 
                 {otpauthUrl && (
-                  <div className="bg-muted border border-border rounded-lg p-4 text-center space-y-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
-                      Escanea el Código QR con tu App Autenticadora
-                    </span>
-                    <div className="bg-white p-3 rounded-lg inline-block shadow-sm border-2 border-primary/30">
+                  <div className="bg-surface border border-border rounded-xl p-4 text-center space-y-2.5">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      Escanea el código QR con tu app autenticadora
+                    </p>
+                    <div className="bg-white p-3 rounded-xl inline-block border border-border shadow-2xs">
                       <Image
                         src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(otpauthUrl)}`}
                         alt="Código QR 2FA"
                         width={160}
                         height={160}
                         unoptimized
-                        className="w-40 h-40"
+                        className="size-40"
                       />
                     </div>
                   </div>
                 )}
 
-                <div className="bg-muted border border-border rounded-lg p-4 text-center space-y-3">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
-                    Clave Secreta TOTP de Plataforma
-                  </span>
-                  <div className="flex items-center justify-center gap-2 bg-background border border-border py-3 px-4 rounded-lg font-mono text-xl font-black text-primary tracking-widest">
-                    <span>{totpSecret}</span>
-                    <button
+                <div className="bg-surface border border-border rounded-xl p-4 text-center space-y-2.5">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Clave secreta TOTP de plataforma
+                  </p>
+                  <div className="flex items-center justify-center gap-2 bg-card border border-border py-2.5 px-3.5 rounded-lg font-mono text-base sm:text-lg font-bold text-primary tracking-wider">
+                    <span className="break-all">{totpSecret}</span>
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
                       onClick={handleCopySecret}
-                      className="p-1.5 text-muted-foreground hover:text-foreground transition-colors"
-                      title="Copiar Clave Secreta"
+                      aria-label="Copiar clave secreta"
+                      title="Copiar clave secreta"
+                      className="shrink-0"
                     >
-                      {copied ? <Check size={18} className="text-emerald-600" /> : <Copy size={18} />}
-                    </button>
+                      {copied ? (
+                        <Check className="text-success" aria-hidden="true" />
+                      ) : (
+                        <Copy aria-hidden="true" />
+                      )}
+                    </Button>
                   </div>
-                  {copied && <span className="text-[10px] text-emerald-600 font-bold">¡Clave copiada al portapapeles!</span>}
+                  {copied && (
+                    <p className="text-xs text-success font-medium">
+                      Clave copiada al portapapeles.
+                    </p>
+                  )}
                 </div>
 
-                <div className="flex gap-2">
-                  <button
+                <div className="flex flex-col-reverse sm:flex-row gap-2 pt-1">
+                  <Button
                     type="button"
+                    variant="outline"
                     onClick={() => setStep(1)}
-                    className="w-1/3 py-3 bg-secondary hover:opacity-90 text-secondary-foreground text-xs font-bold rounded-lg transition-colors"
+                    className="sm:w-1/3"
                   >
                     Volver
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     onClick={() => setStep(3)}
-                    className="w-2/3 py-3 bg-primary hover:opacity-90 active:scale-[0.99] text-primary-foreground text-xs font-extrabold rounded-lg transition-all shadow-sm flex items-center justify-center gap-2"
+                    className="sm:w-2/3"
                   >
-                    <span>Ya la vinculé, Continuar</span>
-                    <ArrowRight size={16} />
-                  </button>
+                    <span>Ya la vinculé, continuar</span>
+                    <ArrowRight aria-hidden="true" />
+                  </Button>
                 </div>
               </div>
             )}
 
             {/* PASO 3: Código de Verificación 2FA */}
             {step === 3 && (
-              <form onSubmit={handleCompletarSetup} className="space-y-5 animate-in fade-in slide-in-from-right-4">
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-lg text-emerald-700 text-xs font-medium flex items-center gap-2">
-                  <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-                  <span>Ingresa el código dinámico de 6 dígitos que te muestra tu app 2FA.</span>
-                </div>
+              <form onSubmit={handleCompletarSetup} className="space-y-4">
+                <Alert variant="success" icon={<CheckCircle2 />}>
+                  Ingresa el código dinámico de 6 dígitos que muestra tu aplicación 2FA.
+                </Alert>
 
-                <div>
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block mb-2 text-center">
-                    Código de Verificación 2FA
-                  </label>
-                  <input
+                <Field label="Código de verificación 2FA" required>
+                  <Input
                     type="text"
+                    inputMode="numeric"
                     maxLength={6}
                     autoFocus
                     required
                     value={codigoTotp}
                     onChange={(e) => setCodigoTotp(e.target.value.replace(/\D/g, ''))}
                     placeholder="123456"
-                    className="w-full text-center tracking-[0.8em] py-3.5 bg-background border border-border rounded-lg text-2xl font-mono font-extrabold text-primary focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
+                    className="text-center tracking-[0.5em] text-xl font-mono font-bold text-primary h-12"
                   />
-                </div>
+                </Field>
 
-                <div className="flex gap-2">
-                  <button
+                <div className="flex flex-col-reverse sm:flex-row gap-2 pt-1">
+                  <Button
                     type="button"
+                    variant="outline"
                     onClick={() => setStep(2)}
-                    className="w-1/3 py-3 bg-secondary hover:opacity-90 text-secondary-foreground text-xs font-bold rounded-lg transition-colors"
+                    disabled={loading}
+                    className="sm:w-1/3"
                   >
                     Volver
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="submit"
+                    loading={loading}
                     disabled={loading || codigoTotp.length !== 6}
-                    className="w-2/3 py-3 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white text-xs font-extrabold rounded-lg transition-all shadow-sm disabled:opacity-50 flex items-center justify-center gap-2"
+                    className="sm:w-2/3"
                   >
-                    <span>{loading ? 'Finalizando...' : 'Completar Instalación'}</span>
-                    <CheckCircle2 size={16} />
-                  </button>
+                    <span>{loading ? 'Finalizando...' : 'Completar instalación'}</span>
+                    <CheckCircle2 aria-hidden="true" />
+                  </Button>
                 </div>
               </form>
             )}
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

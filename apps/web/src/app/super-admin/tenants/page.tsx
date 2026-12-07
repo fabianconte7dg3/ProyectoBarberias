@@ -3,10 +3,30 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { fetchApi } from '@/lib/api';
 import { usePlanes, etiquetaPlanCorta } from '@/hooks/usePlanes';
-import { Store, Search, RefreshCw, ExternalLink, Power } from 'lucide-react';
+import { Store, Search, ExternalLink, Power, Plus } from 'lucide-react';
 import CrearNegocioModal from '@/components/super-admin/CrearNegocioModal';
+import { PageHeader } from '@/components/ui/page-header';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { useToast } from '@/components/ui/toast';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { cn } from '@/lib/utils';
 
 type PlanId = 'independiente' | 'basico' | 'pro' | 'premium';
 type EstadoTenant = 'activo' | 'suspendido_pago' | 'cancelado';
@@ -26,8 +46,20 @@ interface TenantSummary {
   totalFacturadoMes: number;
 }
 
+type PendingAction =
+  | { type: 'plan'; tenant: TenantSummary; nuevoPlan: PlanId }
+  | { type: 'estado'; tenant: TenantSummary; nuevoEstado: EstadoTenant }
+  | { type: 'killSwitch'; tenant: TenantSummary; bloqueadoActual: boolean };
+
+const ESTADO_LABELS: Record<EstadoTenant, string> = {
+  activo: 'Activo',
+  suspendido_pago: 'Suspendido por Pago',
+  cancelado: 'Cancelado',
+};
+
 export default function SuperAdminTenantsPage() {
   const router = useRouter();
+  const toast = useToast();
 
   const [tenants, setTenants] = useState<TenantSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,6 +67,7 @@ export default function SuperAdminTenantsPage() {
   const [filterState, setFilterState] = useState<'todos' | EstadoTenant | 'bloqueado_plataforma'>('todos');
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [modalCrearOpen, setModalCrearOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const { planes, loading: planesLoading } = usePlanes();
 
   const loadTenants = useCallback(async (): Promise<void> => {
@@ -44,7 +77,11 @@ export default function SuperAdminTenantsPage() {
       setTenants(data || []);
     } catch (err) {
       console.error('Error cargando negocios:', err);
-      if (mensajeDeError(err)?.includes('401') || mensajeDeError(err)?.includes('403') || mensajeDeError(err)?.includes('Token')) {
+      if (
+        mensajeDeError(err)?.includes('401') ||
+        mensajeDeError(err)?.includes('403') ||
+        mensajeDeError(err)?.includes('Token')
+      ) {
         router.push('/super-admin/login');
       }
     } finally {
@@ -53,59 +90,138 @@ export default function SuperAdminTenantsPage() {
   }, [router]);
 
   useEffect(() => {
-    void (async () => { await loadTenants(); })();
+    void (async () => {
+      await loadTenants();
+    })();
   }, [loadTenants]);
 
-  const handleCambiarEstado = async (tenantId: string, nuevoEstado: EstadoTenant) => {
-    setActionLoading(tenantId);
+  const nombrePlanLegible = (planId: string) => {
+    const found = planes.find((p) => p.id === planId);
+    return found ? etiquetaPlanCorta(found) : planId;
+  };
+
+  const solicitarCambioEstado = (tenant: TenantSummary, nuevoEstado: EstadoTenant) => {
+    if (nuevoEstado === tenant.estadoBarberia) return;
+    setPendingAction({ type: 'estado', tenant, nuevoEstado });
+  };
+
+  const solicitarCambioPlan = (tenant: TenantSummary, nuevoPlan: PlanId) => {
+    if (nuevoPlan === tenant.planSuscripcion) return;
+    setPendingAction({ type: 'plan', tenant, nuevoPlan });
+  };
+
+  const solicitarToggleKillSwitch = (tenant: TenantSummary) => {
+    setPendingAction({
+      type: 'killSwitch',
+      tenant,
+      bloqueadoActual: tenant.bloqueadoPorPlataforma,
+    });
+  };
+
+  const ejecutarAccionConfirmada = async () => {
+    if (!pendingAction) return;
+    const { tenant } = pendingAction;
+    setActionLoading(tenant.id);
+
     try {
-      await fetchApi(`/super-admin/tenants/${tenantId}/estado`, {
-        method: 'PATCH',
-        body: JSON.stringify({ estado: nuevoEstado }),
-      });
+      if (pendingAction.type === 'estado') {
+        await fetchApi(`/super-admin/tenants/${tenant.id}/estado`, {
+          method: 'PATCH',
+          body: JSON.stringify({ estado: pendingAction.nuevoEstado }),
+        });
+        toast.success(
+          'Estado actualizado',
+          `${tenant.nombreComercial} pasó a ${ESTADO_LABELS[pendingAction.nuevoEstado]}.`,
+        );
+      } else if (pendingAction.type === 'plan') {
+        await fetchApi(`/super-admin/tenants/${tenant.id}/plan`, {
+          method: 'PATCH',
+          body: JSON.stringify({ plan: pendingAction.nuevoPlan }),
+        });
+        toast.success(
+          'Plan actualizado',
+          `${tenant.nombreComercial} ahora tiene ${nombrePlanLegible(pendingAction.nuevoPlan)}.`,
+        );
+      } else {
+        await fetchApi(`/super-admin/tenants/${tenant.id}/kill-switch`, {
+          method: 'POST',
+          body: JSON.stringify({ bloqueado: !pendingAction.bloqueadoActual }),
+        });
+        toast.success(
+          pendingAction.bloqueadoActual ? 'Negocio descongelado' : 'Kill-Switch activado',
+          tenant.nombreComercial,
+        );
+      }
+
+      setPendingAction(null);
       await loadTenants();
     } catch (err) {
-      alert('Error cambiando estado: ' + mensajeDeError(err));
+      const prefix =
+        pendingAction.type === 'estado'
+          ? 'Error cambiando estado'
+          : pendingAction.type === 'plan'
+            ? 'Error cambiando plan'
+            : 'Error ejecutando Kill-Switch';
+      toast.error(prefix, mensajeDeError(err));
     } finally {
       setActionLoading(null);
     }
   };
 
-  const handleCambiarPlan = async (tenantId: string, nuevoPlan: PlanId) => {
-    setActionLoading(tenantId);
-    try {
-      await fetchApi(`/super-admin/tenants/${tenantId}/plan`, {
-        method: 'PATCH',
-        body: JSON.stringify({ plan: nuevoPlan }),
-      });
-      await loadTenants();
-    } catch (err) {
-      alert('Error cambiando plan: ' + mensajeDeError(err));
-    } finally {
-      setActionLoading(null);
+  const confirmDialogConfig = (() => {
+    if (!pendingAction) return null;
+    const { tenant } = pendingAction;
+
+    if (pendingAction.type === 'plan') {
+      return {
+        title: '¿Cambiar plan de suscripción?',
+        description: `Se cambiará el plan de "${tenant.nombreComercial}" de ${nombrePlanLegible(tenant.planSuscripcion)} a ${nombrePlanLegible(pendingAction.nuevoPlan)}.`,
+        confirmLabel: 'Cambiar plan',
+        variant: 'default' as const,
+      };
     }
-  };
 
-  const handleToggleKillSwitch = async (tenantId: string, bloqueadoActual: boolean) => {
-    const confirmMsg = bloqueadoActual
-      ? '¿Deseas DESCONGELAR el negocio en la plataforma?'
-      : '⚠️ ¿ACTIVAR KILL-SWITCH PREVENTIVO? Esta acción congelará inmediatamente la cuenta por motivos de seguridad.';
-
-    if (!confirm(confirmMsg)) return;
-
-    setActionLoading(tenantId);
-    try {
-      await fetchApi(`/super-admin/tenants/${tenantId}/kill-switch`, {
-        method: 'POST',
-        body: JSON.stringify({ bloqueado: !bloqueadoActual }),
-      });
-      await loadTenants();
-    } catch (err) {
-      alert('Error ejecutando Kill Switch: ' + mensajeDeError(err));
-    } finally {
-      setActionLoading(null);
+    if (pendingAction.type === 'estado') {
+      if (pendingAction.nuevoEstado === 'suspendido_pago') {
+        return {
+          title: '¿Suspender negocio por falta de pago?',
+          description: `Se suspenderá la cuenta de "${tenant.nombreComercial}" y su operación quedará pausada hasta reactivarla.`,
+          confirmLabel: 'Suspender negocio',
+          variant: 'destructive' as const,
+        };
+      }
+      if (pendingAction.nuevoEstado === 'cancelado') {
+        return {
+          title: '¿Cancelar suscripción del negocio?',
+          description: `Se marcará la cuenta de "${tenant.nombreComercial}" como cancelada.`,
+          confirmLabel: 'Cancelar suscripción',
+          variant: 'destructive' as const,
+        };
+      }
+      return {
+        title: '¿Reactivar negocio?',
+        description: `"${tenant.nombreComercial}" volverá a estado Activo.`,
+        confirmLabel: 'Reactivar negocio',
+        variant: 'default' as const,
+      };
     }
-  };
+
+    if (pendingAction.bloqueadoActual) {
+      return {
+        title: '¿Descongelar negocio?',
+        description: `Se restablecerá el acceso normal a "${tenant.nombreComercial}" en la plataforma.`,
+        confirmLabel: 'Descongelar',
+        variant: 'default' as const,
+      };
+    }
+
+    return {
+      title: '¿Activar Kill-Switch preventivo?',
+      description: `Esta acción congelará inmediatamente la cuenta de "${tenant.nombreComercial}" por motivos de seguridad.`,
+      confirmLabel: 'Activar Kill-Switch',
+      variant: 'destructive' as const,
+    };
+  })();
 
   const tenantsFiltrados = tenants.filter((t) => {
     const matchSearch =
@@ -123,222 +239,257 @@ export default function SuperAdminTenantsPage() {
   });
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-8 space-y-6">
-      {/* Encabezado de página */}
-      <div className="flex justify-between items-end">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Negocios</h1>
-          <p className="text-sm text-muted-foreground mt-1">Directorio de tenants y gestión de suscripciones SaaS.</p>
-        </div>
-        <button
-          onClick={() => setModalCrearOpen(true)}
-          className="px-4 py-2.5 bg-primary hover:opacity-90 text-primary-foreground text-xs font-extrabold rounded-xl transition-all shadow-sm flex items-center gap-1.5"
-        >
-          <Store size={16} />
-          <span>+ Crear Negocio</span>
-        </button>
-      </div>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <PageHeader
+        eyebrow="Consola de plataforma"
+        title="Negocios"
+        description="Directorio de tenants y gestión de suscripciones SaaS."
+        actions={
+          <Button type="button" onClick={() => setModalCrearOpen(true)}>
+            <Plus aria-hidden="true" />
+            <span>Crear negocio</span>
+          </Button>
+        }
+      />
 
       {/* FILTROS Y BÚSQUEDA */}
-      <div className="bg-card border border-border rounded-xl p-4 flex flex-col md:flex-row gap-4 items-center justify-between shadow-sm">
-        <div className="relative w-full md:w-80">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-outline" size={16} />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por negocio, slug o email..."
-            className="w-full pl-9 pr-4 py-2 bg-background border border-border rounded-lg text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary"
-          />
-        </div>
+      <Card>
+        <CardContent className="flex flex-col lg:flex-row gap-4 items-stretch lg:items-center justify-between">
+          <div className="w-full lg:w-80">
+            <Input
+              type="text"
+              leadingIcon={<Search />}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar por negocio, slug o email..."
+              aria-label="Buscar negocios"
+            />
+          </div>
 
-        <div className="flex flex-wrap gap-2 w-full md:w-auto">
-          <button
-            onClick={() => setFilterState('todos')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-              filterState === 'todos' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Todos ({tenants.length})
-          </button>
-          <button
-            onClick={() => setFilterState('activo')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-              filterState === 'activo' ? 'bg-emerald-600 text-white' : 'bg-muted text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Activos
-          </button>
-          <button
-            onClick={() => setFilterState('suspendido_pago')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-              filterState === 'suspendido_pago' ? 'bg-amber-600 text-white' : 'bg-muted text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Falta de Pago
-          </button>
-          <button
-            onClick={() => setFilterState('bloqueado_plataforma')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all ${
-              filterState === 'bloqueado_plataforma' ? 'bg-red-600 text-white' : 'bg-muted text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Kill-Switch Plataforma
-          </button>
-        </div>
-      </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={filterState === 'todos' ? 'default' : 'outline'}
+              onClick={() => setFilterState('todos')}
+            >
+              Todos ({tenants.length})
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={filterState === 'activo' ? 'default' : 'outline'}
+              onClick={() => setFilterState('activo')}
+            >
+              Activos
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={filterState === 'suspendido_pago' ? 'default' : 'outline'}
+              onClick={() => setFilterState('suspendido_pago')}
+            >
+              Falta de pago
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={filterState === 'bloqueado_plataforma' ? 'default' : 'outline'}
+              onClick={() => setFilterState('bloqueado_plataforma')}
+            >
+              Kill-Switch
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
 
-      {/* TABLA PRINCIPAL DE NEGOCIOS (TENANTS) */}
-      <div className="bg-card border border-border rounded-xl overflow-hidden shadow-sm">
-        <div className="px-6 py-4 border-b border-border flex items-center justify-between">
-          <h2 className="text-sm font-bold text-foreground uppercase tracking-wider flex items-center gap-2">
-            <Store size={18} className="text-primary" />
-            <span>Directorio de Negocios y Suscripciones SaaS</span>
+      {/* DIRECTORIO DE NEGOCIOS */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
+            <Store className="size-4 text-primary" aria-hidden="true" />
+            <span>Directorio de negocios y suscripciones</span>
           </h2>
-          <span className="text-xs text-muted-foreground font-semibold">{tenantsFiltrados.length} resultados</span>
+          <span className="text-xs font-medium text-muted-foreground tabular">
+            {tenantsFiltrados.length} resultados
+          </span>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-muted text-[11px] font-bold text-muted-foreground uppercase tracking-wider border-b border-border">
-                <th className="py-3.5 px-6">Negocio / Slug</th>
-                <th className="py-3.5 px-4">Administrador</th>
-                <th className="py-3.5 px-4">Plan SaaS</th>
-                <th className="py-3.5 px-4">Estado Suscripción</th>
-                <th className="py-3.5 px-4">Métricas Mes</th>
-                <th className="py-3.5 px-6 text-right">Acciones de Plataforma</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border text-xs font-medium">
-              {loading ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-muted-foreground">
-                    <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-primary" />
-                    <span>Cargando datos de la plataforma...</span>
-                  </td>
-                </tr>
-              ) : tenantsFiltrados.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-muted-foreground">
-                    No se encontraron negocios con los criterios seleccionados.
-                  </td>
-                </tr>
-              ) : (
-                tenantsFiltrados.map((t) => (
-                  <tr key={t.id} className="hover:bg-muted/60 transition-colors">
-                    {/* Columna 1: Negocio */}
-                    <td className="py-4 px-6">
-                      <a
+        {loading ? (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm text-muted-foreground">Cargando negocios...</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </CardContent>
+          </Card>
+        ) : tenantsFiltrados.length === 0 ? (
+          <EmptyState
+            icon={<Store />}
+            title="No se encontraron negocios"
+            description="No hay negocios que coincidan con los criterios de búsqueda o filtro seleccionados."
+          />
+        ) : (
+          <Table mobileCards>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Negocio / Slug</TableHead>
+                <TableHead>Administrador</TableHead>
+                <TableHead>Plan SaaS</TableHead>
+                <TableHead>Estado suscripción</TableHead>
+                <TableHead>Métricas mes</TableHead>
+                <TableHead className="text-right">Acciones</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {tenantsFiltrados.map((t) => (
+                <TableRow key={t.id}>
+                  <TableCell label="Negocio">
+                    <div className="space-y-0.5">
+                      <Link
                         href={`/super-admin/tenants/${t.id}`}
-                        className="font-bold text-foreground text-sm hover:text-primary transition-colors flex items-center gap-1.5"
+                        className="font-semibold text-foreground hover:text-primary transition-colors inline-flex items-center gap-1.5"
                       >
                         <span>{t.nombreComercial}</span>
-                        <ExternalLink size={12} className="text-outline" />
-                      </a>
-                      <div className="text-[11px] font-mono text-muted-foreground">{t.slug}</div>
-                    </td>
+                        <ExternalLink className="size-3.5 text-outline" aria-hidden="true" />
+                      </Link>
+                      <div className="text-xs font-mono text-muted-foreground">{t.slug}</div>
+                    </div>
+                  </TableCell>
 
-                    {/* Columna 2: Admin */}
-                    <td className="py-4 px-4">
-                      <div className="text-foreground font-semibold">{t.adminNombre}</div>
-                      <div className="text-[11px] text-muted-foreground">{t.adminEmail}</div>
-                    </td>
+                  <TableCell label="Administrador">
+                    <div className="space-y-0.5">
+                      <div className="font-medium text-foreground">{t.adminNombre}</div>
+                      <div className="text-xs text-muted-foreground break-all">{t.adminEmail}</div>
+                    </div>
+                  </TableCell>
 
-                    {/* Columna 3: Plan */}
-                    <td className="py-4 px-4">
-                      <select
-                        value={t.planSuscripcion}
-                        disabled={actionLoading === t.id || planesLoading}
-                        onChange={(e) => handleCambiarPlan(t.id, e.target.value as PlanId)}
-                        className="bg-background border border-border rounded-lg text-xs px-2.5 py-1 font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
-                      >
-                        {/* Catálogo desde GET /super-admin/planes. Si la carga falla, se deja
-                            al menos el plan actual del tenant para no mostrar un select vacío
-                            ni cambiarle el plan sin querer al primer submit. */}
-                        {planes.length > 0 ? (
-                          planes.map((plan) => (
-                            <option key={plan.id} value={plan.id}>
-                              {etiquetaPlanCorta(plan)}
-                            </option>
-                          ))
-                        ) : (
-                          <option value={t.planSuscripcion}>{t.planSuscripcion}</option>
-                        )}
-                      </select>
-                    </td>
+                  <TableCell label="Plan SaaS">
+                    <Select
+                      aria-label={`Plan de ${t.nombreComercial}`}
+                      value={t.planSuscripcion}
+                      disabled={actionLoading === t.id || planesLoading}
+                      onChange={(e) => solicitarCambioPlan(t, e.target.value as PlanId)}
+                      containerClassName="min-w-[165px] max-w-full"
+                      className="text-sm font-medium"
+                    >
+                      {/* Catálogo desde GET /super-admin/planes. Si la carga falla, se deja
+                          al menos el plan actual del tenant para no mostrar un select vacío
+                          ni cambiarle el plan sin querer al primer submit. */}
+                      {planes.length > 0 ? (
+                        planes.map((plan) => (
+                          <option key={plan.id} value={plan.id}>
+                            {etiquetaPlanCorta(plan)}
+                          </option>
+                        ))
+                      ) : (
+                        <option value={t.planSuscripcion}>{t.planSuscripcion}</option>
+                      )}
+                    </Select>
+                  </TableCell>
 
-                    {/* Columna 4: Estado Suscripción */}
-                    <td className="py-4 px-4">
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={t.estadoBarberia}
-                          disabled={actionLoading === t.id}
-                          onChange={(e) => handleCambiarEstado(t.id, e.target.value as EstadoTenant)}
-                          className={`border rounded-lg text-xs px-2.5 py-1 font-extrabold focus:outline-none cursor-pointer ${
-                            t.estadoBarberia === 'activo'
-                              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600'
-                              : t.estadoBarberia === 'suspendido_pago'
-                              ? 'bg-amber-500/10 border-amber-500/30 text-amber-600'
-                              : 'bg-red-500/10 border-red-500/30 text-red-600'
-                          }`}
-                        >
-                          <option value="activo">Activo</option>
-                          <option value="suspendido_pago">Suspendido por Pago</option>
-                          <option value="cancelado">Cancelado</option>
-                        </select>
-
-                        {t.bloqueadoPorPlataforma && (
-                          <span className="px-2 py-0.5 bg-red-600/10 border border-red-500/30 text-red-600 text-[10px] font-black rounded-md uppercase tracking-wider">
-                            KILL-SWITCH
-                          </span>
-                        )}
-                      </div>
-                    </td>
-
-                    {/* Columna 5: Métricas Mes */}
-                    <td className="py-4 px-4 space-y-0.5">
-                      <div className="font-bold text-foreground">${t.totalFacturadoMes.toFixed(2)}</div>
-                      <div className="text-[11px] text-muted-foreground">{t.totalCitasMes} citas · {t.totalEmpleados} empleados</div>
-                    </td>
-
-                    {/* Columna 6: Acciones de Plataforma */}
-                    <td className="py-4 px-6 text-right space-x-2">
-                      <button
-                        onClick={() => handleToggleKillSwitch(t.id, t.bloqueadoPorPlataforma)}
+                  <TableCell label="Estado">
+                    <div className="flex flex-wrap items-center justify-end md:justify-start gap-2">
+                      <Select
+                        aria-label={`Estado de ${t.nombreComercial}`}
+                        value={t.estadoBarberia}
                         disabled={actionLoading === t.id}
-                        className={`p-2 rounded-lg transition-all ${
-                          t.bloqueadoPorPlataforma
-                            ? 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 border border-emerald-500/30'
-                            : 'bg-red-500/10 hover:bg-red-500/20 text-red-600 border border-red-500/30'
-                        }`}
-                        title={t.bloqueadoPorPlataforma ? 'Descongelar Negocio' : 'Kill Switch de Emergencia'}
+                        onChange={(e) => solicitarCambioEstado(t, e.target.value as EstadoTenant)}
+                        containerClassName="w-auto min-w-[175px]"
+                        className={cn(
+                          'text-sm font-semibold',
+                          t.estadoBarberia === 'activo'
+                            ? 'border-success-border bg-success-soft text-success'
+                            : t.estadoBarberia === 'suspendido_pago'
+                              ? 'border-warning-border bg-warning-soft text-warning'
+                              : 'border-destructive-border bg-destructive-soft text-destructive',
+                        )}
                       >
-                        <Power size={16} />
-                      </button>
+                        <option value="activo">Activo</option>
+                        <option value="suspendido_pago">Suspendido por Pago</option>
+                        <option value="cancelado">Cancelado</option>
+                      </Select>
+
+                      {t.bloqueadoPorPlataforma && (
+                        <Badge variant="destructive" dot>
+                          Kill-Switch
+                        </Badge>
+                      )}
+                    </div>
+                  </TableCell>
+
+                  <TableCell label="Métricas mes">
+                    <div className="space-y-0.5 tabular">
+                      <div className="font-semibold text-foreground">
+                        ${t.totalFacturadoMes.toFixed(2)}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {t.totalCitasMes} citas · {t.totalEmpleados} empleados
+                      </div>
+                    </div>
+                  </TableCell>
+
+                  <TableCell label="Acciones" className="md:text-right">
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant={t.bloqueadoPorPlataforma ? 'outline' : 'destructive-soft'}
+                        onClick={() => solicitarToggleKillSwitch(t)}
+                        disabled={actionLoading === t.id}
+                        aria-label={
+                          t.bloqueadoPorPlataforma
+                            ? `Descongelar ${t.nombreComercial}`
+                            : `Activar Kill-Switch para ${t.nombreComercial}`
+                        }
+                        title={
+                          t.bloqueadoPorPlataforma
+                            ? 'Descongelar negocio'
+                            : 'Kill-Switch de emergencia'
+                        }
+                      >
+                        <Power aria-hidden="true" />
+                      </Button>
 
                       <a
                         href={`/${t.slug}/admin`}
                         target="_blank"
                         rel="noreferrer"
-                        className="p-2 inline-flex bg-muted hover:bg-accent text-foreground rounded-lg transition-colors"
-                        title="Inspeccionar Negocio (Solo lectura)"
+                        className={buttonVariants({ variant: 'outline', size: 'icon-sm' })}
+                        aria-label={`Inspeccionar ${t.nombreComercial}`}
+                        title="Inspeccionar negocio (solo lectura)"
                       >
-                        <ExternalLink size={16} />
+                        <ExternalLink aria-hidden="true" />
                       </a>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </div>
 
       <CrearNegocioModal
         isOpen={modalCrearOpen}
         onClose={() => setModalCrearOpen(false)}
         onSuccess={loadTenants}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDialogConfig && pendingAction)}
+        onOpenChange={(open) => {
+          if (!open && !actionLoading) setPendingAction(null);
+        }}
+        title={confirmDialogConfig?.title ?? ''}
+        description={confirmDialogConfig?.description}
+        confirmLabel={confirmDialogConfig?.confirmLabel}
+        variant={confirmDialogConfig?.variant}
+        loading={Boolean(pendingAction && actionLoading === pendingAction.tenant.id)}
+        onConfirm={ejecutarAccionConfirmada}
       />
     </div>
   );
