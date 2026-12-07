@@ -10,12 +10,19 @@ import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 
+export interface PlanDistribucion {
+  planId: string;
+  nombre: string;
+  cantidad: number;
+}
+
 export interface BusinessMetrics {
   nuevasMes: number;
   nuevasSemana: number;
   canceladasMes: number;
-  barberiasBasico: number;
-  barberiasPremium: number;
+  barberiasBasico?: number;
+  barberiasPremium?: number;
+  distribucionPlanes?: PlanDistribucion[];
   barberiasEnRiesgo: Array<{
     id: string;
     nombreComercial: string;
@@ -25,6 +32,20 @@ export interface BusinessMetrics {
     ultimaCitaFecha: string | null;
     motivos: string[];
   }>;
+}
+
+const PLAN_SEGMENT_COLORS = [
+  'var(--chart-4)',
+  'var(--chart-2)',
+  'var(--chart-1)',
+  'var(--chart-3)',
+  'var(--chart-5)',
+];
+
+function etiquetaPlanResumida(plan: PlanDistribucion): string {
+  const sinParentesis = plan.nombre.replace(/\s*\(.*\)\s*$/, '').trim();
+  const sinPrefijo = sinParentesis.replace(/^Plan\s+/i, '').trim();
+  return sinPrefijo || plan.planId;
 }
 
 export default function NegociosEnRiesgoCard() {
@@ -56,9 +77,14 @@ export default function NegociosEnRiesgoCard() {
 
   if (!metrics) return null;
 
-  const totalPlanes = metrics.barberiasBasico + metrics.barberiasPremium;
-  const pctBasico = totalPlanes > 0 ? (metrics.barberiasBasico / totalPlanes) * 100 : 50;
-  const pctPremium = totalPlanes > 0 ? (metrics.barberiasPremium / totalPlanes) * 100 : 50;
+  const planesDistribucion: PlanDistribucion[] =
+    metrics.distribucionPlanes !== undefined
+      ? metrics.distribucionPlanes
+      : [
+          { planId: 'basico', nombre: 'Básico', cantidad: metrics.barberiasBasico ?? 0 },
+          { planId: 'premium', nombre: 'Premium', cantidad: metrics.barberiasPremium ?? 0 },
+        ];
+  const totalPlanes = planesDistribucion.reduce((acc, p) => acc + p.cantidad, 0);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -92,21 +118,49 @@ export default function NegociosEnRiesgoCard() {
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-medium text-muted-foreground">Distribución de planes</span>
               <span className="text-foreground font-semibold tabular">
-                {metrics.barberiasBasico} Básico · {metrics.barberiasPremium} Premium
+                {totalPlanes} {totalPlanes === 1 ? 'activo' : 'activos'}
               </span>
             </div>
             <div className="w-full bg-border h-2 rounded-full overflow-hidden flex">
-              <div
-                className="bg-zinc-400 dark:bg-zinc-500 h-full transition-all"
-                style={{ width: `${pctBasico}%` }}
-                title="Plan Básico"
-              />
-              <div
-                className="bg-primary h-full transition-all"
-                style={{ width: `${pctPremium}%` }}
-                title="Plan Premium"
-              />
+              {totalPlanes > 0
+                ? planesDistribucion.map((plan, idx) => {
+                    if (plan.cantidad <= 0) return null;
+                    return (
+                      <div
+                        key={plan.planId}
+                        className="h-full transition-all"
+                        style={{
+                          width: `${(plan.cantidad / totalPlanes) * 100}%`,
+                          backgroundColor: PLAN_SEGMENT_COLORS[idx % PLAN_SEGMENT_COLORS.length],
+                        }}
+                        title={`${plan.nombre}: ${plan.cantidad}`}
+                      />
+                    );
+                  })
+                : null}
             </div>
+            {planesDistribucion.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                {planesDistribucion.map((plan, idx) => (
+                  <span
+                    key={plan.planId}
+                    className="inline-flex items-center gap-1.5 text-muted-foreground tabular"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-2 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: PLAN_SEGMENT_COLORS[idx % PLAN_SEGMENT_COLORS.length],
+                      }}
+                    />
+                    <span className="font-semibold text-foreground">{plan.cantidad}</span>
+                    <span>{etiquetaPlanResumida(plan)}</span>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">Sin planes configurados.</p>
+            )}
           </div>
         </CardContent>
       </Card>

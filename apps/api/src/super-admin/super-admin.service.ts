@@ -958,12 +958,18 @@ FECHA: ${new Date().toISOString()}
       motivoRiesgo: string[] | string | null;
       ultimaCitaAt: Date | string | null;
     };
+    type PlanDistribucionRaw = {
+      planId: string;
+      nombre: string;
+      cantidad: number | string;
+    };
     type BusinessMetricsRow = {
       barberias_nuevas_mes: number | string | null;
       barberias_nuevas_semana: number | string | null;
       canceladas_mes: number | string | null;
       plan_basico_count: number | string | null;
       plan_premium_count: number | string | null;
+      distribucion_planes?: PlanDistribucionRaw[] | null;
       barberias_en_riesgo: BarberiaEnRiesgoRaw[] | null;
     };
     const result = await this.db.execute<BusinessMetricsRow>(
@@ -971,12 +977,25 @@ FECHA: ${new Date().toISOString()}
     );
     const row = result.rows[0];
     if (!row) return null;
+    const barberiasBasico = Number(row.plan_basico_count || 0);
+    const barberiasPremium = Number(row.plan_premium_count || 0);
+    const distribucionPlanes = Array.isArray(row.distribucion_planes)
+      ? row.distribucion_planes.map((plan) => ({
+          planId: plan.planId,
+          nombre: plan.nombre,
+          cantidad: Number(plan.cantidad || 0),
+        }))
+      : [
+          { planId: 'basico', nombre: 'Básico', cantidad: barberiasBasico },
+          { planId: 'premium', nombre: 'Premium', cantidad: barberiasPremium },
+        ];
     return {
       nuevasMes: Number(row.barberias_nuevas_mes || 0),
       nuevasSemana: Number(row.barberias_nuevas_semana || 0),
       canceladasMes: Number(row.canceladas_mes || 0),
-      barberiasBasico: Number(row.plan_basico_count || 0),
-      barberiasPremium: Number(row.plan_premium_count || 0),
+      barberiasBasico,
+      barberiasPremium,
+      distribucionPlanes,
       barberiasEnRiesgo: (row.barberias_en_riesgo || []).map((b) => ({
         id: b.id,
         nombreComercial: b.nombreComercial,

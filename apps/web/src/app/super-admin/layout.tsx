@@ -22,32 +22,40 @@ export default function SuperAdminLayout({ children }: { children: ReactNode }) 
   // Gate del wizard de primer arranque: antes, /super-admin/setup/status solo se consultaba
   // desde login/page.tsx y setup/page.tsx — navegar directo a /super-admin (o cualquier ruta
   // bajo el shell) con la plataforma sin ningún SuperAdmin creado no redirigía a /setup, quedaba
-  // a merced del fallo 401/403 de cada fetch individual de cada página. Se chequea una sola vez
-  // por montaje (guard con useRef, mismo patrón que useAdminAuth.ts) para no repetir la consulta
-  // en cada navegación dentro del shell.
+  // a merced del fallo 401/403 de cada fetch individual de cada página. Solo marcamos la
+  // verificación como completa cuando `necesitaSetup === false`: si redirigió a /super-admin/setup,
+  // al volver tras completar el wizard debe re-consultar y apagar el skeleton sin recarga manual.
   const [checkingSetup, setCheckingSetup] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const setupChecked = useRef(false);
+  const setupVerified = useRef(false);
 
   useEffect(() => {
     // En las pantallas de login/setup el render retorna antes de leer `checkingSetup`
     // (ver el early return de abajo), así que no hace falta apagarlo acá: hacerlo solo
     // provocaba un render en cascada.
-    if (isAuthScreen || setupChecked.current) return;
-    setupChecked.current = true;
+    if (isAuthScreen || setupVerified.current) return;
+
+    let cancelled = false;
 
     fetchApi<{ necesitaSetup: boolean }>('/super-admin/setup/status')
       .then((res) => {
+        if (cancelled) return;
         if (res.necesitaSetup) {
           router.push('/super-admin/setup');
         } else {
+          setupVerified.current = true;
           setCheckingSetup(false);
         }
       })
       .catch((err) => {
+        if (cancelled) return;
         console.error('Error verificando status de setup:', err);
         setCheckingSetup(false);
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, [isAuthScreen, router]);
 
   useEffect(() => {

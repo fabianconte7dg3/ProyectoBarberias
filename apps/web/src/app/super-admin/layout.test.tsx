@@ -53,4 +53,45 @@ describe('SuperAdminLayout', () => {
       expect(screen.queryByRole('dialog', { name: 'Menú de Super Admin' })).toBeNull();
     });
   });
+
+  it('tras completar /super-admin/setup vuelve a verificar status y renderiza el panel sin quedar en skeleton', async () => {
+    mockedFetchApi
+      .mockResolvedValueOnce({ necesitaSetup: true })
+      .mockResolvedValueOnce({ necesitaSetup: false });
+
+    const { container, rerender } = render(
+      <SuperAdminLayout>
+        <div>Dashboard SuperAdmin</div>
+      </SuperAdminLayout>,
+    );
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith('/super-admin/setup');
+    });
+    expect(screen.queryByText('Dashboard SuperAdmin')).toBeNull();
+    expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+
+    // Simula la navegación al asistente de setup
+    currentPathname = '/super-admin/setup';
+    rerender(
+      <SuperAdminLayout>
+        <div>Wizard de Setup</div>
+      </SuperAdminLayout>,
+    );
+    expect(screen.getByText('Wizard de Setup')).toBeTruthy();
+
+    // Simula router.push('/super-admin') al completar el setup
+    currentPathname = '/super-admin';
+    rerender(
+      <SuperAdminLayout>
+        <div>Dashboard SuperAdmin</div>
+      </SuperAdminLayout>,
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText('Dashboard SuperAdmin')).not.toBeNull();
+    });
+    expect(mockedFetchApi).toHaveBeenCalledTimes(2);
+    expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBe(0);
+  });
 });
