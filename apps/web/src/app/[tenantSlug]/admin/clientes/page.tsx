@@ -49,6 +49,8 @@ import {
 } from '@/components/ui/dialog';
 import { ToastProvider, useToast } from '@/components/ui/toast';
 
+const CLIENTES_PAGE_SIZE = 25;
+
 interface Cliente {
   id: string;
   telefonoWhatsapp: string;
@@ -73,9 +75,10 @@ function AdminClientesContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Filtros
+  // Filtros y paginación por tramos
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroMkt, setFiltroMkt] = useState<'todos' | 'ley81' | 'strikes' | 'bloqueados'>('todos');
+  const [visibleCount, setVisibleCount] = useState(CLIENTES_PAGE_SIZE);
 
   // Modal Crear Cliente
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -198,6 +201,16 @@ function AdminClientesContent() {
     }
   };
 
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value);
+    setVisibleCount(CLIENTES_PAGE_SIZE);
+  };
+
+  const handleFiltroChange = (filtro: 'todos' | 'ley81' | 'strikes' | 'bloqueados') => {
+    setFiltroMkt(filtro);
+    setVisibleCount(CLIENTES_PAGE_SIZE);
+  };
+
   const filteredClientes = clientesList.filter((c) => {
     const search = searchTerm.toLowerCase();
     const matchesSearch =
@@ -213,6 +226,9 @@ function AdminClientesContent() {
 
     return true;
   });
+
+  const visibleClientes = filteredClientes.slice(0, visibleCount);
+  const hayMasClientes = visibleClientes.length < filteredClientes.length;
 
   const totalClientes = clientesList.length;
   const optInMktCount = clientesList.filter((c) => c.aceptaMarketing).length;
@@ -317,7 +333,7 @@ function AdminClientesContent() {
                   <Input
                     type="text"
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={(e) => handleSearchChange(e.target.value)}
                     placeholder="Buscar por nombre, WhatsApp o email..."
                     aria-label="Buscar clientes"
                     leadingIcon={<Search />}
@@ -325,7 +341,7 @@ function AdminClientesContent() {
                       searchTerm ? (
                         <button
                           type="button"
-                          onClick={() => setSearchTerm('')}
+                          onClick={() => handleSearchChange('')}
                           aria-label="Limpiar búsqueda"
                           className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-hover hover:text-foreground cursor-pointer"
                         >
@@ -341,7 +357,7 @@ function AdminClientesContent() {
                     type="button"
                     size="sm"
                     variant={filtroMkt === 'todos' ? 'default' : 'outline'}
-                    onClick={() => setFiltroMkt('todos')}
+                    onClick={() => handleFiltroChange('todos')}
                   >
                     Todos ({totalClientes})
                   </Button>
@@ -349,7 +365,7 @@ function AdminClientesContent() {
                     type="button"
                     size="sm"
                     variant={filtroMkt === 'ley81' ? 'default' : 'outline'}
-                    onClick={() => setFiltroMkt('ley81')}
+                    onClick={() => handleFiltroChange('ley81')}
                   >
                     Opt-In Ley 81 ({optInMktCount})
                   </Button>
@@ -357,7 +373,7 @@ function AdminClientesContent() {
                     type="button"
                     size="sm"
                     variant={filtroMkt === 'strikes' ? 'default' : 'outline'}
-                    onClick={() => setFiltroMkt('strikes')}
+                    onClick={() => handleFiltroChange('strikes')}
                   >
                     Con ausencias ({clientesStrikesCount})
                   </Button>
@@ -365,7 +381,7 @@ function AdminClientesContent() {
                     type="button"
                     size="sm"
                     variant={filtroMkt === 'bloqueados' ? 'default' : 'outline'}
-                    onClick={() => setFiltroMkt('bloqueados')}
+                    onClick={() => handleFiltroChange('bloqueados')}
                   >
                     Bloqueados
                   </Button>
@@ -401,6 +417,7 @@ function AdminClientesContent() {
                       onClick={() => {
                         setSearchTerm('');
                         setFiltroMkt('todos');
+                        setVisibleCount(CLIENTES_PAGE_SIZE);
                       }}
                     >
                       Limpiar filtros
@@ -409,6 +426,7 @@ function AdminClientesContent() {
                 }
               />
             ) : (
+              <>
               <Table mobileCards>
                 <TableHeader>
                   <TableRow>
@@ -423,7 +441,7 @@ function AdminClientesContent() {
                 </TableHeader>
 
                 <TableBody>
-                  {filteredClientes.map((c) => {
+                  {visibleClientes.map((c) => {
                     const cleanPhone = c.telefonoWhatsapp.replace(/[^0-9]/g, '');
                     const displayName = c.nombreCompleto || 'Cliente Registrado';
 
@@ -568,6 +586,28 @@ function AdminClientesContent() {
                   })}
                 </TableBody>
               </Table>
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+                <p className="text-xs text-muted-foreground tabular">
+                  Mostrando {visibleClientes.length} de {filteredClientes.length}{' '}
+                  {filteredClientes.length === 1 ? 'cliente' : 'clientes'}
+                </p>
+                {hayMasClientes && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setVisibleCount((prev) => prev + CLIENTES_PAGE_SIZE)}
+                  >
+                    Mostrar más (
+                    {Math.min(
+                      CLIENTES_PAGE_SIZE,
+                      filteredClientes.length - visibleClientes.length,
+                    )}
+                    )
+                  </Button>
+                )}
+              </div>
+              </>
             )}
           </>
         )}

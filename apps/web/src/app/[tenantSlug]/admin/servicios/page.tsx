@@ -80,8 +80,9 @@ export default function AdminServiciosPage() {
   const [formPrecio, setFormPrecio] = useState('15.00');
   const [modalError, setModalError] = useState('');
 
-  // Modal Nuevo Combo
-  const [isNuevoComboOpen, setIsNuevoComboOpen] = useState(false);
+  // Modal Crear / Editar Combo
+  const [isComboModalOpen, setIsComboModalOpen] = useState(false);
+  const [editingComboId, setEditingComboId] = useState<string | null>(null);
   const [comboNombre, setComboNombre] = useState('');
   const [comboPrecioTotal, setComboPrecioTotal] = useState('');
   const [comboDuracion, setComboDuracion] = useState('');
@@ -186,6 +187,32 @@ export default function AdminServiciosPage() {
     }
   };
 
+  const handleOpenComboModal = (combo?: Combo) => {
+    setComboError('');
+    if (combo) {
+      setEditingComboId(combo.id);
+      setComboNombre(combo.nombre);
+      setComboPrecioTotal(Number(combo.precioTotal).toFixed(2));
+      setComboDuracion(
+        combo.duracionAjustadaMinutos != null ? String(combo.duracionAjustadaMinutos) : '',
+      );
+      const seleccion: Record<string, string> = {};
+      [...combo.servicios]
+        .sort((a, b) => a.orden - b.orden)
+        .forEach((cs) => {
+          seleccion[cs.servicioId] = Number(cs.precioAsignado).toFixed(2);
+        });
+      setComboServiciosSel(seleccion);
+    } else {
+      setEditingComboId(null);
+      setComboNombre('');
+      setComboPrecioTotal('');
+      setComboDuracion('');
+      setComboServiciosSel({});
+    }
+    setIsComboModalOpen(true);
+  };
+
   const toggleComboServicio = (servicioId: string, precioBase: string) => {
     setComboServiciosSel((prev) => {
       const next = { ...prev };
@@ -198,14 +225,50 @@ export default function AdminServiciosPage() {
     });
   };
 
-  const handleCrearCombo = async (e: React.FormEvent) => {
+  const handleGuardarCombo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
+
+    const nombreTrim = comboNombre.trim();
+    if (!nombreTrim) {
+      setComboError('El nombre del combo es obligatorio.');
+      return;
+    }
+
+    const precioTotalNum = parseFloat(comboPrecioTotal);
+    if (!Number.isFinite(precioTotalNum) || precioTotalNum < 0) {
+      setComboError('El precio total del combo debe ser mayor o igual a 0.');
+      return;
+    }
+
+    const duracionTrim = comboDuracion.trim();
+    const duracionNum = duracionTrim ? parseInt(duracionTrim, 10) : null;
+    if (duracionTrim && (duracionNum === null || !Number.isFinite(duracionNum) || duracionNum < 1)) {
+      setComboError('La duración ajustada debe ser de al menos 1 minuto.');
+      return;
+    }
 
     const serviciosSeleccionados = Object.entries(comboServiciosSel);
     if (serviciosSeleccionados.length < 2) {
       setComboError(`Un combo necesita al menos 2 ${terminologiaServicio.toLowerCase()}s.`);
       return;
+    }
+
+    const serviciosPayload: { servicioId: string; orden: number; precioAsignado: number }[] = [];
+    for (let idx = 0; idx < serviciosSeleccionados.length; idx += 1) {
+      const [servicioId, precioAsignadoStr] = serviciosSeleccionados[idx];
+      const precioAsignado = parseFloat(precioAsignadoStr);
+      if (!Number.isFinite(precioAsignado) || precioAsignado < 0) {
+        setComboError(
+          `Cada ${terminologiaServicio.toLowerCase()} del combo debe tener un precio asignado válido.`,
+        );
+        return;
+      }
+      serviciosPayload.push({
+        servicioId,
+        orden: idx,
+        precioAsignado,
+      });
     }
 
     setSaving(true);
@@ -214,30 +277,40 @@ export default function AdminServiciosPage() {
     setSuccessMsg('');
 
     try {
-      await fetchApi('/combos', {
-        method: 'POST',
-        body: JSON.stringify({
-          nombre: comboNombre,
-          precioTotal: parseFloat(comboPrecioTotal),
-          ...(comboDuracion && { duracionAjustadaMinutos: parseInt(comboDuracion, 10) }),
-          servicios: serviciosSeleccionados.map(([servicioId, precioAsignado], idx) => ({
-            servicioId,
-            orden: idx,
-            precioAsignado: parseFloat(precioAsignado),
-          })),
-        }),
-      });
+      if (editingComboId) {
+        await fetchApi(`/combos/${editingComboId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            nombre: nombreTrim,
+            precioTotal: precioTotalNum,
+            duracionAjustadaMinutos: duracionNum,
+            servicios: serviciosPayload,
+          }),
+        });
+        setSuccessMsg('Combo actualizado con éxito.');
+      } else {
+        await fetchApi('/combos', {
+          method: 'POST',
+          body: JSON.stringify({
+            nombre: nombreTrim,
+            precioTotal: precioTotalNum,
+            ...(duracionNum !== null && { duracionAjustadaMinutos: duracionNum }),
+            servicios: serviciosPayload,
+          }),
+        });
+        setSuccessMsg('Combo creado con éxito.');
+      }
 
-      setSuccessMsg('Combo creado con éxito.');
-      setIsNuevoComboOpen(false);
+      setIsComboModalOpen(false);
+      setEditingComboId(null);
       setComboNombre('');
       setComboPrecioTotal('');
       setComboDuracion('');
       setComboServiciosSel({});
       loadData();
     } catch (err) {
-      console.error('Error creando combo:', err);
-      setComboError(mensajeDeError(err) || 'Error al crear el combo.');
+      console.error('Error guardando combo:', err);
+      setComboError(mensajeDeError(err) || 'Error al guardar el combo.');
     } finally {
       setSaving(false);
     }
@@ -263,6 +336,7 @@ export default function AdminServiciosPage() {
 
   const serviciosActivos = servicios.filter((s) => s.activo);
   const serviciosInactivos = servicios.filter((s) => !s.activo);
+  const serviciosParaCombo = servicios.filter((s) => s.activo || s.id in comboServiciosSel);
 
   const serviciosVisibles = servicios
     .filter((s) => (s.activo ? mostrarActivos : mostrarInactivos))
@@ -447,13 +521,7 @@ export default function AdminServiciosPage() {
               </CardDescription>
             </div>
             <CardAction>
-              <Button
-                size="sm"
-                onClick={() => {
-                  setComboError('');
-                  setIsNuevoComboOpen(true);
-                }}
-              >
+              <Button size="sm" onClick={() => handleOpenComboModal()}>
                 <Plus aria-hidden="true" />
                 <span>Nuevo Combo</span>
               </Button>
@@ -494,7 +562,16 @@ export default function AdminServiciosPage() {
                         ${Number(c.precioTotal).toFixed(2)}
                       </TableCell>
                       <TableCell label="Acciones">
-                        <div className="flex justify-end">
+                        <div className="flex items-center justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            aria-label={`Editar combo ${c.nombre}`}
+                            onClick={() => handleOpenComboModal(c)}
+                          >
+                            <Edit aria-hidden="true" />
+                            <span>Editar</span>
+                          </Button>
                           <Button
                             variant="ghost"
                             size="icon-sm"
@@ -583,12 +660,13 @@ export default function AdminServiciosPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Modal Nuevo Combo */}
+      {/* Modal Crear / Editar Combo */}
       <Dialog
-        open={isNuevoComboOpen}
+        open={isComboModalOpen}
         onOpenChange={(open) => {
-          setIsNuevoComboOpen(open);
+          setIsComboModalOpen(open);
           if (!open) {
+            setEditingComboId(null);
             setComboError('');
             setComboServiciosSel({});
           }
@@ -596,14 +674,18 @@ export default function AdminServiciosPage() {
       >
         <DialogContent size="md">
           <DialogHeader>
-            <DialogTitle>Nuevo Combo de {terminologiaServicio}s</DialogTitle>
+            <DialogTitle>
+              {editingComboId
+                ? `Editar Combo de ${terminologiaServicio}s`
+                : `Nuevo Combo de ${terminologiaServicio}s`}
+            </DialogTitle>
             <DialogDescription>
               Selecciona al menos 2 {terminologiaServicio.toLowerCase()}s y ajusta el precio
               asignado a cada uno.
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleCrearCombo} className="flex flex-col flex-1 min-h-0">
+          <form onSubmit={handleGuardarCombo} className="flex flex-col flex-1 min-h-0">
             <DialogBody className="space-y-4">
               {comboError && (
                 <Alert variant="destructive" onDismiss={() => setComboError('')}>
@@ -641,7 +723,7 @@ export default function AdminServiciosPage() {
                 <Field label="Duración ajustada (min, opcional)">
                   <Input
                     type="number"
-                    min={5}
+                    min={1}
                     placeholder="Ej. 45"
                     value={comboDuracion}
                     onChange={(e) => setComboDuracion(e.target.value)}
@@ -655,7 +737,7 @@ export default function AdminServiciosPage() {
                   {terminologiaServicio}s incluidos (mínimo 2):
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {serviciosActivos.map((s) => {
+                  {serviciosParaCombo.map((s) => {
                     const seleccionado = s.id in comboServiciosSel;
                     return (
                       <div
@@ -675,11 +757,17 @@ export default function AdminServiciosPage() {
                         />
                         <span className="flex-1 min-w-0 truncate text-xs font-medium">
                           {s.nombre}
+                          {!s.activo && (
+                            <span className="ml-1 text-[11px] text-muted-foreground">
+                              (Inactivo)
+                            </span>
+                          )}
                         </span>
                         {seleccionado && (
                           <input
                             type="number"
                             step="0.50"
+                            min={0}
                             aria-label={`Precio asignado para ${s.nombre}`}
                             value={comboServiciosSel[s.id]}
                             onChange={(e) =>
@@ -703,14 +791,15 @@ export default function AdminServiciosPage() {
                 type="button"
                 variant="outline"
                 onClick={() => {
-                  setIsNuevoComboOpen(false);
+                  setIsComboModalOpen(false);
+                  setEditingComboId(null);
                   setComboServiciosSel({});
                 }}
               >
                 Cancelar
               </Button>
               <Button type="submit" loading={saving}>
-                Guardar Combo
+                {editingComboId ? 'Guardar cambios' : 'Guardar Combo'}
               </Button>
             </DialogFooter>
           </form>

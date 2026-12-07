@@ -103,4 +103,54 @@ describe('AdminClientesPage', () => {
     expect(alertSpy).not.toHaveBeenCalled();
     alertSpy.mockRestore();
   });
+
+  it('muestra la lista por tramos con "Mostrar más" sin perder búsqueda, filtros ni totales', async () => {
+    const muchosClientes = Array.from({ length: 30 }, (_, i) => ({
+      id: `cli-${i + 1}`,
+      telefonoWhatsapp: `+5076000${String(i + 1).padStart(4, '0')}`,
+      nombreCompleto: `Cliente Número ${String(i + 1).padStart(2, '0')}`,
+      emailFacturacion: i === 29 ? 'ultimo@test.local' : null,
+      notasPreferencia: null,
+      totalAsistencias: i + 1,
+      ausenciasStrikes: i === 28 ? 2 : 0,
+      totalGastado: i === 29 ? 100 : 10,
+      bloqueado: false,
+      aceptaMarketing: i % 2 === 0,
+      createdAt: '2026-11-01T10:00:00Z',
+    }));
+    mockFetchApi.mockResolvedValue(muchosClientes);
+
+    render(<AdminClientesPage />);
+
+    // Primer tramo: 25 visibles, cliente 26 y 30 aún no renderizados
+    expect(await screen.findByText('Cliente Número 01')).toBeTruthy();
+    expect(screen.getByText('Cliente Número 25')).toBeTruthy();
+    expect(screen.queryByText('Cliente Número 26')).toBeNull();
+    expect(screen.queryByText('Cliente Número 30')).toBeNull();
+    expect(screen.getByText('Mostrando 25 de 30 clientes')).toBeTruthy();
+    expect(screen.getByText('Todos (30)')).toBeTruthy();
+
+    // Búsqueda opera sobre el total (encuentra al cliente #30 aunque no se haya expandido)
+    const searchInput = screen.getByPlaceholderText(/Buscar por nombre, WhatsApp o email/i);
+    fireEvent.change(searchInput, { target: { value: 'ultimo@test.local' } });
+    expect(screen.getByText('Cliente Número 30')).toBeTruthy();
+    expect(screen.queryByText('Cliente Número 01')).toBeNull();
+
+    fireEvent.change(searchInput, { target: { value: '' } });
+    expect(screen.queryByText('Cliente Número 30')).toBeNull();
+
+    // Filtro opera sobre el total (encuentra al cliente #29 con strikes)
+    fireEvent.click(screen.getByRole('button', { name: /Con ausencias \(1\)/i }));
+    expect(screen.getByText('Cliente Número 29')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Todos \(30\)/i }));
+
+    // Al pulsar "Mostrar más" se cargan los clientes restantes
+    const mostrarMasBtn = screen.getByRole('button', { name: /Mostrar más/i });
+    fireEvent.click(mostrarMasBtn);
+
+    expect(screen.getByText('Cliente Número 26')).toBeTruthy();
+    expect(screen.getByText('Cliente Número 30')).toBeTruthy();
+    expect(screen.getByText('Mostrando 30 de 30 clientes')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Mostrar más/i })).toBeNull();
+  });
 });
