@@ -17,6 +17,7 @@ describe('CitasService - cancelarPorCliente', () => {
   let poolDb: { execute: jest.Mock; transaction: jest.Mock };
   let tenantDb: {
     select: jest.Mock;
+    selectDistinct: jest.Mock;
     insert: jest.Mock;
     update: jest.Mock;
     delete: jest.Mock;
@@ -69,6 +70,7 @@ describe('CitasService - cancelarPorCliente', () => {
 
     tenantDb = {
       select: jest.fn().mockReturnValue(makeSelectChain([])),
+      selectDistinct: jest.fn().mockReturnValue(makeSelectChain([])),
       insert: jest.fn(),
       update: jest.fn().mockReturnValue(makeUpdateChain([])),
       delete: jest.fn().mockReturnValue({
@@ -288,6 +290,7 @@ describe('CitasService - cancelarPorCliente', () => {
         )
         .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
         .mockReturnValueOnce(makeSelectChain([{ id: EMPLEADO_A }]))
+        .mockReturnValueOnce(makeSelectChain([]))
         .mockReturnValueOnce(
           makeSelectChain([
             { horasAntesConfirmacion: 4, industria: 'barberia' },
@@ -325,6 +328,7 @@ describe('CitasService - cancelarPorCliente', () => {
         )
         .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
         .mockReturnValueOnce(makeSelectChain([{ id: EMPLEADO_A }]))
+        .mockReturnValueOnce(makeSelectChain([]))
         .mockReturnValueOnce(
           makeSelectChain([
             { horasAntesConfirmacion: 4, industria: 'barberia' },
@@ -364,7 +368,8 @@ describe('CitasService - cancelarPorCliente', () => {
           ]),
         )
         .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
-        .mockReturnValueOnce(makeSelectChain([{ id: EMPLEADO_A }]));
+        .mockReturnValueOnce(makeSelectChain([{ id: EMPLEADO_A }]))
+        .mockReturnValueOnce(makeSelectChain([]));
 
       tenantDb.insert.mockReturnValueOnce({
         values: jest.fn().mockReturnValue({
@@ -407,6 +412,7 @@ describe('CitasService - cancelarPorCliente', () => {
         )
         .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
         .mockReturnValueOnce(makeSelectChain([{ id: EMPLEADO_A }]))
+        .mockReturnValueOnce(makeSelectChain([]))
         .mockReturnValueOnce(makeSelectChain([citaGrupoDb]));
 
       tenantDb.insert.mockReturnValueOnce({
@@ -659,6 +665,7 @@ describe('CitasService - cancelarPorCliente', () => {
         })
         .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
         .mockReturnValueOnce(makeSelectChain([{ id: EMPLEADO_A }]))
+        .mockReturnValueOnce(makeSelectChain([]))
         .mockReturnValueOnce(
           makeSelectChain([
             { horasAntesConfirmacion: 4, industria: 'barberia' },
@@ -723,6 +730,7 @@ describe('CitasService - cancelarPorCliente', () => {
           )
           .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
           .mockReturnValueOnce(makeSelectChain([{ id: EMPLEADO_A }]))
+          .mockReturnValueOnce(makeSelectChain([]))
           .mockReturnValueOnce(
             makeSelectChain([
               { horasAntesConfirmacion: 4, industria: 'barberia' },
@@ -783,6 +791,7 @@ describe('CitasService - cancelarPorCliente', () => {
           })
           .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
           .mockReturnValueOnce(makeSelectChain([{ id: EMPLEADO_A }]))
+          .mockReturnValueOnce(makeSelectChain([]))
           .mockReturnValueOnce(
             makeSelectChain([
               { horasAntesConfirmacion: 4, industria: 'barberia' },
@@ -826,6 +835,87 @@ describe('CitasService - cancelarPorCliente', () => {
       } finally {
         jest.useRealTimers();
       }
+    });
+
+    it('crearCita rechaza con 409 Conflict cuando el empleado tiene un bloqueo solapado (p.ej. vacaciones)', async () => {
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: CLIENTE_ID, bloqueado: false }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
+        .mockReturnValueOnce(makeSelectChain([{ id: EMPLEADO_A }]))
+        .mockReturnValueOnce(makeSelectChain([{ id: 'bloqueo-1' }]));
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: inicioFuturo.toISOString(),
+            origen: 'manual_admin',
+          },
+          'idem-bloqueo-1',
+          false,
+        ),
+      ).rejects.toThrow('El empleado tiene un bloqueo en ese horario.');
+
+      expect(tenantDb.insert).not.toHaveBeenCalled();
+    });
+
+    it('crearCita con "cualquiera disponible" (sin empleadoId) salta empleados con bloqueo activo', async () => {
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: CLIENTE_ID, bloqueado: false }]),
+        )
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              limit: jest.fn().mockResolvedValue([]),
+            }),
+          }),
+        })
+        .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: EMPLEADO_A }, { id: EMPLEADO_B }]),
+        )
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { horasAntesConfirmacion: 4, industria: 'barberia' },
+          ]),
+        );
+      tenantDb.selectDistinct
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(makeSelectChain([{ empleadoId: EMPLEADO_A }]));
+
+      const valuesMock = jest.fn().mockReturnValue({
+        onConflictDoNothing: jest.fn().mockReturnValue({
+          returning: jest.fn().mockResolvedValue([
+            {
+              id: CITA_ID,
+              tenantId: TENANT_A,
+              empleadoId: EMPLEADO_B,
+              inicioEstimado: inicioFuturo,
+              confirmada: false,
+            },
+          ]),
+        }),
+      });
+      tenantDb.insert.mockReturnValueOnce({ values: valuesMock });
+
+      const res = await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          servicioId: SERVICIO_ID,
+          inicioEstimado: inicioFuturo.toISOString(),
+          origen: 'web_publica',
+        },
+        'idem-cualquiera-bloqueo',
+        true,
+      );
+
+      expect(res.isExisting).toBe(false);
+      expect(valuesMock.mock.calls[0][0].empleadoId).toBe(EMPLEADO_B);
     });
   });
 });

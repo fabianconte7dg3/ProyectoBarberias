@@ -2,6 +2,7 @@ import { ConflictException } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import * as schema from '../../src/database/schema';
 import { CitasService } from '../../src/citas/citas.service';
+import { HorariosService } from '../../src/horarios/horarios.service';
 import { CreateCitaDto } from '../../src/citas/dto/create-cita.dto';
 import { CreateCitasGrupalesDto } from '../../src/citas/dto/create-citas-grupales.dto';
 import {
@@ -32,6 +33,7 @@ describe('Idempotencia de CitasService', () => {
     combosServiceStub as any,
     eventEmitterStub as any,
   );
+  const horariosService = new HorariosService(appDb, eventEmitterStub as any);
 
   let tenant: typeof schema.barberias.$inferSelect;
   let empleado: typeof schema.usuarios.$inferSelect;
@@ -142,5 +144,71 @@ describe('Idempotencia de CitasService', () => {
         .where(eq(schema.citas.grupoReservaId, r1.grupoReservaId as string)),
     );
     expect(filas).toHaveLength(2);
+  });
+
+  it('bloqueos de vacaciones, permiso_personal y mantenimiento persisten y bloquean disponibilidad y citas', async () => {
+    const fechaBase = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+    const fechaStr = fechaBase.toISOString().slice(0, 10);
+    const diaSemana = [
+      'domingo',
+      'lunes',
+      'martes',
+      'miercoles',
+      'jueves',
+      'viernes',
+      'sabado',
+    ][
+      new Date(`${fechaStr}T12:00:00Z`).getUTCDay()
+    ] as (typeof schema.diaSemanaEnum.enumValues)[number];
+
+    await runInTenantScope(appDb, tenant.id, () =>
+      horariosService.setHorarioSemanal(empleado.id, {
+        dias: [{ diaSemana, horaInicio: '08:00', horaFin: '20:00' }],
+      }),
+    );
+
+    const inicioBloqueo = new Date(`${fechaStr}T15:00:00.000Z`); // 10:00 Panamá
+    const finBloqueo = new Date(`${fechaStr}T17:00:00.000Z`); // 12:00 Panamá
+
+    const bloqueo = await runInTenantScope(appDb, tenant.id, () =>
+      horariosService.createBloqueo({
+        empleadoId: empleado.id,
+        inicio: inicioBloqueo.toISOString(),
+        fin: finBloqueo.toISOString(),
+        tipo: 'vacaciones',
+        motivo: 'Vacaciones QA',
+      }),
+    );
+    expect(bloqueo.tipo).toBe('vacaciones');
+
+    const disp = await horariosService.getDisponibilidad(empleado.id, fechaStr);
+    expect(
+      (disp.ocupados as Array<{ tipo: string; id: string }>).some(
+        (o) => o.tipo === 'bloqueo' && o.id === bloqueo.id,
+      ),
+    ).toBe(true);
+
+    await expect(
+      runInTenantScope(appDb, tenant.id, () =>
+        citasService.crearCita(
+          dtoBase(new Date(`${fechaStr}T15:30:00.000Z`)),
+          crypto.randomUUID(),
+          true,
+        ),
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    // Flujo interno lock_reserva sigue conservando su expiración (3 min)
+    const lock = await citasService.bloquearTurno(
+      {
+        empleadoId: empleado.id,
+        inicio: new Date(`${fechaStr}T18:00:00.000Z`).toISOString(),
+        fin: new Date(`${fechaStr}T18:30:00.000Z`).toISOString(),
+      },
+      tenant.slug,
+    );
+    expect(lock.tipo).toBe('lock_reserva');
+    expect(lock.expiraEn).toBeInstanceOf(Date);
+    expect(lock.expiraEn!.getTime()).toBeGreaterThan(Date.now());
   });
 });

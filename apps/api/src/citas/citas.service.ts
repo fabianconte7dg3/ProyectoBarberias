@@ -6,7 +6,19 @@ import {
   ForbiddenException,
   Inject,
 } from '@nestjs/common';
-import { eq, and, lt, gt, lte, gte, ne, inArray, sql } from 'drizzle-orm';
+import {
+  eq,
+  and,
+  lt,
+  gt,
+  lte,
+  gte,
+  ne,
+  or,
+  isNull,
+  inArray,
+  sql,
+} from 'drizzle-orm';
 import {
   citas,
   bloqueosTemporales,
@@ -250,6 +262,28 @@ export class CitasService {
       if (!empleado) {
         throw new NotFoundException('Empleado no encontrado o inactivo.');
       }
+
+      const bloqueosSolapados = await db
+        .select({ id: bloqueosTemporales.id })
+        .from(bloqueosTemporales)
+        .where(
+          and(
+            eq(bloqueosTemporales.empleadoId, empleadoId),
+            ne(bloqueosTemporales.tipo, 'lock_reserva'),
+            lt(bloqueosTemporales.inicio, fin),
+            gt(bloqueosTemporales.fin, inicio),
+            or(
+              gt(bloqueosTemporales.expiraEn, new Date()),
+              isNull(bloqueosTemporales.expiraEn),
+            ),
+          ),
+        );
+      if (bloqueosSolapados.length > 0) {
+        throw new ConflictException(
+          'El empleado tiene un bloqueo en ese horario.',
+        );
+      }
+
       return empleado.id;
     }
 
@@ -263,23 +297,39 @@ export class CitasService {
         'No hay empleados disponibles en esta barbería.',
       );
 
+    const staffIds = staff.map((s: { id: string }) => s.id);
+    const ahora = new Date();
+
     const ocupados = await db
       .selectDistinct({ empleadoId: citas.empleadoId })
       .from(citas)
       .where(
         and(
-          inArray(
-            citas.empleadoId,
-            staff.map((s: { id: string }) => s.id),
-          ),
+          inArray(citas.empleadoId, staffIds),
           ne(citas.estado, 'cancelada'),
           lt(citas.inicioEstimado, fin),
           gt(citas.finEstimado, inicio),
         ),
       );
-    const idsOcupados = new Set(
-      ocupados.map((o: { empleadoId: string }) => o.empleadoId),
-    );
+    const bloqueados = await db
+      .selectDistinct({ empleadoId: bloqueosTemporales.empleadoId })
+      .from(bloqueosTemporales)
+      .where(
+        and(
+          inArray(bloqueosTemporales.empleadoId, staffIds),
+          ne(bloqueosTemporales.tipo, 'lock_reserva'),
+          lt(bloqueosTemporales.inicio, fin),
+          gt(bloqueosTemporales.fin, inicio),
+          or(
+            gt(bloqueosTemporales.expiraEn, ahora),
+            isNull(bloqueosTemporales.expiraEn),
+          ),
+        ),
+      );
+    const idsOcupados = new Set([
+      ...ocupados.map((o: { empleadoId: string }) => o.empleadoId),
+      ...bloqueados.map((b: { empleadoId: string }) => b.empleadoId),
+    ]);
 
     const libre = staff.find((s: { id: string }) => !idsOcupados.has(s.id));
     if (!libre)
@@ -765,6 +815,27 @@ export class CitasService {
         );
       if (!empleado) {
         throw new NotFoundException('Empleado no encontrado o inactivo');
+      }
+
+      const bloqueosSolapados = await tx
+        .select({ id: bloqueosTemporales.id })
+        .from(bloqueosTemporales)
+        .where(
+          and(
+            eq(bloqueosTemporales.empleadoId, data.empleadoId),
+            ne(bloqueosTemporales.tipo, 'lock_reserva'),
+            lt(bloqueosTemporales.inicio, fin),
+            gt(bloqueosTemporales.fin, inicio),
+            or(
+              gt(bloqueosTemporales.expiraEn, new Date()),
+              isNull(bloqueosTemporales.expiraEn),
+            ),
+          ),
+        );
+      if (bloqueosSolapados.length > 0) {
+        throw new ConflictException(
+          'Ese horario ya no está disponible para bloqueo.',
+        );
       }
 
       // Cleanup oportunista
