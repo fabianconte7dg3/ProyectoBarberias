@@ -70,6 +70,13 @@ interface BloqueoItem {
   notas?: string;
 }
 
+const LABEL_TIPO_BLOQUEO: Record<string, string> = {
+  vacaciones: 'Vacaciones',
+  permiso_personal: 'Permiso Personal',
+  emergencia: 'Emergencia / Médico',
+  mantenimiento: 'Capacitación / Evento',
+};
+
 // Normaliza horas con segundos (p. ej. "09:00:00" de Postgres) a "HH:mm".
 function normalizarHoraHHmm(valor?: string | null): string {
   if (!valor) return '';
@@ -521,7 +528,7 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
                           >
                             <div className="flex items-center justify-between gap-2">
                               <Badge variant="primary" className="uppercase text-[11px]">
-                                {b.tipo}
+                                {LABEL_TIPO_BLOQUEO[b.tipo] ?? b.tipo}
                               </Badge>
                               <span className="font-mono text-muted-foreground tabular">
                                 {new Date(b.inicio).toLocaleString()} —{' '}

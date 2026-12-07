@@ -202,4 +202,50 @@ describe('HorariosModal', () => {
       });
     });
   });
+
+  it('permite registrar bloqueos con tipos vacaciones, permiso_personal y mantenimiento', async () => {
+    mockedFetchApi
+      .mockResolvedValueOnce([]) // GET /horarios/empleado/emp-1
+      .mockResolvedValueOnce([]) // GET /horarios/bloqueos/emp-1
+      .mockResolvedValueOnce({ id: 'b-1' }) // POST /horarios/bloqueos
+      .mockResolvedValueOnce([]) // reload horarios
+      .mockResolvedValueOnce([{ id: 'b-1', inicio: '2026-12-10T14:00:00Z', fin: '2026-12-10T23:00:00Z', tipo: 'permiso_personal', notas: 'Cita médica' }]);
+
+    renderModal();
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Bloqueos y Vacaciones/i)).not.toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /Bloqueos y Vacaciones/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Registrar Bloqueo/i)).not.toBeNull();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Fecha \/ Hora inicio/i), {
+      target: { value: '2026-12-10T09:00' },
+    });
+    fireEvent.change(screen.getByLabelText(/Fecha \/ Hora fin/i), {
+      target: { value: '2026-12-10T18:00' },
+    });
+    fireEvent.change(screen.getByLabelText(/Tipo de bloqueo/i), {
+      target: { value: 'permiso_personal' },
+    });
+    fireEvent.change(screen.getByLabelText(/Notas \/ Motivo/i), {
+      target: { value: 'Cita médica' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Registrar Bloqueo/i }));
+
+    await waitFor(() => {
+      expect(mockedFetchApi).toHaveBeenCalledWith(
+        '/horarios/bloqueos',
+        expect.objectContaining({
+          method: 'POST',
+          body: expect.stringContaining('"tipo":"permiso_personal"'),
+        }),
+      );
+    });
+  });
 });

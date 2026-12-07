@@ -148,6 +148,12 @@ export class HorariosService {
   }
 
   async createBloqueo(dto: CreateBloqueoDto) {
+    if ((dto.tipo as string) === 'lock_reserva') {
+      throw new BadRequestException(
+        'El tipo lock_reserva es exclusivo para bloqueos temporales del flujo de reserva.',
+      );
+    }
+
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
@@ -176,7 +182,9 @@ export class HorariosService {
         tipo: dto.tipo,
         origen: 'admin', // En este hito, todo es originado por admin/sistema
         notas: dto.motivo,
-        expiraEn: fin, // El bloqueo expira automáticamente cuando llega su fin
+        // Los bloqueos administrativos no deben borrarse con el cleanup de locks temporales
+        // para conservar el historial de ausencias/vacaciones en /horarios/bloqueos-historial.
+        expiraEn: null,
       })
       .returning();
 
@@ -196,6 +204,7 @@ export class HorariosService {
     return await db.query.bloqueosTemporales.findMany({
       where: and(
         eq(schema.bloqueosTemporales.empleadoId, empleadoId),
+        gt(schema.bloqueosTemporales.fin, ahora),
         or(
           gt(schema.bloqueosTemporales.expiraEn, ahora),
           isNull(schema.bloqueosTemporales.expiraEn),

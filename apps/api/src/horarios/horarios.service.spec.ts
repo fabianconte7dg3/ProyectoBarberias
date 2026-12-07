@@ -1,8 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PgDialect } from 'drizzle-orm/pg-core';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
 import { HorariosService } from './horarios.service';
+import { CreateBloqueoDto } from './dto/create-bloqueo.dto';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import { TenantContext } from '../database/tenant/tenant-context';
 import * as tenantUtils from '../database/tenant/tenant.utils';
@@ -126,5 +129,84 @@ describe('HorariosService - aislamiento multi-tenant', () => {
 
     expect(paramStrings).toContain('2026-12-07T05:00:00.000Z');
     expect(paramStrings).toContain('2026-12-08T05:00:00.000Z');
+  });
+
+  it('CreateBloqueoDto acepta vacaciones, permiso_personal, emergencia y mantenimiento y rechaza tipos inválidos', async () => {
+    for (const tipo of [
+      'vacaciones',
+      'permiso_personal',
+      'emergencia',
+      'mantenimiento',
+    ]) {
+      const dto = plainToInstance(CreateBloqueoDto, {
+        empleadoId: EMPLEADO_OTRO_TENANT,
+        inicio: '2026-12-10T09:00:00.000Z',
+        fin: '2026-12-10T18:00:00.000Z',
+        tipo,
+      });
+      expect(await validate(dto)).toHaveLength(0);
+    }
+
+    const dtoInvalido = plainToInstance(CreateBloqueoDto, {
+      empleadoId: EMPLEADO_OTRO_TENANT,
+      inicio: '2026-12-10T09:00:00.000Z',
+      fin: '2026-12-10T18:00:00.000Z',
+      tipo: 'tipo_inexistente',
+    });
+    const errors = await validate(dtoInvalido);
+    expect(errors.some((e) => e.property === 'tipo')).toBe(true);
+
+    const dtoLockReserva = plainToInstance(CreateBloqueoDto, {
+      empleadoId: EMPLEADO_OTRO_TENANT,
+      inicio: '2026-12-10T09:00:00.000Z',
+      fin: '2026-12-10T18:00:00.000Z',
+      tipo: 'lock_reserva',
+    });
+    const lockErrors = await validate(dtoLockReserva);
+    expect(lockErrors.some((e) => e.property === 'tipo')).toBe(true);
+  });
+
+  it('createBloqueo rechaza lock_reserva para evitar locks permanentes desde el endpoint', async () => {
+    await expect(
+      service.createBloqueo({
+        empleadoId: EMPLEADO_OTRO_TENANT,
+        inicio: '2026-12-10T09:00:00.000Z',
+        fin: '2026-12-10T10:00:00.000Z',
+        tipo: 'lock_reserva' as any,
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(tenantDb.insert).not.toHaveBeenCalled();
+  });
+
+  it('createBloqueo persiste tipos administrativos sin expiraEn para conservar historial y bloquear disponibilidad', async () => {
+    tenantDb.select.mockReturnValueOnce(
+      makeSelectChain([{ id: EMPLEADO_OTRO_TENANT }]),
+    );
+    const valuesMock = jest.fn().mockReturnValue({
+      returning: jest.fn().mockResolvedValue([
+        {
+          id: 'blq-1',
+          tipo: 'vacaciones',
+          expiraEn: null,
+        },
+      ]),
+    });
+    tenantDb.insert.mockReturnValueOnce({ values: valuesMock });
+
+    const res = await service.createBloqueo({
+      empleadoId: EMPLEADO_OTRO_TENANT,
+      inicio: '2026-12-10T09:00:00.000Z',
+      fin: '2026-12-10T18:00:00.000Z',
+      tipo: 'vacaciones',
+      motivo: 'Viaje',
+    });
+
+    expect(res.tipo).toBe('vacaciones');
+    expect(valuesMock.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        tipo: 'vacaciones',
+        expiraEn: null,
+      }),
+    );
   });
 });

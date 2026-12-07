@@ -79,6 +79,9 @@ export const tipoBloqueoEnum = pgEnum('tipo_bloqueo', [
   'lock_reserva',
   'emergencia',
   'extension_turno',
+  'vacaciones',
+  'permiso_personal',
+  'mantenimiento',
 ]);
 export const origenBloqueoEnum = pgEnum('origen_bloqueo', [
   'sistema',
