@@ -7,6 +7,8 @@ import {
 import { YappyService } from './yappy.service';
 import { DgiService } from '../dgi/dgi.service';
 import { TenantContext } from '../database/tenant/tenant-context';
+import { and, eq, ne, type SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { citas, clientes, transacciones } from '../database/schema';
 
 // Replica exacta de encrypt() en yappy.service.ts (no exportada) para poder generar
@@ -273,7 +275,7 @@ describe('YappyService', () => {
       );
     });
 
-    it('cancela la cita cuando el pago fue cancelado (status C), sin emitir factura DGI', async () => {
+    it('cancela la cita cuando el pago fue cancelado (status C) o expiró (X) excluyendo citas completadas', async () => {
       mockOrderResolvesToTenant();
       const secretKey = 'llave-correcta';
       tx.query.yappyConfig.findFirst.mockResolvedValue({
@@ -286,6 +288,16 @@ describe('YappyService', () => {
         citaId: 'cita-1',
         totalFacturado: '25.00',
       });
+
+      let capturedWhere: unknown;
+      tx.update.mockImplementationOnce(() => ({
+        set: jest.fn().mockReturnValue({
+          where: jest.fn().mockImplementation((arg) => {
+            capturedWhere = arg;
+            return Promise.resolve(undefined);
+          }),
+        }),
+      }));
 
       const validHash = crypto
         .createHmac('sha256', secretKey)
@@ -301,6 +313,16 @@ describe('YappyService', () => {
       );
 
       expect(tx.update).toHaveBeenCalledWith(citas);
+      expect(capturedWhere).toEqual(
+        and(
+          eq(citas.id, 'cita-1'),
+          eq(citas.tenantId, TENANT_ID),
+          ne(citas.estado, 'completada'),
+        ),
+      );
+      const renderedWhere = new PgDialect().sqlToQuery(capturedWhere as SQL);
+      expect(renderedWhere.sql).toContain('<>');
+      expect(renderedWhere.params).toContain('completada');
       expect(dgiService.emitirFacturaAsync).not.toHaveBeenCalled();
     });
 

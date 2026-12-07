@@ -434,4 +434,42 @@ describe('Concurrencia Yappy IPN, cobrarGrupo y Yappy manual (Postgres real)', (
     expect(clienteActualizado.totalAsistencias).toBe(3);
     expect(clienteActualizado.totalGastado).toBe('65.00');
   });
+
+  it('IPNs C y X de Yappy no cancelan una cita que ya está completada en Postgres', async () => {
+    const cliente = await crearClienteFixture(tenantComercial.id);
+    const cita = await crearCitaFixture(
+      tenantComercial.id,
+      empleadoComercial.id,
+      {
+        servicioId: servicioComercial.id,
+        clienteId: cliente.id,
+      },
+    );
+
+    const cobro = await runInTenantScope(appDb, tenantComercial.id, () =>
+      transaccionesService.cobrarCita(cita.id, {
+        metodoPago: 'yappy',
+        idempotencyKey: crypto.randomUUID(),
+      }),
+    );
+    const orderId = cobro.yappyOrderId!;
+
+    // Primero se completa por webhook E
+    const hashE = buildIpnHash(orderId, 'E', DOMAIN, SECRET_KEY);
+    await yappyService.processIpn(orderId, 'E', hashE, DOMAIN, appDb);
+
+    // Luego llegan IPNs C y X tardíos o fuera de orden
+    const hashC = buildIpnHash(orderId, 'C', DOMAIN, SECRET_KEY);
+    const hashX = buildIpnHash(orderId, 'X', DOMAIN, SECRET_KEY);
+    await yappyService.processIpn(orderId, 'C', hashC, DOMAIN, appDb);
+    await yappyService.processIpn(orderId, 'X', hashX, DOMAIN, appDb);
+
+    const [citaEnDb] = await runInTenantScope(appDb, tenantComercial.id, (tx) =>
+      tx
+        .select({ estado: schema.citas.estado })
+        .from(schema.citas)
+        .where(eq(schema.citas.id, cita.id)),
+    );
+    expect(citaEnDb.estado).toBe('completada');
+  });
 });

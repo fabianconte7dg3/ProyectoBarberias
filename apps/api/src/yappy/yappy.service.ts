@@ -277,16 +277,18 @@ export class YappyService {
           ),
         });
 
-        // Marcar cita como pendiente otra vez o dejarla en estado previo si Yappy falló.
-        // Asumiendo que la cita no se completó, la devolvemos a "programada" si estaba en algún estado intermedio,
-        // o la cancelamos si expiró (X). Por simplicidad, si fue cancelada por usuario (C) o expiró (X)
-        // se puede liberar el turno:
+        // Marcar cita como cancelada solo si aún no fue completada/cobrada
+        // (protege contra IPNs C/X tardíos o fuera de orden).
         if ((status === 'C' || status === 'X') && txInfo?.citaId) {
           await tenantDb
             .update(citas)
             .set({ estado: 'cancelada' })
             .where(
-              and(eq(citas.id, txInfo.citaId), eq(citas.tenantId, tenantId)),
+              and(
+                eq(citas.id, txInfo.citaId),
+                eq(citas.tenantId, tenantId),
+                ne(citas.estado, 'completada'),
+              ),
             );
         }
 
