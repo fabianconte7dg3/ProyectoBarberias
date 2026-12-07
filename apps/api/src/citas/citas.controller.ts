@@ -12,6 +12,7 @@ import {
   Res,
   HttpStatus,
   NotFoundException,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../common/types/authenticated-request.type';
@@ -22,6 +23,7 @@ import { BloquearTurnoDto } from './dto/bloquear-turno.dto';
 import { UpdateEstadoCitaDto } from './dto/update-estado.dto';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Public } from '../common/decorators/public.decorator';
+import { Throttle } from '@nestjs/throttler';
 import { sql } from 'drizzle-orm';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -35,6 +37,7 @@ export class CitasController {
     @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
   ) {}
 
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Public()
   @Post('publica')
   async crearCitaPublica(
@@ -70,7 +73,7 @@ export class CitasController {
   @Public()
   @Post('publica/:id/confirmar')
   async confirmarCitaPublica(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Query('token') token: string,
   ) {
     return this.citasService.confirmarCita(id, token);
@@ -95,6 +98,7 @@ export class CitasController {
     return result.cita;
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Public()
   @Post('grupo/publica')
   async crearCitasGrupalesPublica(
@@ -174,7 +178,7 @@ export class CitasController {
   @Roles('admin', 'recepcion', 'empleado')
   @Patch(':id/estado')
   async cambiarEstado(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateEstadoCitaDto,
     @Req() req: AuthenticatedRequest,
   ) {
@@ -184,7 +188,7 @@ export class CitasController {
   @Roles('admin', 'recepcion', 'empleado')
   @Post(':id/cancelar')
   async cancelarCita(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Req() req: AuthenticatedRequest,
   ) {
     return this.citasService.cancelarPorCliente(id, req.user);

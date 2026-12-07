@@ -31,6 +31,18 @@ export class CreateCitaDto {
   @IsOptional()
   pacienteId?: string; // Multi-industria: mascota/paciente atendido (veterinaria/clínica)
 
+  // Captura segura en reserva pública: el servidor normaliza y busca o crea el paciente
+  // dentro del cliente en la misma transacción, sin exponer ni aceptar IDs en ruta pública.
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  pacienteNombre?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  pacienteEspecie?: string;
+
   @IsDateString()
   inicioEstimado: string;
 

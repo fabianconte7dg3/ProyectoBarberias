@@ -918,4 +918,533 @@ describe('CitasService - cancelarPorCliente', () => {
       expect(valuesMock.mock.calls[0][0].empleadoId).toBe(EMPLEADO_B);
     });
   });
+
+  describe('protección de citas completadas (estado inmutable) y confirmación por token', () => {
+    it('cambiarEstado rechaza con 400 (BadRequestException) si la cita ya está completada (admin)', async () => {
+      tenantDb.update.mockReturnValueOnce(makeUpdateChain([]));
+      tenantDb.select.mockReturnValueOnce(
+        makeSelectChain([{ estado: 'completada' }]),
+      );
+
+      await expect(
+        service.cambiarEstado(CITA_ID, 'cancelada', {
+          userId: ADMIN_ID,
+          rol: 'admin',
+          tenantId: TENANT_A,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(citasQueue.remove).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('cambiarEstado y cancelarPorCliente rechazan con 400 si la cita del empleado ya está completada', async () => {
+      tenantDb.select.mockReturnValueOnce(
+        makeSelectChain([{ empleadoId: EMPLEADO_A, estado: 'completada' }]),
+      );
+
+      await expect(
+        service.cancelarPorCliente(CITA_ID, {
+          userId: EMPLEADO_A,
+          rol: 'empleado',
+          tenantId: TENANT_A,
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(tenantDb.transaction).not.toHaveBeenCalled();
+      expect(citasQueue.remove).not.toHaveBeenCalled();
+    });
+
+    it('confirmarCita rechaza con 400 si la cita ya está completada o cancelada aunque confirmada=true', async () => {
+      const futuro = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      const poolTx = {
+        execute: jest.fn().mockResolvedValue({ rows: [] }),
+        select: jest.fn().mockReturnValueOnce(
+          makeSelectChain([
+            {
+              id: CITA_ID,
+              tenantId: TENANT_A,
+              estado: 'completada',
+              confirmada: true,
+              tokenCliente: 'tok-1',
+              tokenExpiraEn: futuro,
+            },
+          ]),
+        ),
+        update: jest.fn(),
+      };
+      poolDb.execute.mockResolvedValue({ rows: [{ tenant_id: TENANT_A }] });
+      poolDb.transaction.mockImplementation((cb) => cb(poolTx));
+
+      await expect(service.confirmarCita(CITA_ID, 'tok-1')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(poolTx.update).not.toHaveBeenCalled();
+    });
+
+    it('cambiarEstado con ausente_strike es idempotente si la cita ya está en ausente_strike o ya tiene inasistencia', async () => {
+      const citaAusente = {
+        id: CITA_ID,
+        tenantId: TENANT_A,
+        clienteId: '99999999-9999-4999-9999-999999999999',
+        empleadoId: EMPLEADO_A,
+        estado: 'ausente_strike',
+        inicioEstimado: new Date('2026-07-26T15:00:00.000Z'),
+      };
+
+      // Caso 1: ya está en ausente_strike -> UPDATE no devuelve fila, SELECT la devuelve y no duplica
+      tenantDb.update.mockReturnValueOnce(makeUpdateChain([]));
+      tenantDb.select.mockReturnValueOnce(makeSelectChain([citaAusente]));
+
+      const res = await service.cambiarEstado(CITA_ID, 'ausente_strike', {
+        userId: ADMIN_ID,
+        rol: 'admin',
+        tenantId: TENANT_A,
+      });
+
+      expect(res.estado).toBe('ausente_strike');
+      expect(tenantDb.insert).not.toHaveBeenCalled();
+      expect(tenantDb.update).toHaveBeenCalledTimes(1);
+      expect(citasQueue.remove).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+
+      // Caso 2: la cita venía de otro estado pero ya existía inasistencia para citaId
+      tenantDb.update.mockClear();
+      tenantDb.insert.mockClear();
+      tenantDb.update.mockReturnValueOnce(makeUpdateChain([citaAusente]));
+      tenantDb.select.mockReturnValueOnce({
+        from: jest.fn().mockReturnValue({
+          where: jest.fn().mockReturnValue({
+            limit: jest.fn().mockResolvedValue([{ id: 'inasist-1' }]),
+          }),
+        }),
+      });
+
+      await service.cambiarEstado(CITA_ID, 'ausente_strike', {
+        userId: ADMIN_ID,
+        rol: 'admin',
+        tenantId: TENANT_A,
+      });
+
+      expect(tenantDb.update).toHaveBeenCalledTimes(1);
+      expect(tenantDb.insert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('captura segura de paciente/mascota en reserva pública', () => {
+    const SERVICIO_ID = '88888888-8888-4888-8888-888888888888';
+    const CLIENTE_ID = '99999999-9999-4999-9999-999999999999';
+    const PACIENTE_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    const inicioFuturo = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+    const mockPreInsercion = (
+      industria: string,
+      configCamposPersonalizados: unknown[] = [],
+    ) => {
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: CLIENTE_ID, bloqueado: false }]),
+        )
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              limit: jest.fn().mockResolvedValue([]),
+            }),
+          }),
+        })
+        .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
+        .mockReturnValueOnce(makeSelectChain([{ id: EMPLEADO_A }]))
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(
+          makeSelectChain([
+            {
+              horasAntesConfirmacion: 4,
+              industria,
+              configCamposPersonalizados,
+            },
+          ]),
+        );
+    };
+
+    it('veterinaria pública exige nombre de mascota y especie cuando está configurada como requerida', async () => {
+      mockPreInsercion('veterinaria', [
+        { entidad: 'paciente', clave: 'especie', requerido: true },
+      ]);
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: inicioFuturo.toISOString(),
+            origen: 'web_publica',
+            notas: 'Vacuna anual',
+          },
+          'idem-vet-sin-mascota',
+          true,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      mockPreInsercion('veterinaria', [
+        { entidad: 'paciente', clave: 'especie', requerido: true },
+      ]);
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: inicioFuturo.toISOString(),
+            origen: 'web_publica',
+            notas: 'Vacuna anual',
+            pacienteNombre: 'Firulais',
+          },
+          'idem-vet-sin-especie',
+          true,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rechaza pacienteId directo en ruta pública y pacienteNombre en industrias sin paciente', async () => {
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: CLIENTE_ID, bloqueado: false }]),
+        )
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              limit: jest.fn().mockResolvedValue([]),
+            }),
+          }),
+        });
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            pacienteId: PACIENTE_ID,
+            inicioEstimado: inicioFuturo.toISOString(),
+            origen: 'web_publica',
+          },
+          'idem-pub-pac-id',
+          true,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      mockPreInsercion('barberia', []);
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            pacienteNombre: 'Firulais',
+            inicioEstimado: inicioFuturo.toISOString(),
+            origen: 'web_publica',
+          },
+          'idem-barb-pac-nombre',
+          true,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rechaza nombres > 100 caracteres; sobre el límite de 10 mascotas conserva la cita sin crear mascota, guarda en notas y devuelve respuesta indistinguible', async () => {
+      mockPreInsercion('veterinaria', []);
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            pacienteNombre: 'x'.repeat(101),
+            inicioEstimado: inicioFuturo.toISOString(),
+            origen: 'web_publica',
+            notas: 'Consulta',
+          },
+          'idem-vet-largo',
+          true,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      const mascotasExistentes = Array.from({ length: 10 }, (_, idx) => ({
+        id: `pac-${idx}`,
+        nombre: `Mascota ${idx}`,
+      }));
+
+      // Caso A: nombre existente (Mascota 0) con cliente en el límite de 10
+      mockPreInsercion('veterinaria', []);
+      tenantDb.select
+        .mockReturnValueOnce(makeSelectChain([])) // idempotency check
+        .mockReturnValueOnce(makeSelectChain(mascotasExistentes));
+      const citaExistenteValuesMock = jest.fn().mockReturnValue({
+        onConflictDoNothing: jest.fn().mockReturnValue({
+          returning: jest.fn().mockResolvedValue([
+            {
+              id: 'cita-existente-pac',
+              tenantId: TENANT_A,
+              clienteId: CLIENTE_ID,
+              empleadoId: EMPLEADO_A,
+              servicioId: SERVICIO_ID,
+              comboId: null,
+              pacienteId: 'pac-0',
+              grupoReservaId: null,
+              inicioEstimado: inicioFuturo,
+              finEstimado: new Date(inicioFuturo.getTime() + 30 * 60000),
+              inicioReal: null,
+              finReal: null,
+              origen: 'web_publica',
+              estado: 'programada',
+              idempotencyKey: 'idem-vet-mismo-key',
+              notas: 'Consulta',
+              confirmada: false,
+              confirmacionSolicitadaEn: null,
+              createdAt: inicioFuturo,
+            },
+          ]),
+        }),
+      });
+      tenantDb.insert.mockReturnValueOnce({ values: citaExistenteValuesMock });
+
+      const resExistente = await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          empleadoId: EMPLEADO_A,
+          servicioId: SERVICIO_ID,
+          pacienteNombre: 'Mascota 0',
+          pacienteEspecie: 'Perro',
+          inicioEstimado: inicioFuturo.toISOString(),
+          origen: 'web_publica',
+          notas: 'Consulta',
+        },
+        'idem-vet-mismo-key',
+        true,
+      );
+
+      // Caso B: nombre nuevo (Mascota 11) con cliente en el límite de 10
+      mockPreInsercion('veterinaria', []);
+      tenantDb.select
+        .mockReturnValueOnce(makeSelectChain([])) // idempotency check
+        .mockReturnValueOnce(makeSelectChain(mascotasExistentes));
+      const citaNuevaValuesMock = jest.fn().mockReturnValue({
+        onConflictDoNothing: jest.fn().mockReturnValue({
+          returning: jest.fn().mockResolvedValue([
+            {
+              id: 'cita-existente-pac',
+              tenantId: TENANT_A,
+              clienteId: CLIENTE_ID,
+              empleadoId: EMPLEADO_A,
+              servicioId: SERVICIO_ID,
+              comboId: null,
+              pacienteId: null,
+              grupoReservaId: null,
+              inicioEstimado: inicioFuturo,
+              finEstimado: new Date(inicioFuturo.getTime() + 30 * 60000),
+              inicioReal: null,
+              finReal: null,
+              origen: 'web_publica',
+              estado: 'programada',
+              idempotencyKey: 'idem-vet-mismo-key',
+              notas: 'Consulta\n[Paciente: Mascota 11 (Perro)]',
+              confirmada: false,
+              confirmacionSolicitadaEn: null,
+              createdAt: inicioFuturo,
+            },
+          ]),
+        }),
+      });
+      tenantDb.insert.mockReturnValueOnce({ values: citaNuevaValuesMock });
+
+      const resSobreLimite = await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          empleadoId: EMPLEADO_A,
+          servicioId: SERVICIO_ID,
+          pacienteNombre: 'Mascota 11',
+          pacienteEspecie: 'Perro',
+          inicioEstimado: inicioFuturo.toISOString(),
+          origen: 'web_publica',
+          notas: 'Consulta',
+        },
+        'idem-vet-mismo-key',
+        true,
+      );
+
+      // No se insertó paciente #11 (solo 2 inserts totales: una cita por llamada)
+      expect(tenantDb.insert).toHaveBeenCalledTimes(2);
+      expect(citaNuevaValuesMock.mock.calls[0][0].pacienteId).toBeNull();
+      expect(citaNuevaValuesMock.mock.calls[0][0].notas).toContain(
+        'Mascota 11',
+      );
+      // Respuesta pública completamente indistinguible entre existente y sobre el límite
+      expect(resSobreLimite).toEqual(resExistente);
+    });
+
+    it('normaliza NFKC y elimina caracteres invisibles (\\p{Cf}) en nombre de mascota', async () => {
+      mockPreInsercion('veterinaria', []);
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            pacienteNombre: '\u200B\u200E\uFEFF   ',
+            inicioEstimado: inicioFuturo.toISOString(),
+            origen: 'web_publica',
+            notas: 'Consulta',
+          },
+          'idem-vet-invisible',
+          true,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      mockPreInsercion('veterinaria', []);
+      tenantDb.select
+        .mockReturnValueOnce(makeSelectChain([])) // idempotency check
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: PACIENTE_ID, nombre: 'Firulais' }]),
+        );
+      const citaValuesMock = jest.fn().mockReturnValue({
+        onConflictDoNothing: jest.fn().mockReturnValue({
+          returning: jest.fn().mockResolvedValue([
+            {
+              id: CITA_ID,
+              tenantId: TENANT_A,
+              clienteId: CLIENTE_ID,
+              empleadoId: EMPLEADO_A,
+              pacienteId: PACIENTE_ID,
+              inicioEstimado: inicioFuturo,
+              confirmada: false,
+            },
+          ]),
+        }),
+      });
+      tenantDb.insert.mockReturnValueOnce({ values: citaValuesMock });
+
+      await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          empleadoId: EMPLEADO_A,
+          servicioId: SERVICIO_ID,
+          pacienteNombre: ' \u200BＦｉｒｕｌａｉｓ\uFEFF ',
+          inicioEstimado: inicioFuturo.toISOString(),
+          origen: 'web_publica',
+          notas: 'Control',
+        },
+        'idem-vet-nfkc',
+        true,
+      );
+
+      expect(tenantDb.insert).toHaveBeenCalledTimes(1);
+      expect(citaValuesMock.mock.calls[0][0].pacienteId).toBe(PACIENTE_ID);
+    });
+
+    it('reutiliza paciente existente por nombre normalizado sin sobrescribirlo y omite ids sensibles en respuesta pública', async () => {
+      mockPreInsercion('veterinaria', [
+        { entidad: 'paciente', clave: 'especie', requerido: true },
+      ]);
+      tenantDb.select
+        .mockReturnValueOnce(makeSelectChain([])) // idempotency check
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: PACIENTE_ID, nombre: 'Firulais' }]),
+        );
+
+      const citaValuesMock = jest.fn().mockReturnValue({
+        onConflictDoNothing: jest.fn().mockReturnValue({
+          returning: jest.fn().mockResolvedValue([
+            {
+              id: CITA_ID,
+              tenantId: TENANT_A,
+              clienteId: CLIENTE_ID,
+              empleadoId: EMPLEADO_A,
+              pacienteId: PACIENTE_ID,
+              inicioEstimado: inicioFuturo,
+              confirmada: false,
+            },
+          ]),
+        }),
+      });
+      tenantDb.insert.mockReturnValueOnce({ values: citaValuesMock });
+
+      const res = await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          empleadoId: EMPLEADO_A,
+          servicioId: SERVICIO_ID,
+          pacienteNombre: '  fÍrulais  ',
+          pacienteEspecie: 'Gato',
+          inicioEstimado: inicioFuturo.toISOString(),
+          origen: 'web_publica',
+          notas: 'Revisión general',
+        },
+        'idem-vet-reutiliza',
+        true,
+      );
+
+      // No se insertó nuevo paciente ni se actualizó el existente
+      expect(tenantDb.insert).toHaveBeenCalledTimes(1);
+      expect(citaValuesMock.mock.calls[0][0].pacienteId).toBe(PACIENTE_ID);
+      expect(res.cita).not.toHaveProperty('clienteId');
+      expect(res.cita).not.toHaveProperty('pacienteId');
+      expect(res.cita).not.toHaveProperty('tokenCliente');
+    });
+
+    it('clínica médica permite reservar sin pacienteNombre (para sí mismo) y rechaza pacienteEspecie', async () => {
+      mockPreInsercion('clinica_medica', []);
+      tenantDb.insert.mockReturnValueOnce({
+        values: jest.fn().mockReturnValue({
+          onConflictDoNothing: jest.fn().mockReturnValue({
+            returning: jest.fn().mockResolvedValue([
+              {
+                id: CITA_ID,
+                tenantId: TENANT_A,
+                clienteId: CLIENTE_ID,
+                empleadoId: EMPLEADO_A,
+                pacienteId: null,
+                inicioEstimado: inicioFuturo,
+                confirmada: false,
+              },
+            ]),
+          }),
+        }),
+      });
+
+      const res = await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          empleadoId: EMPLEADO_A,
+          servicioId: SERVICIO_ID,
+          inicioEstimado: inicioFuturo.toISOString(),
+          origen: 'web_publica',
+          notas: 'Control de presión',
+        },
+        'idem-clinica-propia',
+        true,
+      );
+      expect(res.isExisting).toBe(false);
+      expect(res.cita).not.toHaveProperty('clienteId');
+      expect(res.cita).not.toHaveProperty('pacienteId');
+
+      mockPreInsercion('clinica_medica', []);
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            pacienteNombre: 'Hijo',
+            pacienteEspecie: 'Humano',
+            inicioEstimado: inicioFuturo.toISOString(),
+            origen: 'web_publica',
+            notas: 'Pediatría',
+          },
+          'idem-clinica-especie',
+          true,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
 });

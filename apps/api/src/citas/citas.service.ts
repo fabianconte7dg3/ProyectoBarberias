@@ -91,6 +91,50 @@ function omitirTokensCita<T extends object>(
   return publica;
 }
 
+function omitirDatosPrivadosPublicos<T extends object>(
+  cita: T,
+): Omit<T, 'tokenCliente' | 'tokenExpiraEn' | 'clienteId' | 'pacienteId'> {
+  if (!cita) return cita;
+  const {
+    tokenCliente: _tokenCliente,
+    tokenExpiraEn: _tokenExpiraEn,
+    clienteId: _clienteId,
+    pacienteId: _pacienteId,
+    ...publica
+  } = cita as T & {
+    tokenCliente?: unknown;
+    tokenExpiraEn?: unknown;
+    clienteId?: unknown;
+    pacienteId?: unknown;
+  };
+  void _tokenCliente;
+  void _tokenExpiraEn;
+  void _clienteId;
+  void _pacienteId;
+  return publica;
+}
+
+interface CampoPersonalizadoTenant {
+  entidad?: string;
+  clave?: string;
+  requerido?: boolean;
+}
+
+function normalizarNombrePaciente(raw: string): string {
+  return raw
+    .normalize('NFKC')
+    .replace(/\p{Cf}/gu, '')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function normalizarClavePaciente(raw: string): string {
+  return normalizarNombrePaciente(raw)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+}
+
 @Injectable()
 export class CitasService {
   constructor(
@@ -348,17 +392,27 @@ export class CitasService {
   private async resolverConfigTenant(
     db: TenantDb,
     tenantId: string,
-  ): Promise<{ horasAntesConfirmacion: number; industria: string }> {
+  ): Promise<{
+    horasAntesConfirmacion: number;
+    industria: string;
+    configCamposPersonalizados: CampoPersonalizadoTenant[];
+  }> {
     const [tenant] = await db
       .select({
         horasAntesConfirmacion: barberias.horasAntesConfirmacion,
         industria: barberias.industria,
+        configCamposPersonalizados: barberias.configCamposPersonalizados,
       })
       .from(barberias)
       .where(eq(barberias.id, tenantId));
     return {
       horasAntesConfirmacion: tenant?.horasAntesConfirmacion ?? 4,
       industria: tenant?.industria ?? 'barberia',
+      configCamposPersonalizados: Array.isArray(
+        tenant?.configCamposPersonalizados,
+      )
+        ? (tenant.configCamposPersonalizados as CampoPersonalizadoTenant[])
+        : [],
     };
   }
 
@@ -366,6 +420,166 @@ export class CitasService {
     'veterinaria',
     'clinica_medica',
   ];
+
+  private static readonly INDUSTRIAS_CON_PACIENTE = [
+    'veterinaria',
+    'clinica_medica',
+  ];
+
+  private static readonly MAX_NOMBRE_PACIENTE = 100;
+  private static readonly MAX_ESPECIE_PACIENTE = 60;
+  private static readonly MAX_PACIENTES_POR_CLIENTE = 10;
+
+  private validarDatosPacienteCita(
+    data: Pick<
+      CreateCitaDto,
+      'clienteId' | 'pacienteId' | 'pacienteNombre' | 'pacienteEspecie'
+    >,
+    configTenant: {
+      industria: string;
+      configCamposPersonalizados: CampoPersonalizadoTenant[];
+    },
+    esPublica: boolean,
+  ): { nombreLimpio: string; especieLimpia: string } {
+    if (esPublica && data.pacienteId) {
+      throw new BadRequestException(
+        'No se permite especificar pacienteId directamente en reservas públicas.',
+      );
+    }
+    if (!esPublica && data.pacienteId && data.pacienteNombre?.trim()) {
+      throw new BadRequestException(
+        'No puedes enviar pacienteId y pacienteNombre a la vez.',
+      );
+    }
+
+    const nombreLimpio = data.pacienteNombre
+      ? normalizarNombrePaciente(data.pacienteNombre)
+      : '';
+    const especieLimpia = data.pacienteEspecie
+      ? normalizarNombrePaciente(data.pacienteEspecie)
+      : '';
+
+    if (nombreLimpio.length > CitasService.MAX_NOMBRE_PACIENTE) {
+      throw new BadRequestException(
+        `El nombre del paciente no puede superar los ${CitasService.MAX_NOMBRE_PACIENTE} caracteres.`,
+      );
+    }
+    if (especieLimpia.length > CitasService.MAX_ESPECIE_PACIENTE) {
+      throw new BadRequestException(
+        `La especie no puede superar los ${CitasService.MAX_ESPECIE_PACIENTE} caracteres.`,
+      );
+    }
+
+    const soportaPaciente = CitasService.INDUSTRIAS_CON_PACIENTE.includes(
+      configTenant.industria,
+    );
+    if (
+      !soportaPaciente &&
+      (nombreLimpio || especieLimpia || data.pacienteId)
+    ) {
+      throw new BadRequestException(
+        'Este tipo de negocio no registra mascotas ni pacientes externos.',
+      );
+    }
+
+    if (especieLimpia && configTenant.industria !== 'veterinaria') {
+      throw new BadRequestException(
+        'El campo especie solo aplica para veterinarias.',
+      );
+    }
+
+    const campoEspecie = configTenant.configCamposPersonalizados.find(
+      (c) => c.entidad === 'paciente' && c.clave === 'especie',
+    );
+
+    if (configTenant.industria === 'veterinaria' && esPublica) {
+      if (!nombreLimpio) {
+        throw new BadRequestException(
+          'Indica el nombre de la mascota para continuar.',
+        );
+      }
+      if (campoEspecie?.requerido && !especieLimpia) {
+        throw new BadRequestException(
+          'Indica la especie de la mascota para continuar.',
+        );
+      }
+    }
+
+    if (nombreLimpio && !data.clienteId) {
+      throw new BadRequestException(
+        'Se requiere un cliente para registrar el paciente.',
+      );
+    }
+
+    return {
+      nombreLimpio,
+      especieLimpia: campoEspecie ? especieLimpia : '',
+    };
+  }
+
+  private agregarPacienteANotas(
+    notasOriginales: string | undefined,
+    nombreLimpio: string,
+    especieLimpia: string,
+  ): string {
+    const detallePaciente = especieLimpia
+      ? `${nombreLimpio} (${especieLimpia})`
+      : nombreLimpio;
+    const etiqueta = `[Paciente: ${detallePaciente}]`;
+    const base = notasOriginales?.trim();
+    return base ? `${base}\n${etiqueta}` : etiqueta;
+  }
+
+  private async resolverPacientePorNombreEnTx(
+    tx: TenantDb,
+    tenantId: string,
+    clienteId: string,
+    nombreLimpio: string,
+    especieLimpia: string,
+  ): Promise<string | null> {
+    if (typeof (tx as { execute?: unknown }).execute === 'function') {
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtext(${`${tenantId}:${clienteId}`}))`,
+      );
+    }
+
+    const existentes = await tx
+      .select({ id: pacientes.id, nombre: pacientes.nombre })
+      .from(pacientes)
+      .where(
+        and(
+          eq(pacientes.tenantId, tenantId),
+          eq(pacientes.clienteId, clienteId),
+          eq(pacientes.activo, true),
+        ),
+      );
+
+    const claveObjetivo = normalizarClavePaciente(nombreLimpio);
+    const coincidencia = existentes.find(
+      (p) => normalizarClavePaciente(p.nombre) === claveObjetivo,
+    );
+    if (coincidencia) {
+      return coincidencia.id;
+    }
+
+    // Sobre el límite de pacientes: no revelar existencia/nombres ni crear registro;
+    // la cita se conserva guardando el nombre del paciente en sus notas.
+    if (existentes.length >= CitasService.MAX_PACIENTES_POR_CLIENTE) {
+      return null;
+    }
+
+    const [nuevoPaciente] = await tx
+      .insert(pacientes)
+      .values({
+        tenantId,
+        clienteId,
+        nombre: nombreLimpio,
+        camposPersonalizados: especieLimpia ? { especie: especieLimpia } : {},
+      })
+      .returning({ id: pacientes.id });
+
+    return nuevoPaciente.id;
+  }
 
   /**
    * Campos de confirmación para una cita nueva. Si se reserva con menos
@@ -454,7 +668,19 @@ export class CitasService {
     if (esPublica) {
       await this.validarReglasAntiAbusoPublicas(db, data.clienteId, cliente);
     }
-    await this.validarPacienteDelTenant(db, tenantId, data.pacienteId);
+    if (esPublica && data.pacienteId) {
+      throw new BadRequestException(
+        'No se permite especificar pacienteId directamente en reservas públicas.',
+      );
+    }
+    if (!esPublica && data.pacienteId && data.pacienteNombre?.trim()) {
+      throw new BadRequestException(
+        'No puedes enviar pacienteId y pacienteNombre a la vez.',
+      );
+    }
+    if (!esPublica) {
+      await this.validarPacienteDelTenant(db, tenantId, data.pacienteId);
+    }
 
     const duracionMinutos = await this.resolverDuracionMinutos(
       db,
@@ -469,8 +695,8 @@ export class CitasService {
       inicio,
       fin,
     );
-    const { horasAntesConfirmacion, industria } =
-      await this.resolverConfigTenant(db, tenantId);
+    const configTenant = await this.resolverConfigTenant(db, tenantId);
+    const { horasAntesConfirmacion, industria } = configTenant;
 
     if (
       CitasService.INDUSTRIAS_QUE_EXIGEN_MOTIVO.includes(industria) &&
@@ -480,6 +706,12 @@ export class CitasService {
         'Indica el motivo de la visita para continuar.',
       );
     }
+
+    const { nombreLimpio, especieLimpia } = this.validarDatosPacienteCita(
+      data,
+      configTenant,
+      esPublica,
+    );
 
     const camposConfirmacion = this.construirCamposConfirmacion(
       inicio,
@@ -494,8 +726,97 @@ export class CitasService {
         console.error('Error en cleanup de bloqueos:', err),
       );
 
-    // 3. Insertar la cita
+    // 3. Insertar la cita (y buscar/crear paciente en la misma transacción si viene nombre)
     try {
+      const formatearSalida = (
+        cita: Omit<typeof citas.$inferSelect, 'tokenCliente' | 'tokenExpiraEn'>,
+      ) =>
+        esPublica
+          ? {
+              ...omitirDatosPrivadosPublicos(cita),
+              // Mantener notas idénticas a las enviadas por el cliente público para que
+              // el fallback por límite de pacientes sea indistinguible en la respuesta.
+              notas: data.notas ?? null,
+            }
+          : omitirTokensCita(cita);
+
+      if (nombreLimpio && data.clienteId) {
+        const clienteIdSeguro = data.clienteId;
+        const resultadoTx = await db.transaction(async (tx) => {
+          const [existentePorKey] = await tx
+            .select(CITA_PUBLIC_SELECT)
+            .from(citas)
+            .where(eq(citas.idempotencyKey, idempotencyKey));
+          if (existentePorKey) {
+            return { cita: existentePorKey, isExisting: true };
+          }
+
+          const resolvedPacienteId = await this.resolverPacientePorNombreEnTx(
+            tx,
+            tenantId,
+            clienteIdSeguro,
+            nombreLimpio,
+            especieLimpia,
+          );
+          const notasCita = resolvedPacienteId
+            ? data.notas
+            : this.agregarPacienteANotas(
+                data.notas,
+                nombreLimpio,
+                especieLimpia,
+              );
+
+          const [nuevaCita] = await tx
+            .insert(citas)
+            .values({
+              tenantId,
+              clienteId: clienteIdSeguro,
+              empleadoId: resolvedEmpleadoId,
+              servicioId: data.servicioId || null,
+              comboId: data.comboId || null,
+              pacienteId: resolvedPacienteId,
+              notas: notasCita,
+              inicioEstimado: inicio,
+              finEstimado: fin,
+              origen: data.origen,
+              idempotencyKey,
+              ...camposConfirmacion,
+            })
+            .onConflictDoNothing({ target: citas.idempotencyKey })
+            .returning(CITA_PUBLIC_SELECT);
+
+          if (!nuevaCita) {
+            const [citaExistente] = await tx
+              .select(CITA_PUBLIC_SELECT)
+              .from(citas)
+              .where(eq(citas.idempotencyKey, idempotencyKey));
+            return { cita: citaExistente, isExisting: true };
+          }
+
+          return { cita: nuevaCita, isExisting: false };
+        });
+
+        if (resultadoTx.isExisting) {
+          return {
+            cita: formatearSalida(resultadoTx.cita),
+            isExisting: true,
+          };
+        }
+
+        this.emitirAgendaActualizada(tenantId, resolvedEmpleadoId, inicio);
+        await this.encolarJobsCita(
+          resultadoTx.cita,
+          tenantId,
+          inicio,
+          horasAntesConfirmacion,
+        );
+
+        return {
+          cita: formatearSalida(resultadoTx.cita),
+          isExisting: false,
+        };
+      }
+
       const [nuevaCita] = await db
         .insert(citas)
         .values({
@@ -521,7 +842,7 @@ export class CitasService {
           .select(CITA_PUBLIC_SELECT)
           .from(citas)
           .where(eq(citas.idempotencyKey, idempotencyKey));
-        return { cita: omitirTokensCita(citaExistente), isExisting: true };
+        return { cita: formatearSalida(citaExistente), isExisting: true };
       }
 
       this.emitirAgendaActualizada(tenantId, resolvedEmpleadoId, inicio);
@@ -532,7 +853,7 @@ export class CitasService {
         horasAntesConfirmacion,
       );
 
-      return { cita: omitirTokensCita(nuevaCita), isExisting: false };
+      return { cita: formatearSalida(nuevaCita), isExisting: false };
     } catch (error: unknown) {
       const code = getPgErrorCode(error);
 
@@ -634,6 +955,12 @@ export class CitasService {
       }
     }
 
+    if (esPublica && data.citas.some((c) => Boolean(c.pacienteId))) {
+      throw new BadRequestException(
+        'No se permite especificar pacienteId directamente en reservas públicas.',
+      );
+    }
+
     const pacienteIdsUnicos = [
       ...new Set(data.citas.map((c) => c.pacienteId).filter(Boolean)),
     ];
@@ -641,8 +968,8 @@ export class CitasService {
       await this.validarPacienteDelTenant(db, tenantId, pacienteId);
     }
 
-    const { horasAntesConfirmacion, industria } =
-      await this.resolverConfigTenant(db, tenantId);
+    const configTenant = await this.resolverConfigTenant(db, tenantId);
+    const { horasAntesConfirmacion, industria } = configTenant;
 
     if (
       CitasService.INDUSTRIAS_QUE_EXIGEN_MOTIVO.includes(industria) &&
@@ -652,6 +979,10 @@ export class CitasService {
         'Indica el motivo de la visita para cada persona del grupo.',
       );
     }
+
+    const pacientesValidados = data.citas.map((c) =>
+      this.validarDatosPacienteCita(c, configTenant, esPublica),
+    );
 
     db.delete(bloqueosTemporales)
       .where(lte(bloqueosTemporales.expiraEn, new Date()))
@@ -663,6 +994,26 @@ export class CitasService {
     const idempotencyKeys = data.citas.map(
       (_, i) => `${idempotencyKeyBase}_${i}`,
     );
+
+    const formatearListaSalida = (
+      lista: Omit<
+        typeof citas.$inferSelect,
+        'tokenCliente' | 'tokenExpiraEn'
+      >[],
+    ) =>
+      esPublica
+        ? lista.map((cita, i) => {
+            const origenIdx = idempotencyKeys.indexOf(cita.idempotencyKey);
+            const notasOriginal =
+              (origenIdx >= 0
+                ? data.citas[origenIdx]?.notas
+                : data.citas[i]?.notas) ?? null;
+            return {
+              ...omitirDatosPrivadosPublicos(cita),
+              notas: notasOriginal,
+            };
+          })
+        : lista.map(omitirTokensCita);
 
     let nuevasCitas: Omit<
       typeof citas.$inferSelect,
@@ -676,6 +1027,27 @@ export class CitasService {
         >[] = [];
         for (let i = 0; i < data.citas.length; i++) {
           const citaData = data.citas[i];
+          const { nombreLimpio, especieLimpia } = pacientesValidados[i];
+          let resolvedPacienteId: string | null | undefined =
+            citaData.pacienteId;
+          let notasCita = citaData.notas;
+          if (nombreLimpio && citaData.clienteId) {
+            resolvedPacienteId = await this.resolverPacientePorNombreEnTx(
+              tx,
+              tenantId,
+              citaData.clienteId,
+              nombreLimpio,
+              especieLimpia,
+            );
+            if (!resolvedPacienteId) {
+              notasCita = this.agregarPacienteANotas(
+                citaData.notas,
+                nombreLimpio,
+                especieLimpia,
+              );
+            }
+          }
+
           const duracionMinutos = await this.resolverDuracionMinutos(
             tx,
             tenantId,
@@ -703,8 +1075,8 @@ export class CitasService {
               empleadoId: resolvedEmpleadoId,
               servicioId: citaData.servicioId || null,
               comboId: citaData.comboId || null,
-              pacienteId: citaData.pacienteId,
-              notas: citaData.notas,
+              pacienteId: resolvedPacienteId ?? null,
+              notas: notasCita,
               grupoReservaId,
               inicioEstimado: inicio,
               finEstimado: fin,
@@ -735,7 +1107,7 @@ export class CitasService {
           .where(inArray(citas.idempotencyKey, idempotencyKeys));
         if (existentes.length === data.citas.length) {
           return {
-            citas: existentes.map(omitirTokensCita),
+            citas: formatearListaSalida(existentes),
             grupoReservaId: existentes[0].grupoReservaId,
             isExisting: true,
           };
@@ -760,7 +1132,7 @@ export class CitasService {
     }
 
     return {
-      citas: nuevasCitas.map(omitirTokensCita),
+      citas: formatearListaSalida(nuevasCitas),
       grupoReservaId,
       isExisting: false,
     };
@@ -949,10 +1321,10 @@ export class CitasService {
   ) {
     const db = TenantContext.getDb();
 
-    // 1. Validar propiedad si es un empleado
+    // 1. Validar propiedad y estado si es un empleado
     if (user && user.rol === 'empleado') {
       const [existente] = await db
-        .select({ empleadoId: citas.empleadoId })
+        .select({ empleadoId: citas.empleadoId, estado: citas.estado })
         .from(citas)
         .where(eq(citas.id, citaId));
       if (!existente) throw new NotFoundException('Cita no encontrada');
@@ -961,38 +1333,78 @@ export class CitasService {
           'No tienes permisos para modificar las citas de otro empleado.',
         );
       }
+      if (existente.estado === 'completada') {
+        throw new BadRequestException(
+          'No se puede modificar ni cancelar una cita que ya fue completada o cobrada.',
+        );
+      }
     }
 
     return await db.transaction(async (tx) => {
-      // Usar transaction instance directamente, NO tx.query.citas (tipado más seguro)
+      // Usar transaction instance directamente, NO tx.query.citas (tipado más seguro).
+      // Guard atómico: una cita completada/cobrada es inmutable en estado, y
+      // ausente_strike es idempotente (no se reaplica sobre citas ya marcadas).
+      const whereClause =
+        nuevoEstado === 'ausente_strike'
+          ? and(
+              eq(citas.id, citaId),
+              ne(citas.estado, 'completada'),
+              ne(citas.estado, 'ausente_strike'),
+            )
+          : and(eq(citas.id, citaId), ne(citas.estado, 'completada'));
+
       const [cita] = await tx
         .update(citas)
         .set({ estado: nuevoEstado })
-        .where(eq(citas.id, citaId))
+        .where(whereClause)
         .returning(CITA_PUBLIC_SELECT);
 
-      if (!cita) throw new NotFoundException('Cita no encontrada');
+      if (!cita) {
+        const [actual] = await tx
+          .select(CITA_PUBLIC_SELECT)
+          .from(citas)
+          .where(eq(citas.id, citaId));
+        if (!actual) {
+          throw new NotFoundException('Cita no encontrada');
+        }
+        if (actual.estado === 'completada') {
+          throw new BadRequestException(
+            'No se puede modificar ni cancelar una cita que ya fue completada o cobrada.',
+          );
+        }
+        if (
+          nuevoEstado === 'ausente_strike' &&
+          actual.estado === 'ausente_strike'
+        ) {
+          return omitirTokensCita(actual);
+        }
+        throw new NotFoundException('Cita no encontrada');
+      }
 
       if (nuevoEstado === 'ausente_strike' && cita.clienteId) {
-        // Obtener strikes actuales
-        const [cliente] = await tx
-          .select()
-          .from(clientes)
-          .where(eq(clientes.id, cita.clienteId));
-        if (cliente) {
-          await tx
-            .update(clientes)
-            .set({ ausenciasStrikes: cliente.ausenciasStrikes + 1 })
-            .where(eq(clientes.id, cita.clienteId));
+        const [inasistenciaExistente] = await tx
+          .select({ id: inasistencias.id })
+          .from(inasistencias)
+          .where(eq(inasistencias.citaId, cita.id))
+          .limit(1);
 
-          // Historial con fecha (ver Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §5) —
-          // respalda el contador de arriba, insert-only.
-          await tx.insert(inasistencias).values({
-            tenantId: cita.tenantId,
-            clienteId: cita.clienteId,
-            citaId: cita.id,
-            fecha: cita.inicioEstimado,
-          });
+        if (!inasistenciaExistente) {
+          const [clienteActualizado] = await tx
+            .update(clientes)
+            .set({ ausenciasStrikes: sql`${clientes.ausenciasStrikes} + 1` })
+            .where(eq(clientes.id, cita.clienteId))
+            .returning({ id: clientes.id });
+
+          if (clienteActualizado) {
+            // Historial con fecha (ver Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §5) —
+            // respalda el contador de arriba, insert-only.
+            await tx.insert(inasistencias).values({
+              tenantId: cita.tenantId,
+              clienteId: cita.clienteId,
+              citaId: cita.id,
+              fecha: cita.inicioEstimado,
+            });
+          }
         }
       }
 
@@ -1043,14 +1455,14 @@ export class CitasService {
         );
       }
 
-      if (cita.confirmada) {
-        return omitirTokensCita(cita);
-      }
-
       if (cita.estado !== 'programada') {
         throw new BadRequestException(
           'Esta cita ya no está programada, no se puede confirmar.',
         );
+      }
+
+      if (cita.confirmada) {
+        return omitirDatosPrivadosPublicos(cita);
       }
 
       const [citaConfirmada] = await tx
@@ -1061,7 +1473,7 @@ export class CitasService {
 
       await this.citasQueue.remove(`liberar_${citaId}`).catch(() => {});
 
-      return omitirTokensCita(citaConfirmada);
+      return omitirDatosPrivadosPublicos(citaConfirmada);
     });
   }
 
