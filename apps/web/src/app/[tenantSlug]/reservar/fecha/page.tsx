@@ -1,14 +1,17 @@
 'use client';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useBookingStore } from '@/lib/store';
 import { useHydration } from '@/hooks/useHydration';
+import { useTenant } from '@/lib/tenant-context';
 import { DaySelector } from '@/components/booking/DaySelector';
 import { TimeSlotGrid } from '@/components/booking/TimeSlotGrid';
 import { BookingSidebarSummary } from '@/components/booking/BookingSidebarSummary';
 import { BottomAction } from '@/components/ui/BottomAction';
+import { Button } from '@/components/ui/button';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, parse } from 'date-fns';
 import { reservaFechaHoraSchema } from '@/lib/types';
 import { fetchPublic, API_URL } from '@/lib/api';
 import { calcularSlotsDisponibles, DisponibilidadDia } from '@/lib/disponibilidad';
@@ -17,25 +20,21 @@ export default function FechaPage() {
   const router = useRouter();
   const params = useParams();
   const tenantSlug = params.tenantSlug as string;
+  const tenant = useTenant();
   const isHydrated = useHydration();
 
   // Estado Global
-  const servicioId = useBookingStore(state => state.servicioId);
-  const comboId = useBookingStore(state => state.comboId);
-  const empleadoIdStore = useBookingStore(state => state.empleadoId);
-  const duracionMinutos = useBookingStore(state => state.duracionMinutos) || 30;
-  const fechaStore = useBookingStore(state => state.fecha);
-  const horaStore = useBookingStore(state => state.hora);
-  const setFechaYHora = useBookingStore(state => state.setFechaYHora);
-  const itemNombre = useBookingStore(state => state.itemNombre);
-  const itemPrecio = useBookingStore(state => state.itemPrecio);
-  const empleadoNombre = useBookingStore(state => state.empleadoNombre);
+  const servicioId = useBookingStore((state) => state.servicioId);
+  const comboId = useBookingStore((state) => state.comboId);
+  const empleadoIdStore = useBookingStore((state) => state.empleadoId);
+  const duracionMinutos = useBookingStore((state) => state.duracionMinutos) || 30;
+  const fechaStore = useBookingStore((state) => state.fecha);
+  const horaStore = useBookingStore((state) => state.hora);
+  const setFechaYHora = useBookingStore((state) => state.setFechaYHora);
+  const itemNombre = useBookingStore((state) => state.itemNombre);
+  const itemPrecio = useBookingStore((state) => state.itemPrecio);
+  const empleadoNombre = useBookingStore((state) => state.empleadoNombre);
 
-  // Elección de esta pantalla. `null` = el usuario todavía no tocó el calendario,
-  // así que manda lo que haya en el store (una reserva a medio hacer) o, si no hay
-  // nada, hoy. Se deriva en el render en vez de copiarse con un efecto: el store no
-  // se puede leer antes de hidratar sin romper el HTML del servidor, y hacerlo en un
-  // efecto costaba un render extra en cada visita al paso 2.
   const [eleccionLocal, setEleccionLocal] = useState<{ fecha: string; hora?: string } | null>(null);
   const [slots, setSlots] = useState<string[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(true);
@@ -44,12 +43,11 @@ export default function FechaPage() {
 
   const selectedDate = eleccionLocal
     ? eleccionLocal.fecha
-    : (isHydrated ? (fechaStore || format(new Date(), 'yyyy-MM-dd')) : undefined);
-  const selectedTime = eleccionLocal ? eleccionLocal.hora : (isHydrated ? horaStore : undefined);
+    : isHydrated
+    ? fechaStore || format(new Date(), 'yyyy-MM-dd')
+    : undefined;
+  const selectedTime = eleccionLocal ? eleccionLocal.hora : isHydrated ? horaStore : undefined;
 
-  // Redirección de seguridad: no se puede agendar hora sin servicio/combo.
-  // (Bug encontrado y corregido en esta fase: antes solo miraba servicioId, así que
-  // reservar un combo rebotaba de inmediato a este mismo paso.)
   useEffect(() => {
     if (isHydrated && !servicioId && !comboId) {
       router.replace(`/${tenantSlug}/reservar`);
@@ -61,18 +59,28 @@ export default function FechaPage() {
     setLoadingSlots(true);
     try {
       if (empleadoIdStore) {
-        // Empleado específico
-        const disp = await fetchPublic<DisponibilidadDia>(`/horarios/disponibilidad?empleadoId=${empleadoIdStore}&fecha=${selectedDate}`);
+        const disp = await fetchPublic<DisponibilidadDia>(
+          `/horarios/disponibilidad?empleadoId=${empleadoIdStore}&fecha=${selectedDate}`,
+        );
         setSlots(calcularSlotsDisponibles(selectedDate, duracionMinutos, disp));
       } else {
-        // "Cualquiera": unión de los horarios libres de todo el staff activo
-        const staffData = await fetchPublic<Array<{ id: string; rol: string }>>(`/auth/staff/${tenantSlug}`);
-        const empleados = (staffData || []).filter((s) => s.rol === 'empleado' || s.rol === 'admin');
+        const staffData = await fetchPublic<Array<{ id: string; rol: string }>>(
+          `/auth/staff/${tenantSlug}`,
+        );
+        const empleados = (staffData || []).filter(
+          (s) => s.rol === 'empleado' || s.rol === 'admin',
+        );
         const disponibilidades = await Promise.all(
-          empleados.map((e) => fetchPublic<DisponibilidadDia>(`/horarios/disponibilidad?empleadoId=${e.id}&fecha=${selectedDate}`))
+          empleados.map((e) =>
+            fetchPublic<DisponibilidadDia>(
+              `/horarios/disponibilidad?empleadoId=${e.id}&fecha=${selectedDate}`,
+            ),
+          ),
         );
         const union = new Set<string>();
-        disponibilidades.forEach((d) => calcularSlotsDisponibles(selectedDate, duracionMinutos, d).forEach((s) => union.add(s)));
+        disponibilidades.forEach((d) =>
+          calcularSlotsDisponibles(selectedDate, duracionMinutos, d).forEach((s) => union.add(s)),
+        );
         setSlots(Array.from(union).sort());
       }
     } catch (err) {
@@ -84,12 +92,12 @@ export default function FechaPage() {
   }, [selectedDate, empleadoIdStore, duracionMinutos, tenantSlug]);
 
   useEffect(() => {
-    void (async () => { await cargarSlots(); })();
+    void (async () => {
+      await cargarSlots();
+    })();
   }, [cargarSlots]);
 
-  // Calendario en tiempo real (ver Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §1):
-  // además del fetch de arriba, escucha el stream SSE del/los empleado(s) relevantes
-  // y vuelve a pedir disponibilidad cuando algo cambia (nueva cita, cancelación, bloqueo).
+  // Calendario en tiempo real vía SSE
   useEffect(() => {
     eventSourcesRef.current.forEach((es) => es.close());
     eventSourcesRef.current = [];
@@ -104,8 +112,12 @@ export default function FechaPage() {
         empleadoIds = [empleadoIdStore];
       } else {
         try {
-          const staffData = await fetchPublic<Array<{ id: string; rol: string }>>(`/auth/staff/${tenantSlug}`);
-          empleadoIds = (staffData || []).filter((s) => s.rol === 'empleado' || s.rol === 'admin').map((s) => s.id);
+          const staffData = await fetchPublic<Array<{ id: string; rol: string }>>(
+            `/auth/staff/${tenantSlug}`,
+          );
+          empleadoIds = (staffData || [])
+            .filter((s) => s.rol === 'empleado' || s.rol === 'admin')
+            .map((s) => s.id);
         } catch {
           return;
         }
@@ -114,7 +126,9 @@ export default function FechaPage() {
       if (cancelado) return;
 
       empleadoIds.forEach((empleadoId) => {
-        const es = new EventSource(`${API_URL}/horarios/disponibilidad/stream?empleadoId=${empleadoId}&fecha=${selectedDate}`);
+        const es = new EventSource(
+          `${API_URL}/horarios/disponibilidad/stream?empleadoId=${empleadoId}&fecha=${selectedDate}`,
+        );
         es.onmessage = () => cargarSlots();
         eventSourcesRef.current.push(es);
       });
@@ -130,7 +144,6 @@ export default function FechaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDate, empleadoIdStore, tenantSlug]);
 
-  // Buena UX: si cambias de día, se limpia la hora seleccionada.
   const handleDateSelect = (date: string) => {
     setEleccionLocal({ fecha: date, hora: undefined });
   };
@@ -140,10 +153,9 @@ export default function FechaPage() {
     setEleccionLocal({ fecha: selectedDate, hora });
   };
 
-  // Zod Validation (En vivo)
   const isValid = reservaFechaHoraSchema.safeParse({
     fecha: selectedDate,
-    hora: selectedTime
+    hora: selectedTime,
   }).success;
 
   const handleContinue = () => {
@@ -154,54 +166,90 @@ export default function FechaPage() {
   };
 
   if (!isHydrated || (!servicioId && !comboId)) {
-    return <div className="min-h-[50vh] flex items-center justify-center opacity-50">Cargando...</div>;
+    return (
+      <div className="min-h-[40vh] flex items-center justify-center text-xs font-medium text-muted-foreground">
+        Cargando...
+      </div>
+    );
   }
 
+  const formattedSelectedTime = selectedTime
+    ? format(parse(selectedTime, 'HH:mm', new Date()), 'hh:mm a')
+    : null;
+
+  const mobileSummary = formattedSelectedTime ? (
+    <div>
+      <p className="text-xs text-muted-foreground truncate">
+        {itemNombre || tenant.terminologiaServicio} · {formattedSelectedTime}
+      </p>
+      <p className="text-sm font-bold text-foreground tabular">
+        ${Number(itemPrecio || 0).toFixed(2)}{' '}
+        <span className="text-xs font-normal text-muted-foreground">
+          · {duracionMinutos} min
+        </span>
+      </p>
+    </div>
+  ) : (
+    <div>
+      <p className="text-xs text-muted-foreground truncate">
+        {itemNombre || tenant.terminologiaServicio}
+      </p>
+      <p className="text-xs font-semibold text-primary truncate">
+        Elige un horario para continuar
+      </p>
+    </div>
+  );
+
   return (
-    <div className="animate-in slide-in-from-right-8 fade-in duration-500 relative xl:flex xl:gap-8 xl:items-start">
+    <>
+      <div className="lg:grid lg:grid-cols-[1fr_320px] lg:gap-8 lg:items-start">
+        <div className="min-w-0 space-y-6">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => router.back()}
+            className="-ml-3 text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            <span>Volver a {tenant.terminologiaServicio.toLowerCase()}</span>
+          </Button>
 
-      <div className="flex-1 min-w-0">
-        {/* Botón Volver (Estilo nativo App) */}
-        <button
-          onClick={() => router.back()}
-          className="mb-2 flex items-center text-sm font-medium text-muted-foreground hover:text-foreground active:scale-95 transition-all"
-        >
-          <ArrowLeft size={16} className="mr-1" />
-          Volver a servicios
-        </button>
+          <DaySelector selectedDate={selectedDate} onSelect={handleDateSelect} />
 
-        <DaySelector
-          selectedDate={selectedDate}
-          onSelect={handleDateSelect}
-        />
+          {selectedDate && (
+            <TimeSlotGrid
+              slots={slots}
+              selectedTime={selectedTime}
+              onSelect={handleTimeSelect}
+              duracionMinutos={duracionMinutos}
+              loading={loadingSlots}
+            />
+          )}
+        </div>
 
-        {selectedDate && (
-          <TimeSlotGrid
-            slots={slots}
-            selectedTime={selectedTime}
-            onSelect={handleTimeSelect}
+        <aside className="hidden lg:block lg:sticky lg:top-6">
+          <BookingSidebarSummary
+            servicioNombre={itemNombre}
             duracionMinutos={duracionMinutos}
-            loading={loadingSlots}
+            precio={itemPrecio}
+            empleadoNombre={empleadoNombre}
+            fecha={selectedDate}
+            hora={selectedTime}
+            actionLabel="Confirmar fecha"
+            actionDisabled={!isValid}
+            actionHint={!selectedTime ? 'Elige un horario para continuar' : undefined}
+            onAction={handleContinue}
           />
-        )}
+        </aside>
       </div>
 
-      {/* Resumen lateral sticky — servicio/profesional ya elegidos, fecha/hora en vivo */}
-      <aside className="hidden xl:block w-[320px] shrink-0">
-        <BookingSidebarSummary
-          servicioNombre={itemNombre}
-          duracionMinutos={duracionMinutos}
-          precio={itemPrecio}
-          empleadoNombre={empleadoNombre}
-          fecha={selectedDate}
-          hora={selectedTime}
-        />
-      </aside>
-
-      <BottomAction disabled={!isValid} onClick={handleContinue}>
-        <span>Confirmar Fecha</span>
-        <ArrowRight className="ml-2" size={20} />
-      </BottomAction>
-    </div>
+      <div className="lg:hidden">
+        <BottomAction disabled={!isValid} onClick={handleContinue} summary={mobileSummary}>
+          <span>Confirmar fecha</span>
+          <ArrowRight className="size-4" aria-hidden="true" />
+        </BottomAction>
+      </div>
+    </>
   );
 }

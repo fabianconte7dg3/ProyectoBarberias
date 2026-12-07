@@ -1,84 +1,118 @@
 'use client';
-import Image from 'next/image';
+
 import { Empleado } from '@/lib/types';
 import { useTenant } from '@/lib/tenant-context';
-import { Check, UserCircle2 } from 'lucide-react';
+import { Avatar } from '@/components/ui/avatar';
+import { cn } from '@/lib/utils';
+import { Check, Users } from 'lucide-react';
 
 interface Props {
   empleados: Empleado[];
   selectedId?: string | null; // null significa "Cualquiera"
   onSelect: (id: string | null) => void;
+  /** Muestra una indicación clara cuando el paso requiere elegir profesional */
+  requiresSelection?: boolean;
+  /** Cuando aún no se elige servicio, muestra qué falta */
+  lockedHint?: string;
 }
 
-export function BarberSelection({ empleados, selectedId, onSelect }: Props) {
+export function BarberSelection({
+  empleados,
+  selectedId,
+  onSelect,
+  requiresSelection = false,
+  lockedHint,
+}: Props) {
   const { terminologiaEmpleado } = useTenant();
+
   return (
-    <div className="space-y-4 mt-8">
-      <h2 className="text-base sm:text-lg font-bold px-1 text-foreground">Elige a tu {terminologiaEmpleado.toLowerCase()}</h2>
-      
-      {/* Grilla Responsiva para Empleados (Desktop y Mobile Grid) */}
-      <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
-        
+    <section aria-labelledby="booking-professional-title" className="space-y-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2
+          id="booking-professional-title"
+          className="text-base font-semibold tracking-tight text-foreground"
+        >
+          Elige a tu {terminologiaEmpleado.toLowerCase()}
+        </h2>
+        {lockedHint ? (
+          <span className="text-xs text-muted-foreground">{lockedHint}</span>
+        ) : requiresSelection ? (
+          <span className="text-xs font-medium text-primary">Elige una opción</span>
+        ) : (
+          <span className="text-xs text-muted-foreground">Disponible hoy</span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         {/* Opción especial: Cualquiera */}
         <button
+          type="button"
           onClick={() => onSelect(null)}
-          className={`flex flex-col items-center space-y-2 p-3 rounded-2xl border-2 transition-all ${
-            selectedId === null ? 'border-primary bg-primary/5 shadow-md' : 'border-border bg-card hover:bg-secondary/50'
-          }`}
           aria-pressed={selectedId === null}
+          className={cn(
+            'flex items-center gap-2.5 rounded-xl border p-3 text-left transition-colors cursor-pointer min-h-14 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30',
+            selectedId === null
+              ? 'border-primary bg-primary-soft ring-1 ring-inset ring-primary'
+              : 'border-border bg-card hover:border-border-strong',
+          )}
         >
-          <div className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center border-2 ${
-            selectedId === null ? 'border-primary text-primary bg-card' : 'border-border text-secondary-foreground bg-secondary'
-          }`}>
-            <UserCircle2 size={32} strokeWidth={1.5} />
-            {selectedId === null && (
-              <div className="absolute -bottom-1 -right-1 bg-primary text-primary-foreground rounded-full p-0.5">
-                <Check size={12} strokeWidth={4} />
-              </div>
-            )}
+          <Avatar
+            size="md"
+            selected={selectedId === null}
+            fallback={<Users className="size-4" aria-hidden="true" />}
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] font-semibold text-foreground truncate">Cualquiera</p>
+            <p className="text-[11px] text-muted-foreground truncate">Primer espacio</p>
           </div>
-          <span className="text-xs sm:text-sm font-semibold text-center leading-tight text-foreground">Cualquiera</span>
+          {selectedId === null && (
+            <span
+              aria-hidden="true"
+              className="size-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0"
+            >
+              <Check className="size-2.5" strokeWidth={3} />
+            </span>
+          )}
         </button>
 
-        {/* Mapeo de empleados reales */}
+        {/* Mapeo de profesionales reales */}
         {empleados.map((b) => {
           const isSelected = selectedId === b.id;
           return (
             <button
               key={b.id}
+              type="button"
               onClick={() => onSelect(b.id)}
-              className={`flex flex-col items-center space-y-2 p-3 rounded-2xl border-2 transition-all ${
-                isSelected ? 'border-primary bg-primary/5 shadow-md' : 'border-border bg-card hover:bg-secondary/50'
-              }`}
               aria-pressed={isSelected}
+              className={cn(
+                'flex items-center gap-2.5 rounded-xl border p-3 text-left transition-colors cursor-pointer min-h-14 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30',
+                isSelected
+                  ? 'border-primary bg-primary-soft ring-1 ring-inset ring-primary'
+                  : 'border-border bg-card hover:border-border-strong',
+              )}
             >
-              <div className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center border-2 bg-card ${
-                isSelected ? 'border-primary' : 'border-border'
-              }`}>
-                {b.fotoUrl ? (
-                  <Image
-                    src={b.fotoUrl}
-                    alt={b.nombre}
-                    width={64}
-                    height={64}
-                    unoptimized
-                    className="w-full h-full rounded-full object-cover"
-                  />
-                ) : (
-                  <span className="text-lg font-bold text-muted-foreground">{b.nombre.charAt(0)}</span>
-                )}
-                
-                {isSelected && (
-                  <div className="absolute -bottom-1 -right-1 bg-primary text-primary-foreground rounded-full p-0.5">
-                    <Check size={12} strokeWidth={4} />
-                  </div>
-                )}
+              <Avatar
+                size="md"
+                selected={isSelected}
+                name={b.nombre}
+                src={b.fotoUrl}
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-semibold text-foreground truncate">{b.nombre}</p>
+                <p className="text-[11px] text-muted-foreground truncate">{terminologiaEmpleado}</p>
               </div>
-              <span className="text-xs sm:text-sm font-semibold text-center leading-tight text-foreground">{b.nombre}</span>
+              {isSelected && (
+                <span
+                  aria-hidden="true"
+                  className="size-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0"
+                >
+                  <Check className="size-2.5" strokeWidth={3} />
+                </span>
+              )}
             </button>
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }

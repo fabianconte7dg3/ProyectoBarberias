@@ -1,5 +1,6 @@
 'use client';
-import { Check } from 'lucide-react';
+
+import { cn } from '@/lib/utils';
 
 interface Props {
   steps: string[];
@@ -8,38 +9,37 @@ interface Props {
 
 export function BookingStepper({ steps, currentStep }: Props) {
   return (
-    <div className="flex items-start sm:items-center justify-between sm:justify-start gap-1 sm:gap-2 pb-1">
+    <nav aria-label="Progreso de reserva" className="grid grid-cols-[1.3fr_1fr_0.85fr] gap-2 sm:gap-4">
       {steps.map((label, i) => {
         const isDone = i < currentStep;
         const isActive = i === currentStep;
         return (
-          <div key={label} className="flex items-start sm:items-center gap-1 sm:gap-2 min-w-0">
-            <div className="flex flex-col sm:flex-row items-center gap-1 sm:gap-1.5 min-w-0">
-              <span
-                className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 shrink-0 transition-colors ${
-                  isDone
-                    ? 'bg-primary border-primary text-primary-foreground'
-                    : isActive
-                    ? 'border-primary text-primary bg-card'
-                    : 'border-border text-muted-foreground bg-card'
-                }`}
-              >
-                {isDone ? <Check size={13} strokeWidth={3} /> : i + 1}
-              </span>
-              <span
-                className={`text-[11px] sm:text-sm font-semibold text-center sm:text-left leading-tight sm:whitespace-nowrap ${
-                  isActive ? 'text-primary' : isDone ? 'text-foreground' : 'text-muted-foreground'
-                }`}
-              >
-                {label}
-              </span>
-            </div>
-            {i < steps.length - 1 && (
-              <div className={`mt-3 sm:mt-0 w-4 sm:w-8 h-0.5 shrink-0 rounded-full ${isDone ? 'bg-primary' : 'bg-border'}`} />
-            )}
+          <div
+            key={label}
+            aria-current={isActive ? 'step' : undefined}
+            className="flex flex-col gap-1.5 min-w-0"
+          >
+            <div
+              className={cn(
+                'h-[3px] w-full rounded-full transition-colors',
+                isActive || isDone ? 'bg-primary' : 'bg-border',
+              )}
+            />
+            <span
+              className={cn(
+                'text-[11px] sm:text-xs leading-tight truncate',
+                isActive
+                  ? 'font-semibold text-foreground'
+                  : isDone
+                  ? 'font-medium text-primary'
+                  : 'font-medium text-muted-foreground',
+              )}
+            >
+              {i + 1}. {label}
+            </span>
           </div>
         );
       })}
-    </div>
+    </nav>
   );
 }

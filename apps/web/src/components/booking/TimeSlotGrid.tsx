@@ -1,6 +1,10 @@
 'use client';
+
 import { parse, format, addMinutes } from 'date-fns';
-import { Check, Sunrise, Sun, Moon } from 'lucide-react';
+import { Check, Clock, Sunrise, Sun, Moon } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 
 interface Props {
   slots: string[]; // "HH:mm", ya calculados (ver lib/disponibilidad.ts)
@@ -10,9 +14,6 @@ interface Props {
   loading?: boolean;
 }
 
-// Agrupación puramente presentacional de los slots ya calculados por hora del
-// día — no cambia qué horarios existen, solo cómo se organizan visualmente
-// (mismo criterio que el mockup de Stitch: Mañana / Tarde / Noche).
 const GRUPOS: Array<{ label: string; icon: typeof Sunrise; enRango: (hora: number) => boolean }> = [
   { label: 'Mañana', icon: Sunrise, enRango: (h) => h < 12 },
   { label: 'Tarde', icon: Sun, enRango: (h) => h >= 12 && h < 19 },
@@ -22,17 +23,27 @@ const GRUPOS: Array<{ label: string; icon: typeof Sunrise; enRango: (hora: numbe
 export function TimeSlotGrid({ slots, selectedTime, onSelect, duracionMinutos, loading }: Props) {
   if (loading) {
     return (
-      <div className="text-center p-8 bg-muted rounded-2xl border-2 border-dashed border-border mt-6 mb-28">
-        <p className="text-muted-foreground font-medium">Cargando horarios disponibles...</p>
-      </div>
+      <section aria-label="Cargando horarios" className="space-y-3">
+        <div className="flex items-baseline justify-between">
+          <Skeleton className="h-5 w-28" />
+          <Skeleton className="h-4 w-16" />
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-16 w-full rounded-xl" />
+          ))}
+        </div>
+      </section>
     );
   }
 
   if (slots.length === 0) {
     return (
-      <div className="text-center p-8 bg-muted rounded-2xl border-2 border-dashed border-border mt-6 mb-28">
-        <p className="text-muted-foreground font-medium">No hay horarios disponibles para este día.</p>
-      </div>
+      <EmptyState
+        icon={<Clock className="size-6" />}
+        title="Sin horarios disponibles"
+        description="No hay espacios libres para este día. Prueba seleccionando otra fecha."
+      />
     );
   }
 
@@ -42,22 +53,31 @@ export function TimeSlotGrid({ slots, selectedTime, onSelect, duracionMinutos, l
   })).filter((g) => g.slots.length > 0);
 
   return (
-    <div className="space-y-6 mt-8 mb-28">
-      <h2 className="text-lg font-semibold px-1 text-foreground">¿A qué hora?</h2>
+    <section aria-labelledby="booking-time-title" className="space-y-5">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2
+          id="booking-time-title"
+          className="text-base font-semibold tracking-tight text-foreground"
+        >
+          ¿A qué hora?
+        </h2>
+        <span className="text-xs text-muted-foreground tabular">
+          {slots.length} {slots.length === 1 ? 'horario' : 'horarios'}
+        </span>
+      </div>
 
       {gruposConSlots.map((grupo) => {
         const Icon = grupo.icon;
         return (
-          <div key={grupo.label} className="space-y-3">
-            <h3 className="flex items-center gap-1.5 px-1 text-xs font-bold uppercase tracking-wider text-primary">
-              <Icon size={14} />
+          <div key={grupo.label} className="space-y-2.5">
+            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <Icon className="size-3.5 text-primary" aria-hidden="true" />
               <span>{grupo.label}</span>
             </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 px-1">
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               {grupo.slots.map((time) => {
                 const isSelected = selectedTime === time;
-
-                // Calcular hora de inicio y fin (usando la duración del servicio)
                 const startTimeObj = parse(time, 'HH:mm', new Date());
                 const endTimeObj = addMinutes(startTimeObj, duracionMinutos);
                 const endTime = format(endTimeObj, 'hh:mm a');
@@ -66,25 +86,35 @@ export function TimeSlotGrid({ slots, selectedTime, onSelect, duracionMinutos, l
                 return (
                   <button
                     key={time}
+                    type="button"
                     onClick={() => onSelect(time)}
-                    className={`relative flex flex-col items-center justify-center py-4 rounded-xl border-2 transition-all ${
-                      isSelected
-                        ? 'border-primary bg-primary/5 shadow-sm'
-                        : 'border-border bg-card hover:border-primary/40'
-                    }`}
                     aria-pressed={isSelected}
+                    className={cn(
+                      'relative flex flex-col items-center justify-center py-3.5 px-3 rounded-xl border transition-colors cursor-pointer min-h-14 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30',
+                      isSelected
+                        ? 'border-primary bg-primary-soft ring-1 ring-inset ring-primary'
+                        : 'border-border bg-card hover:border-border-strong',
+                    )}
                   >
-                    <span className={`text-lg font-bold ${isSelected ? 'text-primary' : 'text-foreground'}`}>
+                    <span
+                      className={cn(
+                        'text-sm sm:text-base font-semibold tabular',
+                        isSelected ? 'text-primary' : 'text-foreground',
+                      )}
+                    >
                       {displayStart}
                     </span>
-                    <span className="text-xs text-muted-foreground mt-1">
+                    <span className="text-xs text-muted-foreground mt-0.5 tabular">
                       hasta {endTime}
                     </span>
 
                     {isSelected && (
-                      <div className="absolute top-2 right-2 text-primary">
-                        <Check size={16} strokeWidth={3} />
-                      </div>
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-2 right-2 size-4 rounded-full bg-primary text-primary-foreground flex items-center justify-center"
+                      >
+                        <Check className="size-2.5" strokeWidth={3} />
+                      </span>
                     )}
                   </button>
                 );
@@ -93,6 +123,6 @@ export function TimeSlotGrid({ slots, selectedTime, onSelect, duracionMinutos, l
           </div>
         );
       })}
-    </div>
+    </section>
   );
 }

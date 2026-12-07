@@ -1,11 +1,14 @@
 'use client';
+
 import { CheckCircle2, MessageCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useTenant } from '@/lib/tenant-context';
+import { Card } from '@/components/ui/card';
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 interface Props {
   tenantSlug: string;
-  // Para un deep-link a WhatsApp si tuviéramos los datos guardados en URL o DB
 }
 
 export function normalizarTelefonoWhatsApp(telefono: string | null | undefined): string | null {
@@ -19,39 +22,45 @@ export function normalizarTelefonoWhatsApp(telefono: string | null | undefined):
 export function SuccessView({ tenantSlug }: Props) {
   const tenant = useTenant();
   const localWhatsApp = normalizarTelefonoWhatsApp(tenant.telefonoNegocio);
-  const whatsappMsg = encodeURIComponent("¡Hola! Acabo de hacer una reserva mediante Volumetrix.");
+  const whatsappMsg = encodeURIComponent('¡Hola! Acabo de hacer una reserva mediante Volumetrix.');
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] text-center animate-in zoom-in-95 duration-500 fade-in">
-      <div className="w-20 h-20 bg-emerald-500/10 rounded-full flex items-center justify-center mb-6">
-        <CheckCircle2 size={40} className="text-emerald-600 dark:text-emerald-400" />
-      </div>
+    <div className="py-6 sm:py-10 flex items-center justify-center">
+      <Card className="w-full max-w-md p-6 sm:p-8 text-center space-y-6">
+        <div className="mx-auto size-16 rounded-full bg-success-soft border border-success-border flex items-center justify-center text-success">
+          <CheckCircle2 className="size-8" aria-hidden="true" />
+        </div>
 
-      <h2 className="text-2xl font-bold text-foreground mb-2">¡Reserva Confirmada!</h2>
-      <p className="text-muted-foreground mb-8 max-w-[280px]">
-        Te esperamos en {tenant.nombreComercial}. Si necesitas cancelar, por favor avísanos con tiempo.
-      </p>
+        <div className="space-y-2">
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+            ¡Reserva confirmada!
+          </h2>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Te esperamos en {tenant.nombreComercial}. Si necesitas cancelar, por favor avísanos con tiempo.
+          </p>
+        </div>
 
-      <div className="space-y-3 w-full">
-        {localWhatsApp && (
-          <a
-            href={`https://wa.me/${localWhatsApp}?text=${whatsappMsg}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-center w-full p-4 bg-[#25D366] text-white rounded-xl font-bold text-lg transition-all active:scale-95 shadow-sm"
+        <div className="space-y-2.5 pt-1">
+          {localWhatsApp && (
+            <a
+              href={`https://wa.me/${localWhatsApp}?text=${whatsappMsg}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 w-full min-h-12 h-12 px-5 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white text-[15px] font-semibold transition-colors"
+            >
+              <MessageCircle className="size-5" aria-hidden="true" />
+              <span>Avisar por WhatsApp</span>
+            </a>
+          )}
+
+          <Link
+            href={`/${tenantSlug}/reservar`}
+            className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'w-full')}
           >
-            <MessageCircle size={20} className="mr-2" />
-            Avisar por WhatsApp
-          </a>
-        )}
-
-        <Link
-          href={`/${tenantSlug}/reservar`}
-          className="flex items-center justify-center w-full p-4 bg-secondary text-secondary-foreground rounded-xl font-bold text-lg transition-all active:scale-95"
-        >
-          Volver al Inicio
-        </Link>
-      </div>
+            Volver al inicio
+          </Link>
+        </div>
+      </Card>
     </div>
   );
 }

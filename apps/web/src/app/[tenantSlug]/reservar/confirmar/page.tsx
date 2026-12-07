@@ -3,14 +3,19 @@
 import { useEffect, useState, Suspense } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
-import { format } from 'date-fns';
+import { format, parse } from 'date-fns';
 import { useBookingStore } from '@/lib/store';
 import { useHydration } from '@/hooks/useHydration';
 import { BookingSummary } from '@/components/booking/BookingSummary';
+import { BookingSidebarSummary } from '@/components/booking/BookingSidebarSummary';
 import { ClientForm } from '@/components/booking/ClientForm';
 import { SuccessView } from '@/components/booking/SuccessView';
 import { BottomAction } from '@/components/ui/BottomAction';
-import { ArrowLeft, Loader2, AlertCircle } from 'lucide-react';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
+import { Textarea } from '@/components/ui/textarea';
+import { ArrowLeft, Loader2 } from 'lucide-react';
 import { reservaClienteSchema } from '@/lib/types';
 import { fetchPublic } from '@/lib/api';
 import { useTenant } from '@/lib/tenant-context';
@@ -27,10 +32,19 @@ function ConfirmarContent() {
   const isSuccessQuery = searchParams.get('status') === 'success';
   const isHydrated = useHydration();
 
-  // Global State
-  const { servicioId, comboId, empleadoId, itemNombre, itemPrecio, empleadoNombre, fecha, hora, reset } = useBookingStore();
+  const {
+    servicioId,
+    comboId,
+    empleadoId,
+    itemNombre,
+    itemPrecio,
+    duracionMinutos,
+    empleadoNombre,
+    fecha,
+    hora,
+    reset,
+  } = useBookingStore();
 
-  // Local State
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
   const [motivo, setMotivo] = useState('');
@@ -39,7 +53,6 @@ function ConfirmarContent() {
 
   const motivoRequerido = requiereMotivo(tenant.industria);
 
-  // Protección de ruta (Si faltan datos y no estamos en success)
   useEffect(() => {
     if (isHydrated && status !== 'success') {
       if ((!servicioId && !comboId) || !fecha || !hora) {
@@ -48,16 +61,17 @@ function ConfirmarContent() {
     }
   }, [isHydrated, status, servicioId, comboId, fecha, hora, router, tenantSlug]);
 
-  const isValid = reservaClienteSchema.safeParse({ nombre, telefono }).success && (!motivoRequerido || motivo.trim().length > 0);
+  const isValid =
+    reservaClienteSchema.safeParse({ nombre, telefono }).success &&
+    (!motivoRequerido || motivo.trim().length > 0);
 
   const handleConfirm = async () => {
     if (!isValid || status === 'loading') return;
-    
+
     setStatus('loading');
     setErrorMessage('');
 
     try {
-      // 1. Obtener o crear Cliente por número de WhatsApp en la API Pública
       let clienteId = '';
       try {
         const nuevoCliente = await fetchPublic<{ id: string }>('/clientes/publico', {
@@ -68,7 +82,7 @@ function ConfirmarContent() {
           body: JSON.stringify({
             nombreCompleto: nombre.trim(),
             telefonoWhatsapp: telefono.trim(),
-          })
+          }),
         });
         clienteId = nuevoCliente.id;
       } catch (err) {
@@ -76,7 +90,6 @@ function ConfirmarContent() {
         throw new Error(mensajeDeError(err) || 'No se pudo asociar la ficha del cliente.');
       }
 
-      // 2. Crear Cita Real en Backend (`POST /citas/publica`) — con offset explícito de Panamá (-05:00)
       const inicioEstimado = `${fecha}T${hora}:00-05:00`;
       const citaPayload: Record<string, unknown> = {
         ...(comboId ? { comboId } : { servicioId }),
@@ -85,8 +98,6 @@ function ConfirmarContent() {
         origen: 'web_publica',
         ...(motivo.trim() && { notas: motivo.trim() }),
       };
-      // Solo incluir empleadoId si es un UUID válido.
-      // Para Solo-preneur el backend auto-asigna al único empleado activo.
       if (empleadoId && empleadoId.trim().length > 0) {
         citaPayload.empleadoId = empleadoId;
       }
@@ -95,18 +106,19 @@ function ConfirmarContent() {
         headers: {
           'x-tenant-slug': tenantSlug,
         },
-        body: JSON.stringify(citaPayload)
+        body: JSON.stringify(citaPayload),
       });
 
-      // 3. Limpiar estado de reserva global
       reset();
       router.replace(`/${tenantSlug}/reservar/confirmar?status=success`);
       setStatus('success');
-
     } catch (error) {
       console.error('Error al confirmar reserva:', error);
       setStatus('error');
-      setErrorMessage(mensajeDeError(error) || 'Error al guardar la reserva en el calendario. Por favor intenta nuevamente.');
+      setErrorMessage(
+        mensajeDeError(error) ||
+          'Error al guardar la reserva en el calendario. Por favor intenta nuevamente.',
+      );
     }
   };
 
@@ -116,102 +128,141 @@ function ConfirmarContent() {
   };
 
   if (!isHydrated) {
-    return <div className="min-h-[50vh] flex items-center justify-center opacity-50 font-semibold text-xs">Cargando...</div>;
+    return (
+      <div className="min-h-[40vh] flex items-center justify-center text-xs font-medium text-muted-foreground">
+        Cargando...
+      </div>
+    );
   }
 
-  // VISTA 1: ÉXITO
   if (status === 'success') {
     return <SuccessView tenantSlug={tenantSlug} />;
   }
 
-  // VISTA 2: FORMULARIO DE CONFIRMACIÓN
-  return (
-    <div className="min-h-screen bg-background pb-28">
-      {/* Header flotante */}
-      <header className="sticky top-0 z-10 bg-background/80 backdrop-blur-md border-b border-border/40 px-4 py-3 flex items-center gap-3">
-        <button
-          onClick={() => router.back()}
-          className="group p-2 -ml-2 rounded-full hover:bg-secondary transition-colors"
-          aria-label="Volver"
-        >
-          <ArrowLeft className="w-5 h-5 text-foreground group-hover:text-secondary-foreground" />
-        </button>
-        <div>
-          <h1 className="text-base font-extrabold text-foreground">Confirmar Reserva</h1>
-          <p className="text-[11px] text-muted-foreground">Datos de contacto</p>
-        </div>
-      </header>
+  const fechaEfectiva = fecha || format(new Date(), 'yyyy-MM-dd');
+  const horaEfectiva = hora || '12:00';
+  const displayTime = format(parse(horaEfectiva, 'HH:mm', new Date()), 'hh:mm a');
+  const empleadoLabel =
+    empleadoNombre || `Cualquier ${tenant.terminologiaEmpleado.toLowerCase()} disponible`;
 
-      <main className="max-w-md mx-auto px-4 py-6 space-y-6">
-        {/* Banner Error */}
-        {status === 'error' && (
-          <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-2xl flex items-start gap-3 text-destructive animate-in fade-in slide-in-from-top-2">
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-            <div className="text-xs font-medium space-y-1">
-              <p className="font-bold">No se pudo procesar la reserva</p>
-              <p>{errorMessage}</p>
+  const missingDataHint = `Completa tu nombre${motivoRequerido ? ', WhatsApp y motivo' : ' y WhatsApp'} para confirmar`;
+
+  const mobileSummary = (
+    <div>
+      <p className="text-xs text-muted-foreground truncate">
+        {itemNombre || tenant.terminologiaServicio} · {displayTime}
+      </p>
+      <p className="text-sm font-bold text-foreground tabular">
+        ${Number(itemPrecio || 0).toFixed(2)}
+        {!isValid && (
+          <span className="text-xs font-medium text-primary ml-1.5">· Completa tus datos</span>
+        )}
+      </p>
+    </div>
+  );
+
+  return (
+    <>
+      <div className="lg:grid lg:grid-cols-[1fr_320px] lg:gap-8 lg:items-start">
+        <div className="min-w-0 space-y-6">
+          <div className="space-y-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => router.back()}
+              className="-ml-3 text-muted-foreground hover:text-foreground"
+            >
+              <ArrowLeft className="size-4" aria-hidden="true" />
+              <span>Volver a fecha y hora</span>
+            </Button>
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                Confirmar reserva
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Revisa los detalles y completa tus datos de contacto
+              </p>
             </div>
           </div>
-        )}
 
-        {/* Resumen de Servicio y Fecha — datos reales del store, elegidos en los
-            pasos anteriores (antes mostraba un placeholder genérico y un precio
-            fijo "15.00", bug encontrado y corregido en la Fase 6.6) */}
-        <BookingSummary
-          servicioNombre={itemNombre || tenant.terminologiaServicio}
-          empleadoNombre={empleadoNombre || `Cualquier ${tenant.terminologiaEmpleado.toLowerCase()} disponible`}
-          fecha={fecha || format(new Date(), 'yyyy-MM-dd')}
-          hora={hora || '12:00'}
-          precio={itemPrecio || '0.00'}
-        />
+          {status === 'error' && (
+            <Alert variant="destructive" title="No se pudo procesar la reserva">
+              {errorMessage}
+            </Alert>
+          )}
 
-        {/* Formulario Cliente */}
-        <ClientForm
-          nombre={nombre}
-          telefono={telefono}
-          onChange={handleFormChange}
-        />
-
-        {/* Motivo de la visita — requerido solo en veterinaria/clínica (ver
-            Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §6) */}
-        {motivoRequerido && (
-          <div>
-            <label htmlFor="motivo" className="block text-sm font-medium text-muted-foreground mb-1 ml-1">
-              Motivo de la visita
-            </label>
-            <textarea
-              id="motivo"
-              value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
-              placeholder={`Ej. Chequeo de rutina, vacunación, síntoma que presenta...`}
-              rows={3}
-              className="w-full p-4 bg-card border-2 border-border rounded-xl focus:border-primary focus:ring-0 outline-none transition-colors resize-none text-foreground"
+          {/* Resumen inline en móvil/tablet; en escritorio va en el sidebar sticky */}
+          <div className="lg:hidden">
+            <BookingSummary
+              servicioNombre={itemNombre || tenant.terminologiaServicio}
+              empleadoNombre={empleadoLabel}
+              fecha={fechaEfectiva}
+              hora={horaEfectiva}
+              precio={itemPrecio || '0.00'}
             />
           </div>
-        )}
-      </main>
 
-      {/* Acción fija inferior */}
-      <BottomAction
-        onClick={handleConfirm}
-        disabled={!isValid || status === 'loading'}
-      >
-        {status === 'loading' ? (
-          <span className="flex items-center gap-2">
-            <Loader2 className="w-5 h-5 animate-spin" />
-            <span>Guardando Cita en Calendario...</span>
-          </span>
-        ) : (
-          <span>Confirmar Reserva</span>
-        )}
-      </BottomAction>
-    </div>
+          <ClientForm nombre={nombre} telefono={telefono} onChange={handleFormChange} />
+
+          {motivoRequerido && (
+            <Field id="motivo" label="Motivo de la visita" required>
+              <Textarea
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                placeholder="Ej. Chequeo de rutina, vacunación, síntoma que presenta..."
+                rows={3}
+              />
+            </Field>
+          )}
+        </div>
+
+        <aside className="hidden lg:block lg:sticky lg:top-6">
+          <BookingSidebarSummary
+            servicioNombre={itemNombre || tenant.terminologiaServicio}
+            duracionMinutos={duracionMinutos || 30}
+            precio={itemPrecio || '0.00'}
+            empleadoNombre={empleadoNombre}
+            fecha={fechaEfectiva}
+            hora={horaEfectiva}
+            actionLabel={status === 'loading' ? 'Guardando cita...' : 'Confirmar reserva'}
+            actionDisabled={!isValid || status === 'loading'}
+            actionLoading={status === 'loading'}
+            actionHint={!isValid ? missingDataHint : undefined}
+            onAction={handleConfirm}
+          />
+        </aside>
+      </div>
+
+      <div className="lg:hidden">
+        <BottomAction
+          onClick={handleConfirm}
+          disabled={!isValid || status === 'loading'}
+          summary={mobileSummary}
+        >
+          {status === 'loading' ? (
+            <span className="flex items-center gap-2">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              <span>Guardando...</span>
+            </span>
+          ) : (
+            <span>Confirmar reserva</span>
+          )}
+        </BottomAction>
+      </div>
+    </>
   );
 }
 
 export default function ConfirmarPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-xs font-bold text-muted-foreground">Cargando...</div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-[40vh] flex items-center justify-center text-xs font-medium text-muted-foreground">
+          Cargando...
+        </div>
+      }
+    >
       <ConfirmarContent />
     </Suspense>
   );
