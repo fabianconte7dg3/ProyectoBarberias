@@ -8,14 +8,17 @@ interface Props {
   // Para un deep-link a WhatsApp si tuviéramos los datos guardados en URL o DB
 }
 
+export function normalizarTelefonoWhatsApp(telefono: string | null | undefined): string | null {
+  if (!telefono) return null;
+  const digitos = telefono.replace(/\D/g, '');
+  if (!digitos) return null;
+  // Los números panameños locales tienen 8 dígitos y requieren prefijo 507 para wa.me.
+  return digitos.length === 8 ? `507${digitos}` : digitos;
+}
+
 export function SuccessView({ tenantSlug }: Props) {
   const tenant = useTenant();
-  // Simulamos un teléfono fijo del local para el deep link — el perfil público
-  // del tenant no expone hoy un número de WhatsApp real (gap encontrado en la
-  // Fase 2.4, documentado en spec.md, no corregido acá por ampliar el alcance
-  // de este fix — requiere decidir qué campo exponer y si es información
-  // sensible del negocio).
-  const localWhatsApp = "50761234567";
+  const localWhatsApp = normalizarTelefonoWhatsApp(tenant.telefonoNegocio);
   const whatsappMsg = encodeURIComponent("¡Hola! Acabo de hacer una reserva mediante Volumetrix.");
 
   return (
@@ -30,15 +33,17 @@ export function SuccessView({ tenantSlug }: Props) {
       </p>
 
       <div className="space-y-3 w-full">
-        <a
-          href={`https://wa.me/${localWhatsApp}?text=${whatsappMsg}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center justify-center w-full p-4 bg-[#25D366] text-white rounded-xl font-bold text-lg transition-all active:scale-95 shadow-sm"
-        >
-          <MessageCircle size={20} className="mr-2" />
-          Avisar por WhatsApp
-        </a>
+        {localWhatsApp && (
+          <a
+            href={`https://wa.me/${localWhatsApp}?text=${whatsappMsg}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-center w-full p-4 bg-[#25D366] text-white rounded-xl font-bold text-lg transition-all active:scale-95 shadow-sm"
+          >
+            <MessageCircle size={20} className="mr-2" />
+            Avisar por WhatsApp
+          </a>
+        )}
 
         <Link
           href={`/${tenantSlug}/reservar`}

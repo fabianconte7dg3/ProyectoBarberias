@@ -9,6 +9,7 @@ import { TenantProvider, type TenantPublica } from '@/lib/tenant-context';
 const tenantVeterinaria: TenantPublica = {
   nombreComercial: 'Veterinaria de Test',
   slug: 'vet-test',
+  telefonoNegocio: null,
   colorPrimario: null,
   logoUrl: null,
   industria: 'veterinaria',

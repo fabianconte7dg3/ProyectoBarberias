@@ -24,6 +24,7 @@ export class TenantsService {
         columns: {
           nombreComercial: true,
           slug: true,
+          telefonoNegocio: true,
           colorPrimario: true,
           logoUrl: true,
           industria: true,

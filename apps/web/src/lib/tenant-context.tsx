@@ -13,6 +13,7 @@ export interface CampoPersonalizado {
 export interface TenantPublica {
   nombreComercial: string;
   slug: string;
+  telefonoNegocio: string | null;
   colorPrimario: string | null;
   logoUrl: string | null;
   industria: string;
