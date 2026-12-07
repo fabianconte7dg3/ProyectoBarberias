@@ -151,18 +151,22 @@ export class CombosService {
     await this.findOne(id);
 
     return db.transaction(async (tx) => {
-      await tx
-        .update(schema.combos)
-        .set({
-          ...(dto.nombre !== undefined && { nombre: dto.nombre }),
-          ...(dto.precioTotal !== undefined && {
-            precioTotal: dto.precioTotal.toString(),
-          }),
-          ...(dto.duracionAjustadaMinutos !== undefined && {
-            duracionAjustadaMinutos: dto.duracionAjustadaMinutos,
-          }),
-        })
-        .where(eq(schema.combos.id, id));
+      const camposCombo = {
+        ...(dto.nombre !== undefined && { nombre: dto.nombre }),
+        ...(dto.precioTotal !== undefined && {
+          precioTotal: dto.precioTotal.toString(),
+        }),
+        ...(dto.duracionAjustadaMinutos !== undefined && {
+          duracionAjustadaMinutos: dto.duracionAjustadaMinutos,
+        }),
+      };
+
+      if (Object.keys(camposCombo).length > 0) {
+        await tx
+          .update(schema.combos)
+          .set(camposCombo)
+          .where(eq(schema.combos.id, id));
+      }
 
       if (dto.servicios) {
         await this.validarServiciosDelTenant(tx, tenantId, dto.servicios);

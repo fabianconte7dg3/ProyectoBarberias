@@ -9,7 +9,7 @@ import {
   ArrayMinSize,
   Min,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 
 export class ComboServicioDto {
   @IsUUID()
@@ -26,6 +26,9 @@ export class ComboServicioDto {
 }
 
 export class CreateComboDto {
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @IsString()
   @IsNotEmpty()
   nombre: string;
