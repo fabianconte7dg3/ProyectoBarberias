@@ -1,9 +1,10 @@
 # Fase 4: Infraestructura de Producción
 
-> Estado: 🔶 Parcial (2026-07-26) — dominio/DNS/SSL, CI/CD y PgBouncer quedan implementados y
-> verificados localmente. Staging real, backups con destino real y monitoreo con servicio real quedan
-> como placeholders explícitos, documentados abajo — requieren decisiones externas (proveedor DNS,
-> servidor de staging, destino de backup, servicio de monitoreo) que todavía no se tomaron.
+> Estado: ✅ Implementado localmente (2026-12-07) — dominio/DNS/SSL, PgBouncer, staging,
+> backups automáticos con Point-in-Time Recovery (pgBackRest) y monitoreo autoalojado con alertas
+> quedan implementados y verificados en local. Los servicios externos de almacenamiento S3 y canal de
+> notificación (webhook/SMTP) quedan parametrizados y agnósticos de proveedor por variables de entorno
+> (sin credenciales hardcodeadas).
 
 ## Contexto
 
@@ -403,6 +404,103 @@ candado de conteo de archivos actualizado a 26). Aplicada en los 3 lugares relev
 - Staging real (EC2): aplicada directamente contra `volumetrix_staging_postgres` vía SSH — verificado con
   `enum_range(NULL::origen_cita)` y `\dp alertas_seguridad` que ambos fixes quedaron activos.
 
+## 11. Backups automáticos con Point-in-Time Recovery (pgBackRest, 2026-12-07)
+
+Se reemplaza la dependencia del snapshot manual (`scripts/backup-postgres.sh`, conservado para dumps
+lógicos puntuales) por archivado continuo de WAL + backups base programados con **pgBackRest** en
+`docker-compose.production.yml` y `docker-compose.staging.yml`:
+
+- **Opt-in por defecto (`BACKUP_ENABLED=false`)**: en despliegues existentes o nuevos sin activar
+  backups explícitamente, ni `02-configure-pitr.sh` ni `entrypoint-pgbackrest.sh` ni `pgbackrest-scheduler.sh`
+  ejecutan configuración de pgBackRest ni exigen credenciales S3, y `archive_mode` permanece en `off`.
+  Si `BACKUP_ENABLED` estuvo activo previamente y se vuelve a `false`, `entrypoint-pgbackrest.sh`
+  remueve el bloque PITR / fuerza `archive_mode=off` en `postgresql.conf` al reiniciar.
+- **Imagen y configuración (`infrastructure/postgres/`)**: `postgres:16-alpine` + `pgbackrest` +
+  `tzdata`. Solo cuando `BACKUP_ENABLED=true`, `pgbackrest-configure.sh` genera
+  `/etc/pgbackrest/pgbackrest.conf` (bajo `umask 077`, sin secretos en el repo) y configura
+  `wal_level=replica`, `archive_mode=on`, `archive_command='/usr/local/bin/pgbackrest-archive-push.sh %p'`
+  y `archive_timeout=60` (RPO máximo ~60s aun sin tráfico).
+- **Acotamiento de WAL pendiente y retención explícita**:
+  - `BACKUP_ARCHIVE_ASYNC=y` y `BACKUP_ARCHIVE_PUSH_QUEUE_MAX` (default `1GiB`) acotan el WAL pendiente
+    cuando el destino de archivado falla o no existe el stanza.
+  - **Compromiso operativo**: si la cola supera `BACKUP_ARCHIVE_PUSH_QUEUE_MAX`, pgBackRest descarta
+    los segmentos WAL pendientes y responde éxito a PostgreSQL para proteger el disco y evitar que la
+    base de datos se detenga; esto **sacrifica la continuidad PITR desde ese punto hasta tomar un nuevo
+    backup base**, y `monitor` lo alerta revisando el stanza y `pg_stat_archiver`.
+  - Retención explícita de backups y WAL: `BACKUP_RETENTION_FULL`, `BACKUP_RETENTION_DIFF`,
+    `BACKUP_RETENTION_ARCHIVE_TYPE` (`full` por defecto) y `BACKUP_RETENTION_ARCHIVE`.
+- **Scheduler (`backup` en ambos Compose)**: corre `pgbackrest-scheduler.sh`, espera a PostgreSQL vía
+  socket compartido (`postgres_run`), inicializa el stanza (`stanza-create` + `check`), toma un backup
+  `full` inicial si el repositorio está vacío y programa `crond` (`BACKUP_FULL_CRON=0 3 * * 0`,
+  `BACKUP_DIFF_CRON=0 3 * * 1-6`) escribiendo `/etc/pgbackrest/cron.env` bajo `umask 077` con escape
+  POSIX seguro para `/bin/sh` (BusyBox).
+- **Aislamiento de secretos entre servicios**: los Compose pasan por `environment` únicamente las
+  variables que cada servicio necesita (`api` no recibe `BACKUP_*` ni `MONITOR_SMTP_*`; `postgres`,
+  `backup` y `monitor` no reciben `JWT_SECRET`/`APP_SECRET`/`MFA_SECRET_KEY`).
+- **Destino agnóstico de proveedor y cifrado opcional**:
+  - `BACKUP_REPO_TYPE=posix` (default): guarda en el volumen Docker `backup_data` (`/var/lib/pgbackrest`).
+  - `BACKUP_REPO_TYPE=s3`: cualquier almacenamiento S3 compatible (AWS S3, Cloudflare R2, Backblaze B2,
+    Spaces, MinIO) mediante `BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`,
+    `BACKUP_S3_KEY`, `BACKUP_S3_KEY_SECRET`, `BACKUP_S3_URI_STYLE` (`path`/`host`), `BACKUP_REPO_PATH`,
+    y opcionales `BACKUP_S3_PORT` / `BACKUP_S3_VERIFY_TLS`.
+  - `BACKUP_CIPHER_PASS`: si tiene valor, activa cifrado `aes-256-cbc` en repositorio (definirlo desde
+    el inicio; sin esta clave no es posible restaurar).
+
+### Cómo activar y operar
+
+1. Definir `BACKUP_ENABLED=true` y completar las variables `BACKUP_*` en `infrastructure/.env.production`
+   (o `.env.staging`, ver plantillas `.env.*.example`). Con `BACKUP_REPO_TYPE=posix`, funciona directo
+   sobre el volumen `backup_data`.
+2. Reconstruir y levantar:
+   `docker compose --env-file .env.production -f docker-compose.production.yml up -d --build postgres backup monitor`
+3. Operación manual (`scripts/backup-pitr.sh`):
+   - Ver estado/backups: `BACKUP_CONTAINER=volumetrix_prod_backup BACKUP_STANZA=volumetrix ./scripts/backup-pitr.sh info`
+   - Forzar backup: `./scripts/backup-pitr.sh full` (o `diff` / `incr` / `check`)
+
+### Cómo restaurar a un instante dado (PITR)
+
+Usar `scripts/restore-postgres-pitr.sh` (detiene `api`, `pgbouncer`, `backup` y `postgres`, ejecuta
+`pgbackrest restore` con `--delta` y `--target-action=promote` en un contenedor efímero con solo las
+variables `BACKUP_*`/`POSTGRES_*`, y levanta `postgres` hasta que `pg_is_in_recovery()` pasa a `f`).
+Por seguridad, **`api` y `pgbouncer` permanecen detenidos** hasta que el operador valide los datos
+restaurados y los levante manualmente:
+
+```bash
+./scripts/restore-postgres-pitr.sh \
+  --compose-file infrastructure/docker-compose.production.yml \
+  --env-file infrastructure/.env.production \
+  --target-time "2026-12-07 14:55:47+00"
+```
+
+Usa `--target-time "latest"` para recuperar hasta el último segmento WAL archivado. Tras validar los
+datos en `postgres`, reactivar el tráfico con:
+`docker compose --env-file infrastructure/.env.production -f infrastructure/docker-compose.production.yml up -d pgbouncer api`
+
+## 12. Monitoreo y alertas autoalojadas (2026-12-07)
+
+Nuevo servicio `monitor` (`infrastructure/monitor/`) en `docker-compose.production.yml`, sin puertos
+expuestos hacia el exterior (no expone ningún panel web sin autenticación). Si `MONITOR_ENABLED=false`,
+el contenedor queda en espera reportándose `healthy` (`/tmp/monitor.disabled`), sin quedar `unhealthy`:
+
+- **Qué vigila** cada `MONITOR_INTERVAL_SECONDS` (default `30`s, umbral `MONITOR_FAILURE_THRESHOLD=2`):
+  - API: `GET http://api:4000/health` (`status == "ok"`).
+  - Web: `GET http://web:3000/` con header `Host: localhost`.
+  - PostgreSQL: `pg_isready` contra `postgres:5432`.
+  - Redis: comando RESP `PING` → `+PONG` contra `redis:6379`.
+  - Backups y archivado (solo cuando `BACKUP_ENABLED=true` y `MONITOR_BACKUP_CHECK=true`): verifica
+    `archive_mode` y `pg_stat_archiver` (fallos activos, incrementos de `failed_count` o WALs
+    descartados por `archive-push-queue-max`), más `pgbackrest info --output=json` validando
+    `status.code == 0` del stanza y antigüedad del último backup `<= MONITOR_BACKUP_MAX_AGE_HOURS`
+    (default `26`h). Si `BACKUP_ENABLED=false`, omite la vigilancia de backups.
+- **Alertas y recuperación**: emite evento `service_down` al alcanzar el umbral de fallos y
+  `service_recovered` al volver a `UP`.
+  - **Webhook** (`MONITOR_WEBHOOK_URL`, opcional `MONITOR_WEBHOOK_AUTH_HEADER`): POST JSON compatible
+    con receptores genéricos, Slack, Discord o n8n.
+  - **SMTP** (`MONITOR_SMTP_HOST`, `MONITOR_SMTP_PORT`, `MONITOR_SMTP_USER`, `MONITOR_SMTP_PASS`,
+    `MONITOR_SMTP_FROM`, `MONITOR_SMTP_TO`, `MONITOR_SMTP_TLS=starttls|ssl|none`).
+  - Si ninguno está configurado en `.env.production`, las alertas quedan desactivadas (solo logging
+    local en `docker logs volumetrix_prod_monitor`).
+
 ## Verificación consolidada
 
 | Pieza | Cómo se verificó |
@@ -414,7 +512,9 @@ candado de conteo de archivos actualizado a 26). Aplicada en los 3 lugares relev
 | `docker-compose.production.yml` | `docker compose config` válido; `postgres`/`redis`/`pgbouncer` healthy localmente; sin colisión con dev (datos de 5 tenants confirmados intactos) |
 | PgBouncer | `npm run test:integration:pgbouncer` → 13/13 tests reales en verde |
 | CI | Pipeline reproducido a mano en local antes de commitear |
-| Staging/backup | `docker compose config` válido; script de backup verificado contra Postgres de dev |
+| Staging/backup manual | `docker compose config` válido; script `pg_dump` verificado contra Postgres de dev |
+| Backups PITR local (§11) | Stack aislado `qa_pitr_*`: (a) volumen previo `postgres:16-alpine` con 3 filas arranca sin vars `BACKUP_*` conservando datos y `archive_mode=off` (y toggle `on`→`off` desactiva `archive_mode`); (b) `BACKUP_ENABLED=false` + `s3` sin credenciales arranca sano; (c) destino S3 roto con `BACKUP_ARCHIVE_PUSH_QUEUE_MAX=32MiB` acota `pg_wal` (80 MiB, 0 `.ready`) y `monitor` alerta; (d) backup cifrado + `cron.env` seguro para BusyBox `/bin/sh` + `restore-postgres-pitr.sh --target-time` restaura 2/2 filas dejando `api`/`pgbouncer` detenidos hasta validación |
+| Monitoreo y alertas (§12) | Stack aislado `qa_pitr_*`: `MONITOR_ENABLED=false` reporta `healthy`; `BACKUP_ENABLED=false` omite check de backup; con `BACKUP_ENABLED=true` valida `status.code=0`, `pg_stat_archiver` y antigüedad de backup, disparando webhook `service_down` ante fallo |
 | Deploy parametrizado (§9) | `tsc --noEmit`; `docker compose config` con dominio de prueba; `caddy validate` del Caddyfile parametrizado; `bash -n deploy.sh` |
 | Fix drift `origen_cita`/`alertas_seguridad` (§10) | `bootstrap-test-db.sh` desde cero + `test:integration` 13/13; aplicado y verificado en Postgres local, `volumetrix_test` y staging real (EC2) |
 | `tsc --noEmit` | Limpio en `apps/api` y `apps/web` después de cada cambio |

@@ -451,17 +451,17 @@ encontrado) en
       y `alertas_seguridad` sin `GRANT` a `app_user`), invisibles en el Postgres local de desarrollo
       porque ya estaban parcheados a mano ahí. Corregido con la migración 0022, aplicada y verificada en
       local/`volumetrix_test`/staging real. Detalle completo en `Plan_Fase4_Infraestructura.md` §10.
-- [ ] **PRÓXIMA TAREA** — Backups automáticos con Point-in-Time Recovery — `scripts/backup-postgres.sh`
-      (snapshot manual vía `pg_dump`, verificado) listo, pero no es PITR real ni corre en ningún cron —
-      falta destino de backup elegido (S3 o similar), WAL archiving continuo, y un cron/systemd timer que
-      lo dispare solo. Motivado por la conversación sobre migración de VPS (2026-07-27): sin esto, migrar
-      o recuperarse de un fallo depende de acordarse de correr el script a mano.
+- [x] Backups automáticos con Point-in-Time Recovery (2026-12-07) — pgBackRest en los compose de staging
+      y producción, destino local o S3 compatible por variables, `scripts/restore-postgres-pitr.sh`.
+      Restauración a un instante probada en local (disco y MinIO). **Vienen apagados**
+      (`BACKUP_ENABLED=false`): falta elegir destino y activarlos en el servidor.
 - [x] PgBouncer para connection pooling — agregado a `docker-compose.production.yml`
       (`pool_mode=transaction`). La verificación pendiente ya se hizo: la suite real de integration
       tests (RLS/idempotencia/comisiones) corrida completa a través de PgBouncer, 13/13 en verde —
       `drizzle-orm/node-postgres` es compatible, confirmado empíricamente, no solo en teoría.
-- [ ] Monitoreo y alertas de disponibilidad — `GET /health` (sin tocar DB) ya existe como requisito
-      técnico común a cualquier proveedor, pero no se eligió servicio de monitoreo todavía.
+- [x] Monitoreo y alertas de disponibilidad (2026-12-07) — servicio `monitor` autoalojado (API, web,
+      Postgres, Redis y backups) con aviso por webhook o SMTP; alerta y recuperación probadas con un
+      webhook local. **Falta configurar el canal de aviso** en el servidor; SMTP real sin probar.
 - [x] Wizard de primer arranque (setup inicial) — **corrección (2026-07-28): esta entrada se agregó como
       pendiente el 2026-07-27 sin haber revisado el código; ya existía, completo, desde el rediseño de
       Super Admin (commit `9ff9c5fd`, 2026-07-26).** Backend: `GET /super-admin/setup/status` (cuenta filas
@@ -1301,6 +1301,5 @@ Verificado el 2026-12-07: `tsc --noEmit` y eslint sin errores, 156 tests unitari
 Para desplegar: definir `WHATSAPP_WEBHOOK_SECRET` y configurar el mismo valor en Evolution API; sin él
 el webhook responde 401. La API trabaja con la hora de Panamá aunque el servidor esté en UTC.
 
-Quedan: 6 avisos moderados de `npm audit` heredados de `exceljs` (ver
-[`Auditoria_Stack_Tecnologico.md`](./02-arquitectura-y-db/Auditoria_Stack_Tecnologico.md)) y los avisos
-`no-unsafe-*` de eslint, rebajados de error a aviso porque el proyecto usa `any` a propósito.
+Cerrado después el mismo día: `npm audit` en 0 en ambas apps y eslint sin errores ni avisos
+(acceso a datos tipado; las reglas `no-unsafe-*` solo se apagan en specs y `test/`).
