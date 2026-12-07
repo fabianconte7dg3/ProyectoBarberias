@@ -129,12 +129,12 @@ else
   echo "    completalo a mano si vas a usar WhatsApp (ver docs/03-integraciones/WhatsApp_Evolution_API.md)."
 fi
 
-# --- 3. Build + up ---
+# --- 3. Build + levantar Postgres primero (migrar antes de arrancar la API) ---
 echo "==> Construyendo imagenes..."
 docker compose --env-file "$ENV_FILE" "${COMPOSE_ARGS[@]}" build
 
-echo "==> Levantando servicios..."
-docker compose --env-file "$ENV_FILE" "${COMPOSE_ARGS[@]}" up -d
+echo "==> Levantando Postgres..."
+docker compose --env-file "$ENV_FILE" "${COMPOSE_ARGS[@]}" up -d postgres
 
 # --- 4. Esperar a que Postgres este sano ---
 echo "==> Esperando a que Postgres este healthy ($PG_CONTAINER)..."
@@ -171,7 +171,11 @@ else
   done < <(find "$MIGRATIONS_DIR" -maxdepth 1 -name '*.sql' | LC_ALL=C sort)
 fi
 
-# --- 6. Resumen final ---
+# --- 6. Levantar el resto de servicios con el esquema ya migrado ---
+echo "==> Levantando el resto de servicios..."
+docker compose --env-file "$ENV_FILE" "${COMPOSE_ARGS[@]}" up -d
+
+# --- 7. Resumen final ---
 SERVER_IP="$(curl -fsS --max-time 3 https://ifconfig.me 2>/dev/null || echo "<no se pudo detectar, usa la IP publica de este servidor>")"
 
 echo ""
