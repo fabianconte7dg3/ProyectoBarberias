@@ -6,10 +6,31 @@ import { useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import {
-  Download, Upload, ShieldCheck, AlertTriangle,
-  Users, Package, DollarSign, CheckCircle2, RefreshCw, Info, Lock
+  Download,
+  Upload,
+  Users,
+  Package,
+  DollarSign,
+  CheckCircle2,
+  Lock,
 } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert } from '@/components/ui/alert';
+import { Field } from '@/components/ui/field';
+import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { StatCard } from '@/components/ui/stat-card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 interface ReporteImportacion {
   totalFilas: number;
@@ -36,7 +57,10 @@ export default function AdminDatosPage() {
   // Estados de Exportación
   const [exporting, setExporting] = useState(false);
 
-  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({
+    tenantSlug,
+    requiredRole: 'admin',
+  });
   const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
   const handleCsvPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -69,7 +93,7 @@ export default function AdminDatosPage() {
     if (file) {
       const reader = new FileReader();
       reader.onload = (event) => {
-        setCsvText(event.target?.result as string || '');
+        setCsvText((event.target?.result as string) || '');
       };
       reader.readAsText(file);
     }
@@ -87,9 +111,10 @@ export default function AdminDatosPage() {
     setReporteResult(null);
 
     try {
-      const endpoint = tipoImportacion === 'clientes' 
-        ? '/datos/importar/clientes' 
-        : '/datos/importar/productos';
+      const endpoint =
+        tipoImportacion === 'clientes'
+          ? '/datos/importar/clientes'
+          : '/datos/importar/productos';
 
       const res = await fetchApi<ReporteImportacion>(endpoint, {
         method: 'POST',
@@ -128,293 +153,304 @@ export default function AdminDatosPage() {
 
   return (
     <div className="min-h-screen min-w-0 bg-background text-foreground flex flex-col font-sans">
-
       <AdminPageHeader
         title="Datos"
         description="Importación masiva con Merge Seguro y Exportación Sanitizada anti-inyección CSV"
       >
-        <div className="flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/20 px-3 py-1.5 rounded-xl text-emerald-600 dark:text-emerald-400 text-xs font-bold">
-          <ShieldCheck size={16} />
-          <span>Protección Ley 81 & OWASP Activa</span>
-        </div>
+        <Badge variant="success" dot>
+          Protección Ley 81 &amp; OWASP Activa
+        </Badge>
       </AdminPageHeader>
 
-      {/* Main Content */}
-      <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-8">
-        
+      <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-4 pb-24 sm:p-6 space-y-6">
         {/* SECCIÓN 1: PLANTILLAS OFICIALES */}
-        <section className="bg-card border border-border rounded-2xl p-6 shadow-xs space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4">
-            <div>
-              <h2 className="text-base font-bold flex items-center gap-2">
-                <Download size={18} className="text-primary" />
+        <Card>
+          <CardHeader className="flex-col sm:flex-row sm:items-center">
+            <div className="space-y-1 min-w-0">
+              <CardTitle className="flex items-center gap-2">
+                <Download className="size-4 text-primary shrink-0" aria-hidden="true" />
                 <span>1. Plantillas Oficiales de Migración (CSV / Excel)</span>
-              </h2>
-              <p className="text-xs text-muted-foreground pt-0.5">
-                Descarga las plantillas con el formato exacto para llenar tus datos desde Excel sin errores de estructura.
-              </p>
+              </CardTitle>
+              <CardDescription>
+                Descarga las plantillas con el formato exacto para llenar tus datos desde Excel sin
+                errores de estructura.
+              </CardDescription>
             </div>
-            <div className="flex items-center gap-2">
-              <button
+            <CardAction className="flex-wrap">
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => descargarPlantilla('clientes')}
-                className="px-3 py-2 bg-secondary hover:bg-secondary/80 border border-border text-secondary-foreground text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5"
               >
-                <Users size={14} className="text-primary" />
+                <Users aria-hidden="true" />
                 <span>Plantilla Clientes</span>
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={() => descargarPlantilla('productos')}
-                className="px-3 py-2 bg-secondary hover:bg-secondary/80 border border-border text-secondary-foreground text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5"
               >
-                <Package size={14} className="text-emerald-500" />
+                <Package aria-hidden="true" />
                 <span>Plantilla Productos</span>
-              </button>
-            </div>
-          </div>
-        </section>
+              </Button>
+            </CardAction>
+          </CardHeader>
+        </Card>
 
         {/* SECCIÓN 2: IMPORTACIÓN MASIVA CON MERGE SEGURO */}
-        <section className="bg-card border border-border rounded-2xl p-6 shadow-xs space-y-6">
-          <div className="border-b border-border pb-4">
-            <h2 className="text-base font-bold flex items-center gap-2">
-              <Upload size={18} className="text-indigo-500" />
-              <span>2. Importación Masiva & Merge Seguro</span>
-            </h2>
-            <p className="text-xs text-muted-foreground pt-0.5">
-              Si un cliente ya existe por número de WhatsApp, se actualizan sus datos de contacto sin sobreescribir su historial ni sus métricas de sistema.
-            </p>
-          </div>
+        <Card>
+          <CardHeader className="border-b border-border pb-4">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2">
+                <Upload className="size-4 text-primary shrink-0" aria-hidden="true" />
+                <span>2. Importación Masiva &amp; Merge Seguro</span>
+              </CardTitle>
+              <CardDescription>
+                Si un cliente ya existe por número de WhatsApp, se actualizan sus datos de contacto
+                sin sobreescribir su historial ni sus métricas de sistema.
+              </CardDescription>
+            </div>
+          </CardHeader>
 
-          <form onSubmit={handleImportSubmit} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              
-              {/* Selector de Tipo */}
-              <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground block mb-1.5">
-                  Tipo de Datos a Importar
-                </label>
-                <select
-                  value={tipoImportacion}
-                  onChange={(e) => setTipoImportacion(e.target.value as TipoImportacion)}
-                  className="w-full px-3.5 py-2.5 bg-secondary/50 border border-border rounded-xl text-xs font-bold text-foreground"
-                >
-                  <option value="clientes">Base de Clientes & Contactos</option>
-                  <option value="productos">Catálogo de Productos Retail</option>
-                </select>
+          <CardContent className="space-y-6">
+            <form onSubmit={handleImportSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label="Tipo de datos a importar">
+                  <Select
+                    value={tipoImportacion}
+                    onChange={(e) => setTipoImportacion(e.target.value as TipoImportacion)}
+                  >
+                    <option value="clientes">Base de Clientes &amp; Contactos</option>
+                    <option value="productos">Catálogo de Productos Retail</option>
+                  </Select>
+                </Field>
+
+                <Field label="Seleccionar archivo CSV (.csv)">
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    onChange={handleFileChange}
+                    className="min-h-11 w-full rounded-lg border border-input bg-card px-2.5 py-2 text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-surface file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-surface-hover cursor-pointer"
+                  />
+                </Field>
               </div>
 
-              {/* Selector de Archivo */}
-              <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground block mb-1.5">
-                  Seleccionar Archivo CSV (.csv)
-                </label>
-                <input
-                  type="file"
-                  accept=".csv,text/csv"
-                  onChange={handleFileChange}
-                  className="w-full text-xs text-muted-foreground file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-primary file:text-primary-foreground hover:file:opacity-90 cursor-pointer"
+              <Field label="Contenido CSV (editar o pegar directamente)">
+                <Textarea
+                  ref={csvTextareaRef}
+                  rows={5}
+                  value={csvText}
+                  onChange={(e) => setCsvText(e.target.value)}
+                  onInput={(e) => setCsvText(e.currentTarget.value)}
+                  onPaste={handleCsvPaste}
+                  placeholder={
+                    'NombreCompleto,TelefonoWhatsApp,EmailFacturacion,NotasPreferencia,AceptaMarketing\nJuan Perez,+50766001122,juan@email.com,Cliente frecuente,SI'
+                  }
+                  className="font-mono text-xs"
                 />
-              </div>
+              </Field>
 
-            </div>
-
-            {/* Vista Previa / Editor de Texto CSV */}
-            <div>
-              <label className="text-xs font-bold uppercase text-muted-foreground block mb-1.5">
-                Contenido CSV (Editar o Pegar directamente)
-              </label>
-              <textarea
-                ref={csvTextareaRef}
-                rows={5}
-                value={csvText}
-                onChange={(e) => setCsvText(e.target.value)}
-                onInput={(e) => setCsvText(e.currentTarget.value)}
-                onPaste={handleCsvPaste}
-                placeholder="NombreCompleto,TelefonoWhatsApp,EmailFacturacion,NotasPreferencia,AceptaMarketing&#10;Juan Perez,+50766001122,juan@email.com,Cliente frecuente,SI"
-                className="w-full p-3 bg-secondary/30 border border-border rounded-xl text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-              />
-            </div>
-
-            {errorMessage && (
-              <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-xl text-destructive text-xs font-medium flex items-center gap-2">
-                <AlertTriangle size={16} className="shrink-0" />
-                <span>{errorMessage}</span>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={importing || !csvText.trim()}
-              className="w-full sm:w-auto px-6 py-2.5 bg-primary text-primary-foreground text-xs font-bold rounded-xl hover:opacity-90 transition-opacity flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {importing ? (
-                <>
-                  <RefreshCw size={16} className="animate-spin" />
-                  <span>Procesando Importación Segura...</span>
-                </>
-              ) : (
-                <>
-                  <Upload size={16} />
-                  <span>Iniciar Importación de {tipoImportacion === 'clientes' ? 'Clientes' : 'Productos'}</span>
-                </>
+              {errorMessage && (
+                <Alert variant="destructive" onDismiss={() => setErrorMessage('')}>
+                  {errorMessage}
+                </Alert>
               )}
-            </button>
-          </form>
 
-          {/* REPORTE DE RESULTADOS DE IMPORTACIÓN */}
-          {reporteResult && (
-            <div className="p-5 bg-secondary/30 border border-border rounded-2xl space-y-4 animate-in fade-in slide-in-from-top-2">
-              <div className="flex items-center justify-between border-b border-border pb-3">
-                <h3 className="text-sm font-extrabold flex items-center gap-2">
-                  <CheckCircle2 size={18} className="text-emerald-500" />
-                  <span>Resultado del Procesamiento</span>
-                </h3>
-                <span className="text-xs font-mono font-bold text-muted-foreground">
-                  {reporteResult.totalFilas} filas evaluadas
+              <Button
+                type="submit"
+                loading={importing}
+                disabled={importing || !csvText.trim()}
+                className="w-full sm:w-auto"
+              >
+                <Upload className="size-4" aria-hidden="true" />
+                <span>
+                  {importing
+                    ? 'Procesando Importación Segura...'
+                    : `Iniciar Importación de ${
+                        tipoImportacion === 'clientes' ? 'Clientes' : 'Productos'
+                      }`}
                 </span>
-              </div>
+              </Button>
+            </form>
 
-              <div className="grid grid-cols-3 gap-3 text-center">
-                <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl">
-                  <span className="text-[10px] uppercase font-bold text-emerald-600 dark:text-emerald-400 block">Nuevos Creados</span>
-                  <span className="text-xl font-extrabold font-mono text-emerald-600 dark:text-emerald-400">{reporteResult.creados}</span>
-                </div>
-                <div className="p-3 bg-secondary/10 border border-secondary/20 rounded-xl">
-                  <span className="text-[10px] uppercase font-bold text-secondary dark:text-secondary block">Actualizados (Merge)</span>
-                  <span className="text-xl font-extrabold font-mono text-secondary dark:text-secondary">{reporteResult.actualizados}</span>
-                </div>
-                <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl">
-                  <span className="text-[10px] uppercase font-bold text-rose-600 dark:text-rose-400 block">Rechazados / Errores</span>
-                  <span className="text-xl font-extrabold font-mono text-rose-600 dark:text-rose-400">{reporteResult.rechazados}</span>
-                </div>
-              </div>
-
-              {/* LISTA DE ERRORES POR FILA SI LOS HAY */}
-              {reporteResult.errores.length > 0 && (
-                <div className="space-y-2 pt-2">
-                  <span className="text-xs font-bold text-rose-500 uppercase tracking-wider block">
-                    Detalle de Filas Rechazadas ({reporteResult.errores.length})
-                  </span>
-                  <div className="max-h-48 overflow-y-auto divide-y divide-border border border-border rounded-xl bg-card">
-                    {reporteResult.errores.map((err, idx) => (
-                      <div key={idx} className="p-2.5 text-xs flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <span className="px-2 py-0.5 bg-rose-500/10 text-rose-500 font-mono font-bold rounded text-[10px]">
-                            Fila {err.fila}
-                          </span>
-                          <span className="font-semibold">{err.identificador}</span>
-                        </div>
-                        <span className="text-muted-foreground text-[11px]">{err.motivo}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-        </section>
-
-        {/* SECCIÓN 3: CENTRO DE EXPORTACIÓN SEGURA (SANITIZACIÓN ANTI-FÓRMULAS & LEY 81) */}
-        <section className="bg-card border border-border rounded-2xl p-6 shadow-xs space-y-6">
-          <div className="border-b border-border pb-4">
-            <h2 className="text-base font-bold flex items-center gap-2">
-              <Download size={18} className="text-emerald-500" />
-              <span>3. Exportación Segura de Datos & Cumplimiento Normativo</span>
-            </h2>
-            <p className="text-xs text-muted-foreground pt-0.5">
-              Todos los archivos exportados incluyen sanitización anti-inyección de fórmulas en Excel (OWASP CSV Injection) y filtrado estricto para cumplimiento legal.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            
-            {/* Exportar Transacciones Financieras */}
-            <div className="p-4 bg-secondary/30 border border-border rounded-2xl space-y-3 flex flex-col justify-between">
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-foreground">
-                  <DollarSign size={16} className="text-emerald-500" />
-                  <span>Transacciones de Caja</span>
-                </div>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Detalle completo de cobros, métodos de pago, propinas y facturación para contabilidad.
-                </p>
-              </div>
-
-              <button
-                onClick={() => descargarExportacion('transacciones')}
-                disabled={exporting}
-                className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5"
-              >
-                <Download size={14} />
-                <span>Exportar Transacciones CSV</span>
-              </button>
-            </div>
-
-            {/* Exportar Clientes Marketing Ley 81 */}
-            <div className="p-4 bg-secondary/30 border border-border rounded-2xl space-y-3 flex flex-col justify-between">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-foreground">
-                    <Users size={16} className="text-primary" />
-                    <span>Clientes (Ley 81)</span>
-                  </div>
-                  <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
-                    Opt-In Solo
+            {reporteResult && (
+              <Card variant="surface" className="p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                  <h3 className="text-sm font-semibold flex items-center gap-2 text-foreground">
+                    <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
+                    <span>Resultado del procesamiento</span>
+                  </h3>
+                  <span className="text-xs font-mono text-muted-foreground tabular">
+                    {reporteResult.totalFilas} filas evaluadas
                   </span>
                 </div>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Filtra estrictamente a los clientes que autorizaron recibir comunicaciones comerciales (<code>aceptaMarketing</code>).
-                </p>
-              </div>
 
-              <button
-                onClick={() => descargarExportacion('clientes-marketing')}
-                disabled={exporting}
-                className="w-full py-2 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5"
-              >
-                <Download size={14} />
-                <span>Exportar Clientes Ley 81</span>
-              </button>
-            </div>
-
-            {/* Exportar Reporte de Nómina Congelada */}
-            <div className="p-4 bg-secondary/30 border border-border rounded-2xl space-y-3 flex flex-col justify-between">
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-foreground">
-                  <Lock size={16} className="text-indigo-500" />
-                  <span>Nómina con Comisión Congelada</span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <StatCard
+                    variant="card"
+                    label="Nuevos creados"
+                    value={reporteResult.creados}
+                    trend={{ text: 'Insertados', tone: 'success' }}
+                  />
+                  <StatCard
+                    variant="card"
+                    label="Actualizados (Merge)"
+                    value={reporteResult.actualizados}
+                    trend={{ text: 'Sin sobreescribir historial', tone: 'neutral' }}
+                  />
+                  <StatCard
+                    variant="card"
+                    label="Rechazados / Errores"
+                    value={reporteResult.rechazados}
+                    trend={{
+                      text: reporteResult.rechazados > 0 ? 'Revisar detalle' : 'Sin errores',
+                      tone: reporteResult.rechazados > 0 ? 'destructive' : 'neutral',
+                    }}
+                  />
                 </div>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Calcula el pago del staff usando la comisión histórica congelada en cada transacción cobrada.
-                </p>
-              </div>
 
-              <button
-                onClick={() => descargarExportacion('nomina')}
-                disabled={exporting}
-                className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5"
-              >
-                <Download size={14} />
-                <span>Exportar Nómina CSV</span>
-              </button>
+                {reporteResult.errores.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    <p className="text-xs font-semibold text-destructive">
+                      Detalle de filas rechazadas ({reporteResult.errores.length})
+                    </p>
+                    <Table mobileCards>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Fila</TableHead>
+                          <TableHead>Identificador</TableHead>
+                          <TableHead>Motivo</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {reporteResult.errores.map((err, idx) => (
+                          <TableRow key={idx}>
+                            <TableCell label="Fila">
+                              <Badge variant="destructive" className="font-mono">
+                                Fila {err.fila}
+                              </Badge>
+                            </TableCell>
+                            <TableCell label="Identificador" className="font-medium">
+                              {err.identificador}
+                            </TableCell>
+                            <TableCell label="Motivo" className="text-muted-foreground">
+                              {err.motivo}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </Card>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* SECCIÓN 3: EXPORTACIÓN SEGURA */}
+        <Card>
+          <CardHeader className="border-b border-border pb-4">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2">
+                <Download className="size-4 text-primary shrink-0" aria-hidden="true" />
+                <span>3. Exportación Segura de Datos &amp; Cumplimiento Normativo</span>
+              </CardTitle>
+              <CardDescription>
+                Todos los archivos exportados incluyen sanitización anti-inyección de fórmulas en
+                Excel (OWASP CSV Injection) y filtrado estricto para cumplimiento legal.
+              </CardDescription>
+            </div>
+          </CardHeader>
+
+          <CardContent className="space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Card variant="surface" className="p-4 flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                    <DollarSign className="size-4 text-primary shrink-0" aria-hidden="true" />
+                    <span>Transacciones de Caja</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Detalle completo de cobros, métodos de pago, propinas y facturación para
+                    contabilidad.
+                  </p>
+                </div>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => descargarExportacion('transacciones')}
+                  disabled={exporting}
+                  className="w-full"
+                >
+                  <Download aria-hidden="true" />
+                  <span>Exportar Transacciones CSV</span>
+                </Button>
+              </Card>
+
+              <Card variant="surface" className="p-4 flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-foreground min-w-0">
+                      <Users className="size-4 text-primary shrink-0" aria-hidden="true" />
+                      <span className="truncate">Clientes (Ley 81)</span>
+                    </div>
+                    <Badge variant="primary">Opt-In Solo</Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Filtra estrictamente a los clientes que autorizaron recibir comunicaciones
+                    comerciales (<code>aceptaMarketing</code>).
+                  </p>
+                </div>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => descargarExportacion('clientes-marketing')}
+                  disabled={exporting}
+                  className="w-full"
+                >
+                  <Download aria-hidden="true" />
+                  <span>Exportar Clientes Ley 81</span>
+                </Button>
+              </Card>
+
+              <Card variant="surface" className="p-4 flex flex-col justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                    <Lock className="size-4 text-primary shrink-0" aria-hidden="true" />
+                    <span>Nómina con Comisión Congelada</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    Calcula el pago del staff usando la comisión histórica congelada en cada
+                    transacción cobrada.
+                  </p>
+                </div>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => descargarExportacion('nomina')}
+                  disabled={exporting}
+                  className="w-full"
+                >
+                  <Download aria-hidden="true" />
+                  <span>Exportar Nómina CSV</span>
+                </Button>
+              </Card>
             </div>
 
-          </div>
-
-          {/* Banner Informativo Ley 81 */}
-          <div className="p-4 bg-primary/5 border border-primary/20 rounded-xl text-xs text-muted-foreground space-y-1 flex items-start gap-3">
-            <Info size={18} className="text-primary shrink-0 mt-0.5" />
-            <div>
-              <span className="font-bold text-foreground block">Nota sobre Protección de Datos Personales (Ley 81 de Panamá):</span>
-              <p>
-                Al exportar la base de clientes para campañas comerciales, Volumetrix filtra automáticamente únicamente a aquellos usuarios que han dado su consentimiento explícito. Como responsable del tratamiento de datos, asegúrate de mantener tus comunicaciones alineadas a la normativa vigente.
-              </p>
-            </div>
-          </div>
-
-        </section>
-
+            <Alert
+              variant="info"
+              title="Nota sobre Protección de Datos Personales (Ley 81 de Panamá)"
+            >
+              Al exportar la base de clientes para campañas comerciales, Volumetrix filtra
+              automáticamente únicamente a aquellos usuarios que han dado su consentimiento
+              explícito. Como responsable del tratamiento de datos, asegúrate de mantener tus
+              comunicaciones alineadas a la normativa vigente.
+            </Alert>
+          </CardContent>
+        </Card>
       </main>
     </div>
   );

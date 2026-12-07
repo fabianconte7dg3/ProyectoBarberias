@@ -5,10 +5,34 @@ import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
-import {
-  Plus, RefreshCw, AlertTriangle, Edit, X, Package
-} from 'lucide-react';
+import { Plus, RefreshCw, Edit, Package } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert } from '@/components/ui/alert';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
 interface Producto {
   id: string;
@@ -28,6 +52,7 @@ export default function AdminProductosPage() {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
 
   // Modal Crear/Editar
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -39,11 +64,18 @@ export default function AdminProductosPage() {
   const [formStockActual, setFormStockActual] = useState('');
   const [formStockMinimo, setFormStockMinimo] = useState('2');
   const [submitting, setSubmitting] = useState(false);
+  const [modalError, setModalError] = useState('');
 
-  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  // Confirmación al desactivar producto
+  const [productoToDeactivate, setProductoToDeactivate] = useState<Producto | null>(null);
+  const [togglingEstado, setTogglingEstado] = useState(false);
+
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({
+    tenantSlug,
+    requiredRole: 'admin',
+  });
   const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
-  // Cargar datos al montar una vez verificada la sesión del tenant
   useEffect(() => {
     if (!canRender) return;
     loadProductos();
@@ -64,6 +96,7 @@ export default function AdminProductosPage() {
   }
 
   const handleOpenModal = (prod?: Producto) => {
+    setModalError('');
     if (prod) {
       setEditingId(prod.id);
       setFormNombre(prod.nombre);
@@ -89,6 +122,9 @@ export default function AdminProductosPage() {
     if (submitting) return;
 
     setSubmitting(true);
+    setModalError('');
+    setError('');
+    setSuccessMsg('');
     try {
       if (editingId) {
         await fetchApi(`/productos/${editingId}`, {
@@ -102,6 +138,7 @@ export default function AdminProductosPage() {
             stockMinimo: parseInt(formStockMinimo, 10),
           }),
         });
+        setSuccessMsg('Producto actualizado con éxito.');
       } else {
         await fetchApi('/productos', {
           method: 'POST',
@@ -114,26 +151,37 @@ export default function AdminProductosPage() {
             stockMinimo: parseInt(formStockMinimo, 10),
           }),
         });
+        setSuccessMsg('Producto creado con éxito.');
       }
 
       setIsModalOpen(false);
       loadProductos();
     } catch (err) {
-      alert(mensajeDeError(err) || 'Error al guardar producto');
+      setModalError(mensajeDeError(err) || 'Error al guardar producto.');
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleToggleActivo = async (prod: Producto) => {
+    setTogglingEstado(true);
+    setError('');
+    setSuccessMsg('');
     try {
       await fetchApi(`/productos/${prod.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ activo: !prod.activo }),
       });
+      setProductoToDeactivate(null);
+      setSuccessMsg(
+        prod.activo ? `Producto "${prod.nombre}" desactivado.` : `Producto "${prod.nombre}" activado.`,
+      );
       loadProductos();
     } catch (err) {
-      alert(mensajeDeError(err) || 'Error al cambiar estado');
+      setError(mensajeDeError(err) || 'Error al cambiar estado del producto.');
+      setProductoToDeactivate(null);
+    } finally {
+      setTogglingEstado(false);
     }
   };
 
@@ -147,229 +195,254 @@ export default function AdminProductosPage() {
 
   return (
     <div className="min-h-screen min-w-0 bg-background text-foreground flex flex-col font-sans">
-
       <AdminPageHeader
         title="Productos"
         description="Catálogo de productos para mostrador y control de stock"
       >
-        <button
-          onClick={() => handleOpenModal()}
-          className="flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground font-bold rounded-xl text-xs shadow-xs hover:opacity-90 transition-opacity"
-        >
-          <Plus size={16} />
+        <Button variant="outline" size="sm" onClick={loadProductos} disabled={loading}>
+          <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+          <span>Actualizar</span>
+        </Button>
+        <Button size="sm" onClick={() => handleOpenModal()}>
+          <Plus aria-hidden="true" />
           <span>Nuevo Producto</span>
-        </button>
+        </Button>
       </AdminPageHeader>
 
-      {/* Main Content */}
-      <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6">
-        
+      <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-4 pb-24 sm:p-6 space-y-6">
         {error && (
-          <div className="p-4 bg-destructive/10 border border-destructive/30 rounded-2xl text-destructive text-sm font-medium flex items-center gap-3">
-            <AlertTriangle size={20} className="shrink-0" />
-            <span>{error}</span>
-          </div>
+          <Alert variant="destructive" onDismiss={() => setError('')}>
+            {error}
+          </Alert>
         )}
 
-        {/* Tabla de Productos */}
-        <div className="bg-card border border-border rounded-2xl p-6 shadow-xs space-y-4">
-          <div className="flex justify-between items-center border-b border-border pb-3">
-            <h2 className="text-base font-bold flex items-center gap-2">
-              <Package size={18} className="text-primary" />
+        {successMsg && (
+          <Alert variant="success" onDismiss={() => setSuccessMsg('')}>
+            {successMsg}
+          </Alert>
+        )}
+
+        <Card>
+          <CardHeader className="border-b border-border pb-4">
+            <CardTitle className="flex items-center gap-2">
+              <Package className="size-4 text-primary" aria-hidden="true" />
               <span>Inventario Disponible ({productos.length})</span>
-            </h2>
-            <button onClick={loadProductos} className="p-1.5 text-muted-foreground hover:text-foreground rounded-lg">
-              <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-            </button>
-          </div>
+            </CardTitle>
+          </CardHeader>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm border-collapse">
-              <thead>
-                <tr className="border-b border-border text-xs uppercase text-muted-foreground font-semibold">
-                  <th className="py-2.5 px-3">Producto</th>
-                  <th className="py-2.5 px-3 text-right">Precio Venta</th>
-                  <th className="py-2.5 px-3 text-right text-muted-foreground">Costo Compra</th>
-                  <th className="py-2.5 px-3 text-center">Stock Actual</th>
-                  <th className="py-2.5 px-3 text-center">Estado</th>
-                  <th className="py-2.5 px-3 text-right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {productos.map((p) => {
-                  const isLowStock = p.stockActual <= p.stockMinimo;
-                  return (
-                    <tr key={p.id} className="hover:bg-secondary/40 transition-colors">
-                      <td className="py-3 px-3">
-                        <div className="font-bold text-foreground">{p.nombre}</div>
-                        {p.descripcion && <div className="text-xs text-muted-foreground">{p.descripcion}</div>}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                        ${p.precioVenta.toFixed(2)}
-                      </td>
-                      <td className="py-3 px-3 text-right font-mono text-muted-foreground text-xs">
-                        {p.costoCompra !== undefined ? `$${p.costoCompra.toFixed(2)}` : '—'}
-                      </td>
-                      <td className="py-3 px-3 text-center font-mono font-bold">
-                        <span className={`px-2.5 py-1 rounded-full text-xs font-mono border ${
-                          isLowStock 
-                            ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20' 
-                            : 'bg-secondary text-secondary-foreground border-border'
-                        }`}>
-                          {p.stockActual} unidades {isLowStock && '(Stock Bajo)'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-center">
-                        <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
-                          p.activo ? 'bg-emerald-500/10 text-emerald-600' : 'bg-secondary text-secondary-foreground'
-                        }`}>
-                          {p.activo ? 'Activo' : 'Inactivo'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-right space-x-2">
-                        <button
-                          onClick={() => handleOpenModal(p)}
-                          className="p-1.5 bg-secondary hover:bg-secondary/80 rounded-lg text-secondary-foreground"
-                          title="Editar"
-                        >
-                          <Edit size={16} />
-                        </button>
-                        <button
-                          onClick={() => handleToggleActivo(p)}
-                          className={`p-1.5 rounded-lg text-xs font-semibold ${
-                            p.activo ? 'bg-destructive/10 text-destructive' : 'bg-emerald-500/10 text-emerald-600'
-                          }`}
-                        >
-                          {p.activo ? 'Desactivar' : 'Activar'}
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {productos.length === 0 && !loading && (
-                  <tr>
-                    <td colSpan={6} className="py-8 text-center text-xs text-muted-foreground">
-                      No hay productos registrados en el catálogo. ¡Añade artículos para vender en mostrador!
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
+          <CardContent className="pt-4">
+            {loading && productos.length === 0 ? (
+              <div className="space-y-2.5">
+                <Skeleton className="h-14 w-full" />
+                <Skeleton className="h-14 w-full" />
+                <Skeleton className="h-14 w-full" />
+              </div>
+            ) : productos.length === 0 ? (
+              <EmptyState
+                icon={<Package />}
+                title="No hay productos registrados"
+                description="Añade artículos al catálogo para venderlos en mostrador y controlar su stock."
+                action={
+                  <Button size="sm" onClick={() => handleOpenModal()}>
+                    <Plus aria-hidden="true" />
+                    <span>Nuevo Producto</span>
+                  </Button>
+                }
+              />
+            ) : (
+              <Table mobileCards>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Producto</TableHead>
+                    <TableHead className="text-right">Precio venta</TableHead>
+                    <TableHead className="text-right">Costo compra</TableHead>
+                    <TableHead>Stock actual</TableHead>
+                    <TableHead>Estado</TableHead>
+                    <TableHead className="text-right">Acciones</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {productos.map((p) => {
+                    const isLowStock = p.stockActual <= p.stockMinimo;
+                    return (
+                      <TableRow key={p.id}>
+                        <TableCell label="Producto">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-foreground">{p.nombre}</div>
+                            {p.descripcion && (
+                              <div className="text-xs text-muted-foreground">{p.descripcion}</div>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell label="Precio venta" className="md:text-right font-semibold tabular">
+                          ${Number(p.precioVenta).toFixed(2)}
+                        </TableCell>
+                        <TableCell label="Costo compra" className="md:text-right text-muted-foreground tabular">
+                          {p.costoCompra !== undefined ? `$${Number(p.costoCompra).toFixed(2)}` : '—'}
+                        </TableCell>
+                        <TableCell label="Stock actual">
+                          <Badge variant={isLowStock ? 'warning' : 'neutral'} dot>
+                            {p.stockActual} unidades{isLowStock ? ' (Stock bajo)' : ''}
+                          </Badge>
+                        </TableCell>
+                        <TableCell label="Estado">
+                          <Badge variant={p.activo ? 'success' : 'neutral'} dot>
+                            {p.activo ? 'Activo' : 'Inactivo'}
+                          </Badge>
+                        </TableCell>
+                        <TableCell label="Acciones">
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleOpenModal(p)}
+                              title="Editar"
+                            >
+                              <Edit aria-hidden="true" />
+                              <span>Editar</span>
+                            </Button>
+                            <Button
+                              variant={p.activo ? 'destructive-soft' : 'outline'}
+                              size="sm"
+                              onClick={() => {
+                                if (p.activo) {
+                                  setProductoToDeactivate(p);
+                                } else {
+                                  void handleToggleActivo(p);
+                                }
+                              }}
+                            >
+                              {p.activo ? 'Desactivar' : 'Activar'}
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
       </main>
 
-      {/* Modal Crear / Editar */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-card text-card-foreground border border-border w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-secondary/30">
-              <h3 className="font-bold text-base">
-                {editingId ? 'Editar Producto' : 'Nuevo Producto'}
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="p-1 text-muted-foreground hover:text-foreground">
-                <X size={18} />
-              </button>
-            </div>
+      {/* Modal Crear / Editar Producto */}
+      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle>{editingId ? 'Editar Producto' : 'Nuevo Producto'}</DialogTitle>
+            <DialogDescription>
+              Completa el precio, costo y niveles de inventario del producto.
+            </DialogDescription>
+          </DialogHeader>
 
-            <form onSubmit={handleSave} className="p-6 space-y-4 overflow-y-auto flex-1">
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Nombre del Producto</label>
-                <input
+          <form onSubmit={handleSave} className="flex flex-col flex-1 min-h-0">
+            <DialogBody className="space-y-4">
+              {modalError && (
+                <Alert variant="destructive" onDismiss={() => setModalError('')}>
+                  {modalError}
+                </Alert>
+              )}
+
+              <Field label="Nombre del producto" required>
+                <Input
                   type="text"
                   required
                   placeholder="ej. Producto o artículo de venta"
                   value={formNombre}
                   onChange={(e) => setFormNombre(e.target.value)}
-                  className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-xl text-sm"
                 />
-              </div>
+              </Field>
 
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Descripción Opcional</label>
-                <input
+              <Field label="Descripción opcional">
+                <Input
                   type="text"
                   placeholder="Detalles, presentación o uso del producto"
                   value={formDescripcion}
                   onChange={(e) => setFormDescripcion(e.target.value)}
-                  className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-xl text-sm"
                 />
-              </div>
+              </Field>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-muted-foreground block mb-1">Precio Venta ($)</label>
-                  <input
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label="Precio venta ($)" required>
+                  <Input
                     type="number"
                     step="0.01"
                     required
                     placeholder="12.00"
                     value={formPrecioVenta}
                     onChange={(e) => setFormPrecioVenta(e.target.value)}
-                    className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-xl text-sm font-mono font-bold"
+                    className="font-mono font-semibold tabular"
                   />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-muted-foreground block mb-1">Costo Compra ($)</label>
-                  <input
+                </Field>
+                <Field label="Costo compra ($)" required>
+                  <Input
                     type="number"
                     step="0.01"
                     required
                     placeholder="6.00"
                     value={formCostoCompra}
                     onChange={(e) => setFormCostoCompra(e.target.value)}
-                    className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-xl text-sm font-mono"
+                    className="font-mono tabular"
                   />
-                </div>
+                </Field>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-muted-foreground block mb-1">Stock Actual</label>
-                  <input
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label="Stock actual" required>
+                  <Input
                     type="number"
                     required
                     placeholder="10"
                     value={formStockActual}
                     onChange={(e) => setFormStockActual(e.target.value)}
-                    className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-xl text-sm font-mono"
+                    className="font-mono tabular"
                   />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-muted-foreground block mb-1">Stock Mínimo (Alerta)</label>
-                  <input
+                </Field>
+                <Field label="Stock mínimo (alerta)" required>
+                  <Input
                     type="number"
                     required
                     placeholder="2"
                     value={formStockMinimo}
                     onChange={(e) => setFormStockMinimo(e.target.value)}
-                    className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-xl text-sm font-mono"
+                    className="font-mono tabular"
                   />
-                </div>
+                </Field>
               </div>
+            </DialogBody>
 
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="flex-1 py-2.5 bg-secondary text-secondary-foreground text-xs font-semibold rounded-xl"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="flex-1 py-2.5 bg-primary text-primary-foreground text-xs font-bold rounded-xl"
-                >
-                  {submitting ? 'Guardando...' : 'Guardar Producto'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" loading={submitting}>
+                {submitting ? 'Guardando...' : 'Guardar Producto'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
+      {/* Confirmación de desactivación */}
+      <ConfirmDialog
+        open={Boolean(productoToDeactivate)}
+        onOpenChange={(open) => {
+          if (!open) setProductoToDeactivate(null);
+        }}
+        title="¿Desactivar este producto?"
+        description={
+          productoToDeactivate
+            ? `El producto "${productoToDeactivate.nombre}" dejará de aparecer en venta de mostrador.`
+            : undefined
+        }
+        variant="destructive"
+        confirmLabel="Desactivar producto"
+        loading={togglingEstado}
+        onConfirm={() => {
+          if (productoToDeactivate) void handleToggleActivo(productoToDeactivate);
+        }}
+      />
     </div>
   );
 }

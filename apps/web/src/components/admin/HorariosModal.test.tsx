@@ -134,8 +134,8 @@ describe('HorariosModal', () => {
     });
     expect(screen.queryByText(/Este horario aún no está guardado/i)).toBeNull();
 
-    const lunesCheckbox = screen.getByRole('checkbox', { name: /Lunes/i });
-    fireEvent.click(lunesCheckbox);
+    const lunesSwitch = screen.getByRole('switch', { name: /Lunes/i });
+    fireEvent.click(lunesSwitch);
 
     const saveBtn = screen.getByRole('button', { name: /Guardar Horario Semanal/i });
     fireEvent.click(saveBtn);
@@ -149,5 +149,57 @@ describe('HorariosModal', () => {
 
     expect(screen.queryByText(/Este horario aún no está guardado/i)).not.toBeNull();
     expect(screen.queryByText(/Horario semanal eliminado/i)).not.toBeNull();
+  });
+
+  it('normaliza horas HH:mm:ss de la API (incluidos descansos) a HH:mm al cargar y al enviar', async () => {
+    mockedFetchApi
+      .mockResolvedValueOnce([
+        {
+          diaSemana: 'lunes',
+          activo: true,
+          horaInicio: '09:00:00',
+          horaFin: '18:30:00',
+          horaAlmuerzoInicio: '13:00:00',
+          horaAlmuerzoFin: '14:00:00',
+        },
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce({ message: 'ok' });
+
+    renderModal();
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Guardar Horario Semanal/i)).not.toBeNull();
+    });
+
+    const inicioInput = screen.getByLabelText('Inicio turno Lunes') as HTMLInputElement;
+    const finInput = screen.getByLabelText('Fin turno Lunes') as HTMLInputElement;
+    const almuerzoInicioInput = screen.getByLabelText('Inicio almuerzo Lunes') as HTMLInputElement;
+    const almuerzoFinInput = screen.getByLabelText('Fin almuerzo Lunes') as HTMLInputElement;
+
+    expect(inicioInput.value).toBe('09:00');
+    expect(finInput.value).toBe('18:30');
+    expect(almuerzoInicioInput.value).toBe('13:00');
+    expect(almuerzoFinInput.value).toBe('14:00');
+
+    // Simula un valor con segundos en el estado antes de enviar y verifica normalización al guardar
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Horario Semanal/i }));
+
+    await waitFor(() => {
+      expect(mockedFetchApi).toHaveBeenCalledWith('/horarios/empleado/emp-1', {
+        method: 'POST',
+        body: JSON.stringify({
+          dias: [
+            {
+              diaSemana: 'lunes',
+              horaInicio: '09:00',
+              horaFin: '18:30',
+              horaAlmuerzoInicio: '13:00',
+              horaAlmuerzoFin: '14:00',
+            },
+          ],
+        }),
+      });
+    });
   });
 });

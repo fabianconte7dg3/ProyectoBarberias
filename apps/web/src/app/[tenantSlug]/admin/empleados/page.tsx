@@ -5,14 +5,37 @@ import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
-import {
-  UserPlus, Clock, Edit2, ShieldCheck, AlertTriangle, RefreshCw, Save, CheckCircle2, KeyRound
-} from 'lucide-react';
+import { UserPlus, Clock, Edit2, RefreshCw, KeyRound, Users } from 'lucide-react';
 import { HorariosModal } from '@/components/admin/HorariosModal';
 import { InviteEmpleadoModal } from '@/components/admin/InviteEmpleadoModal';
 import { ResetPinModal } from '@/components/admin/ResetPinModal';
 import { useTenant } from '@/lib/tenant-context';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Avatar } from '@/components/ui/avatar';
+import { Alert } from '@/components/ui/alert';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 interface UsuarioStaff {
   id: string;
@@ -37,19 +60,28 @@ export default function AdminEmpleadosPage() {
 
   // Modales
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
-  const [horariosModalEmpleado, setHorariosModalEmpleado] = useState<{ id: string; nombre: string } | null>(null);
-  const [resetPinUsuario, setResetPinUsuario] = useState<{ id: string; nombreCompleto: string } | null>(null);
+  const [horariosModalEmpleado, setHorariosModalEmpleado] = useState<{
+    id: string;
+    nombre: string;
+  } | null>(null);
+  const [resetPinUsuario, setResetPinUsuario] = useState<{
+    id: string;
+    nombreCompleto: string;
+  } | null>(null);
 
-  // Edición rápida de comisión
-  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  // Modal de edición de comisiones
+  const [editingComisionUser, setEditingComisionUser] = useState<UsuarioStaff | null>(null);
   const [comisionServicioInput, setComisionServicioInput] = useState<string>('60');
   const [comisionProductoInput, setComisionProductoInput] = useState<string>('0');
   const [savingComision, setSavingComision] = useState(false);
+  const [comisionModalError, setComisionModalError] = useState('');
 
-  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({
+    tenantSlug,
+    requiredRole: 'admin',
+  });
   const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
-  // Cargar datos al montar (separado del guard de auth para evitar hoisting issues)
   useEffect(() => {
     if (!canRender) return;
     loadStaff();
@@ -69,26 +101,39 @@ export default function AdminEmpleadosPage() {
     }
   }
 
-  const handleSaveComision = async (usuarioId: string) => {
+  const openComisionModal = (u: UsuarioStaff) => {
+    setComisionModalError('');
+    setEditingComisionUser(u);
+    setComisionServicioInput(u.porcentajeComision || '0');
+    setComisionProductoInput(u.porcentajeComisionProducto || '0');
+  };
+
+  const handleSaveComision = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingComisionUser || savingComision) return;
+
     const valServicio = parseFloat(comisionServicioInput);
     const valProducto = parseFloat(comisionProductoInput || '0');
 
     if (isNaN(valServicio) || valServicio < 0 || valServicio > 100) {
-      setError('La comisión de servicios debe estar entre 0% y 100%.');
+      setComisionModalError(
+        `La comisión de ${terminologiaServicio.toLowerCase()}s debe estar entre 0% y 100%.`,
+      );
       return;
     }
 
     if (isNaN(valProducto) || valProducto < 0 || valProducto > 100) {
-      setError('La comisión de productos debe estar entre 0% y 100%.');
+      setComisionModalError('La comisión de productos debe estar entre 0% y 100%.');
       return;
     }
 
     setSavingComision(true);
+    setComisionModalError('');
     setError('');
     setSuccessMsg('');
 
     try {
-      await fetchApi(`/usuarios/${usuarioId}/comision`, {
+      await fetchApi(`/usuarios/${editingComisionUser.id}/comision`, {
         method: 'PATCH',
         body: JSON.stringify({
           porcentajeComision: valServicio,
@@ -97,224 +142,240 @@ export default function AdminEmpleadosPage() {
       });
 
       setSuccessMsg('Porcentajes de comisión actualizados correctamente.');
-      setEditingUserId(null);
+      setEditingComisionUser(null);
       loadStaff();
     } catch (err) {
-      setError(mensajeDeError(err) || 'Error al actualizar comisiones.');
+      setComisionModalError(mensajeDeError(err) || 'Error al actualizar comisiones.');
     } finally {
       setSavingComision(false);
     }
   };
 
-  if (!canRender || loading) {
+  if (!canRender) {
     return (
-      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
-        <div className="flex items-center gap-3 text-muted-foreground">
-          <RefreshCw className="animate-spin" size={24} />
-          <span className="font-semibold text-sm">Cargando equipo de {terminologiaEmpleado.toLowerCase()}s y staff...</span>
-        </div>
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 text-sm font-semibold text-muted-foreground">
+        Verificando sesión...
       </div>
     );
   }
 
   return (
     <div className="min-h-screen min-w-0 bg-background text-foreground flex flex-col font-sans">
-
       <AdminPageHeader
         title={`${terminologiaEmpleado}s`}
         description={`Administra el equipo de ${nombreComercial}, comisiones por venta y horarios laborales.`}
       >
-        <button
-          onClick={() => setIsInviteModalOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-colors shadow-xs"
-        >
-          <UserPlus size={16} />
-          <span>+ Invitar {terminologiaEmpleado}</span>
-        </button>
-
-        <button
-          onClick={loadStaff}
-          className="p-2 text-muted-foreground hover:text-secondary-foreground hover:bg-secondary border border-border rounded-xl transition-colors"
-          title="Refrescar lista"
-        >
-          <RefreshCw size={16} />
-        </button>
+        <Button variant="outline" size="sm" onClick={loadStaff} disabled={loading}>
+          <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+          <span>Actualizar</span>
+        </Button>
+        <Button size="sm" onClick={() => setIsInviteModalOpen(true)}>
+          <UserPlus aria-hidden="true" />
+          <span>Invitar {terminologiaEmpleado}</span>
+        </Button>
       </AdminPageHeader>
 
-      {/* Main Content */}
-      <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6">
-        
+      <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-4 pb-24 sm:p-6 space-y-6">
         {error && (
-          <div className="p-4 bg-destructive/10 border border-destructive/30 rounded-2xl text-destructive text-sm font-medium flex items-center gap-3">
-            <AlertTriangle size={20} className="shrink-0" />
-            <span>{error}</span>
-          </div>
+          <Alert variant="destructive" onDismiss={() => setError('')}>
+            {error}
+          </Alert>
         )}
 
         {successMsg && (
-          <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-emerald-600 dark:text-emerald-400 text-sm font-medium flex items-center gap-3">
-            <CheckCircle2 size={20} className="shrink-0" />
-            <span>{successMsg}</span>
-          </div>
+          <Alert variant="success" onDismiss={() => setSuccessMsg('')}>
+            {successMsg}
+          </Alert>
         )}
 
-        {/* Tarjetas de Empleados */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {staff.map((u) => {
-            const isEditingThis = editingUserId === u.id;
-            return (
-              <div 
-                key={u.id} 
-                className="bg-card border border-border rounded-2xl p-5 shadow-xs flex flex-col justify-between space-y-4 hover:border-border/80 transition-all"
-              >
-                {/* Header Tarjeta */}
-                <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center font-extrabold text-primary text-sm">
-                      {u.nombreCompleto.substring(0, 2).toUpperCase()}
-                    </div>
-                    <div>
-                      <h3 className="font-extrabold text-sm text-foreground">{u.nombreCompleto}</h3>
-                      <p className="text-xs text-muted-foreground">{u.email || 'Acceso por PIN'}</p>
-                    </div>
-                  </div>
-
-                  <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-secondary text-secondary-foreground border border-border shrink-0">
-                    {u.rol}
-                  </span>
-                </div>
-
-                {/* Info Estado & Comisiones */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground">Estado Acceso:</span>
-                    {u.activo ? (
-                      <span className="font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-                        <ShieldCheck size={14} /> Activo (Con PIN)
-                      </span>
-                    ) : (
-                      <span className="font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                        <AlertTriangle size={14} /> Pendiente de PIN
-                      </span>
-                    )}
-                  </div>
-
-                  {u.rol === 'empleado' && (
-                    <div className="bg-secondary/30 p-3 rounded-xl border border-border space-y-2">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                        Esquema de Comisiones
+        {loading && staff.length === 0 ? (
+          <div className="space-y-2.5">
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        ) : staff.length === 0 ? (
+          <EmptyState
+            icon={<Users />}
+            title="Aún no hay integrantes en el equipo"
+            description={`Invita a tu primer ${terminologiaEmpleado.toLowerCase()} para asignar horarios y comisiones.`}
+            action={
+              <Button size="sm" onClick={() => setIsInviteModalOpen(true)}>
+                <UserPlus aria-hidden="true" />
+                <span>Invitar {terminologiaEmpleado}</span>
+              </Button>
+            }
+          />
+        ) : (
+          <Table mobileCards>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Integrante</TableHead>
+                <TableHead>Rol</TableHead>
+                <TableHead>Acceso</TableHead>
+                <TableHead>Comisiones</TableHead>
+                <TableHead className="text-right">Acciones</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {staff.map((u) => (
+                <TableRow key={u.id}>
+                  <TableCell label="Integrante">
+                    <div className="flex items-center justify-end md:justify-start gap-3 min-w-0">
+                      <Avatar name={u.nombreCompleto} size="md" className="hidden sm:inline-flex" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-foreground truncate">
+                          {u.nombreCompleto}
+                        </div>
+                        <div className="text-xs text-muted-foreground truncate">
+                          {u.email || 'Acceso por PIN'}
+                        </div>
                       </div>
-
-                      {isEditingThis ? (
-                        <div className="space-y-2 pt-1">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="text-muted-foreground">Comisión {terminologiaServicio}s:</span>
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="number"
-                                min="0"
-                                max="100"
-                                value={comisionServicioInput}
-                                onChange={(e) => setComisionServicioInput(e.target.value)}
-                                className="w-16 px-2 py-1 bg-background border border-border rounded-lg text-xs font-mono font-bold"
-                              />
-                              <span className="font-bold">%</span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="text-muted-foreground">Comisión Productos:</span>
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="number"
-                                min="0"
-                                max="100"
-                                value={comisionProductoInput}
-                                onChange={(e) => setComisionProductoInput(e.target.value)}
-                                className="w-16 px-2 py-1 bg-background border border-border rounded-lg text-xs font-mono font-bold"
-                              />
-                              <span className="font-bold">%</span>
-                            </div>
-                          </div>
-
-                          <div className="flex justify-end gap-2 pt-2 border-t border-border">
-                            <button
-                              onClick={() => setEditingUserId(null)}
-                              className="px-3 py-1 bg-secondary text-secondary-foreground text-xs font-semibold rounded-lg"
-                            >
-                              Cancelar
-                            </button>
-                            <button
-                              onClick={() => handleSaveComision(u.id)}
-                              disabled={savingComision}
-                              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-colors flex items-center gap-1"
-                            >
-                              <Save size={14} /> Guardar
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-between text-xs">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono font-extrabold px-2.5 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                              {u.porcentajeComision || '0'}% Serv.
-                            </span>
-                            {Number(u.porcentajeComisionProducto || 0) > 0 ? (
-                              <span className="font-mono font-extrabold px-2.5 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
-                                {u.porcentajeComisionProducto}% Prod.
-                              </span>
-                            ) : (
-                              <span className="text-muted-foreground italic text-[11px]">
-                                (0% Prod.)
-                              </span>
-                            )}
-                          </div>
-
-                          <button
-                            onClick={() => {
-                              setEditingUserId(u.id);
-                              setComisionServicioInput(u.porcentajeComision || '60');
-                              setComisionProductoInput(u.porcentajeComisionProducto || '0');
-                            }}
-                            className="p-1.5 text-muted-foreground hover:text-secondary-foreground hover:bg-secondary rounded-lg transition-colors"
-                            title="Editar comisiones"
-                          >
-                            <Edit2 size={14} />
-                          </button>
-                        </div>
-                      )}
                     </div>
-                  )}
-                </div>
+                  </TableCell>
 
-                {/* Acciones Rápidas en Footer */}
-                {u.rol !== 'admin' && (
-                  <div className="pt-2 border-t border-border flex items-center gap-2">
-                    {u.rol === 'empleado' && (
-                      <button
-                        onClick={() => setHorariosModalEmpleado({ id: u.id, nombre: u.nombreCompleto })}
-                        className="flex-1 py-2 bg-secondary hover:bg-secondary/80 border border-border text-secondary-foreground text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition-colors"
-                      >
-                        <Clock size={15} className="text-primary" />
-                        <span>Horarios</span>
-                      </button>
+                  <TableCell label="Rol">
+                    <Badge variant="neutral" className="uppercase">
+                      {u.rol}
+                    </Badge>
+                  </TableCell>
+
+                  <TableCell label="Acceso">
+                    <Badge variant={u.activo ? 'success' : 'warning'} dot>
+                      {u.activo ? 'Activo (Con PIN)' : 'Pendiente de PIN'}
+                    </Badge>
+                  </TableCell>
+
+                  <TableCell label="Comisiones">
+                    {u.rol === 'empleado' ? (
+                      <div className="inline-flex items-center gap-2 flex-wrap justify-end md:justify-start">
+                        <span className="text-xs font-medium text-foreground tabular">
+                          {u.porcentajeComision || '0'}% {terminologiaServicio}s ·{' '}
+                          {u.porcentajeComisionProducto || '0'}% Prod.
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => openComisionModal(u)}
+                          aria-label={`Editar comisiones de ${u.nombreCompleto}`}
+                          title="Editar comisiones"
+                        >
+                          <Edit2 aria-hidden="true" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
                     )}
-                    <button
-                      onClick={() => setResetPinUsuario({ id: u.id, nombreCompleto: u.nombreCompleto })}
-                      className="flex-1 py-2 bg-secondary hover:bg-secondary/80 border border-border text-foreground text-xs font-bold rounded-xl flex items-center justify-center gap-2 transition-colors"
-                      title="Resetear PIN de acceso"
-                    >
-                      <KeyRound size={15} className="text-primary" />
-                      <span>Resetear PIN</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                  </TableCell>
 
+                  <TableCell label="Acciones">
+                    {u.rol !== 'admin' ? (
+                      <div className="flex items-center justify-end gap-2 flex-wrap">
+                        {u.rol === 'empleado' && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              setHorariosModalEmpleado({ id: u.id, nombre: u.nombreCompleto })
+                            }
+                          >
+                            <Clock aria-hidden="true" />
+                            <span>Horarios</span>
+                          </Button>
+                        )}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setResetPinUsuario({ id: u.id, nombreCompleto: u.nombreCompleto })
+                          }
+                          title="Resetear PIN de acceso"
+                        >
+                          <KeyRound aria-hidden="true" />
+                          <span>Resetear PIN</span>
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="md:text-right">
+                        <span className="text-xs text-muted-foreground">—</span>
+                      </div>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </main>
+
+      {/* Modal Editar Comisiones */}
+      <Dialog
+        open={Boolean(editingComisionUser)}
+        onOpenChange={(open) => {
+          if (!open) setEditingComisionUser(null);
+        }}
+      >
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>
+              Comisiones de {editingComisionUser?.nombreCompleto}
+            </DialogTitle>
+            <DialogDescription>
+              Configura el porcentaje de comisión por {terminologiaServicio.toLowerCase()} y por
+              venta de productos.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveComision} className="flex flex-col flex-1 min-h-0">
+            <DialogBody className="space-y-4">
+              {comisionModalError && (
+                <Alert variant="destructive" onDismiss={() => setComisionModalError('')}>
+                  {comisionModalError}
+                </Alert>
+              )}
+
+              <Field label={`Comisión ${terminologiaServicio}s (%)`} required>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.01"
+                  required
+                  value={comisionServicioInput}
+                  onChange={(e) => setComisionServicioInput(e.target.value)}
+                  className="font-mono font-semibold tabular"
+                />
+              </Field>
+
+              <Field label="Comisión productos (%)" required>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.01"
+                  required
+                  value={comisionProductoInput}
+                  onChange={(e) => setComisionProductoInput(e.target.value)}
+                  className="font-mono font-semibold tabular"
+                />
+              </Field>
+            </DialogBody>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditingComisionUser(null)}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" loading={savingComision}>
+                {savingComision ? 'Guardando...' : 'Guardar comisiones'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Invitar Empleado */}
       <InviteEmpleadoModal

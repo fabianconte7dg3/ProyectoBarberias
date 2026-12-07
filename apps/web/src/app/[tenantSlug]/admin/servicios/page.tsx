@@ -6,10 +6,35 @@ import { useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { useTenant } from '@/lib/tenant-context';
-import {
-  Plus, RefreshCw, AlertTriangle, CheckCircle2, Edit, X, Clock, Layers, Trash2, Sparkles,
-} from 'lucide-react';
+import { Plus, RefreshCw, Edit, Layers, Trash2, Sparkles } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert } from '@/components/ui/alert';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 
 interface Servicio {
   id: string;
@@ -53,15 +78,24 @@ export default function AdminServiciosPage() {
   const [formNombre, setFormNombre] = useState('');
   const [formDuracion, setFormDuracion] = useState('30');
   const [formPrecio, setFormPrecio] = useState('15.00');
+  const [modalError, setModalError] = useState('');
 
-  // Formulario nuevo combo
+  // Modal Nuevo Combo
   const [isNuevoComboOpen, setIsNuevoComboOpen] = useState(false);
   const [comboNombre, setComboNombre] = useState('');
   const [comboPrecioTotal, setComboPrecioTotal] = useState('');
   const [comboDuracion, setComboDuracion] = useState('');
   const [comboServiciosSel, setComboServiciosSel] = useState<Record<string, string>>({});
+  const [comboError, setComboError] = useState('');
 
-  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  // Confirmación de desactivación de combo
+  const [comboToDelete, setComboToDelete] = useState<Combo | null>(null);
+  const [deletingCombo, setDeletingCombo] = useState(false);
+
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({
+    tenantSlug,
+    requiredRole: 'admin',
+  });
   const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
   useEffect(() => {
@@ -88,6 +122,7 @@ export default function AdminServiciosPage() {
   }
 
   const handleOpenModal = (servicio?: Servicio) => {
+    setModalError('');
     if (servicio) {
       setEditingId(servicio.id);
       setFormNombre(servicio.nombre);
@@ -107,6 +142,7 @@ export default function AdminServiciosPage() {
     if (saving) return;
 
     setSaving(true);
+    setModalError('');
     setError('');
     setSuccessMsg('');
     try {
@@ -117,7 +153,10 @@ export default function AdminServiciosPage() {
       };
 
       if (editingId) {
-        await fetchApi(`/servicios/${editingId}`, { method: 'PATCH', body: JSON.stringify(body) });
+        await fetchApi(`/servicios/${editingId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(body),
+        });
         setSuccessMsg(`${terminologiaServicio} actualizado con éxito.`);
       } else {
         await fetchApi('/servicios', { method: 'POST', body: JSON.stringify(body) });
@@ -127,13 +166,15 @@ export default function AdminServiciosPage() {
       setIsModalOpen(false);
       loadData();
     } catch (err) {
-      setError(mensajeDeError(err) || `Error al guardar el ${terminologiaServicio.toLowerCase()}.`);
+      setModalError(mensajeDeError(err) || `Error al guardar el ${terminologiaServicio.toLowerCase()}.`);
     } finally {
       setSaving(false);
     }
   };
 
   const handleToggleActivo = async (servicio: Servicio) => {
+    setError('');
+    setSuccessMsg('');
     try {
       await fetchApi(`/servicios/${servicio.id}`, {
         method: 'PATCH',
@@ -145,8 +186,6 @@ export default function AdminServiciosPage() {
     }
   };
 
-  // Combos: alternar selección, crear, desactivar (migrado verbatim desde
-  // configuracion/page.tsx — sin cambios de lógica, solo de ubicación)
   const toggleComboServicio = (servicioId: string, precioBase: string) => {
     setComboServiciosSel((prev) => {
       const next = { ...prev };
@@ -165,11 +204,12 @@ export default function AdminServiciosPage() {
 
     const serviciosSeleccionados = Object.entries(comboServiciosSel);
     if (serviciosSeleccionados.length < 2) {
-      setError('Un combo necesita al menos 2 servicios.');
+      setComboError(`Un combo necesita al menos 2 ${terminologiaServicio.toLowerCase()}s.`);
       return;
     }
 
     setSaving(true);
+    setComboError('');
     setError('');
     setSuccessMsg('');
 
@@ -197,20 +237,27 @@ export default function AdminServiciosPage() {
       loadData();
     } catch (err) {
       console.error('Error creando combo:', err);
-      setError(mensajeDeError(err) || 'Error al crear el combo.');
+      setComboError(mensajeDeError(err) || 'Error al crear el combo.');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleSoftDeleteCombo = async (id: string) => {
-    if (!confirm('¿Seguro que deseas desactivar este combo?')) return;
+  const handleConfirmDeleteCombo = async () => {
+    if (!comboToDelete || deletingCombo) return;
+    setDeletingCombo(true);
+    setError('');
+    setSuccessMsg('');
     try {
-      await fetchApi(`/combos/${id}`, { method: 'DELETE' });
+      await fetchApi(`/combos/${comboToDelete.id}`, { method: 'DELETE' });
       setSuccessMsg('Combo desactivado.');
+      setComboToDelete(null);
       loadData();
     } catch (err) {
       setError(mensajeDeError(err) || 'Error al desactivar el combo.');
+      setComboToDelete(null);
+    } finally {
+      setDeletingCombo(false);
     }
   };
 
@@ -242,242 +289,402 @@ export default function AdminServiciosPage() {
 
   return (
     <div className="min-h-screen min-w-0 bg-background text-foreground flex flex-col font-sans">
-
       <AdminPageHeader
         title="Catálogo de Servicios"
         description={`Gestiona tu oferta de ${terminologiaServicio.toLowerCase()}s y combos.`}
       >
-        <button
-          onClick={() => handleOpenModal()}
-          className="flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground font-bold rounded-xl text-xs shadow-xs hover:opacity-90 transition-opacity"
-        >
-          <Plus size={16} />
+        <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
+          <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" />
+          <span>Actualizar</span>
+        </Button>
+        <Button size="sm" onClick={() => handleOpenModal()}>
+          <Plus aria-hidden="true" />
           <span>Nuevo {terminologiaServicio}</span>
-        </button>
+        </Button>
       </AdminPageHeader>
 
-      <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6">
-
+      <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-4 pb-24 sm:p-6 space-y-6">
         {error && (
-          <div className="p-4 bg-destructive/10 border border-destructive/30 rounded-2xl text-destructive text-sm font-medium flex items-center gap-3">
-            <AlertTriangle size={20} className="shrink-0" />
-            <span>{error}</span>
-          </div>
+          <Alert variant="destructive" onDismiss={() => setError('')}>
+            {error}
+          </Alert>
         )}
 
         {successMsg && (
-          <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-emerald-600 dark:text-emerald-400 text-sm font-medium flex items-center gap-3">
-            <CheckCircle2 size={20} className="shrink-0" />
-            <span>{successMsg}</span>
-          </div>
+          <Alert variant="success" onDismiss={() => setSuccessMsg('')}>
+            {successMsg}
+          </Alert>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Panel de Filtro: Estado de Visibilidad (real — basado en s.activo) */}
-          <aside className="lg:col-span-3 space-y-4">
-            <div className="bg-card border border-border rounded-2xl p-5 shadow-xs space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Estado de Visibilidad</h3>
-              <label className="flex items-center gap-2.5 cursor-pointer group">
+        {/* Listado de Servicios */}
+        <section className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3.5">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="text-xs font-medium text-muted-foreground">Mostrar:</span>
+              <label className="inline-flex min-h-11 sm:min-h-8 items-center gap-2 text-sm cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={mostrarActivos}
                   onChange={(e) => setMostrarActivos(e.target.checked)}
-                  className="rounded text-primary focus:ring-primary h-4 w-4"
+                  className="size-4 rounded border-input text-primary focus:ring-ring"
                 />
-                <span className="text-sm group-hover:text-primary transition-colors">
-                  Activos ({serviciosActivos.length})
-                </span>
+                <span>Activos ({serviciosActivos.length})</span>
               </label>
-              <label className="flex items-center gap-2.5 cursor-pointer group">
+              <label className="inline-flex min-h-11 sm:min-h-8 items-center gap-2 text-sm cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={mostrarInactivos}
                   onChange={(e) => setMostrarInactivos(e.target.checked)}
-                  className="rounded text-primary focus:ring-primary h-4 w-4"
+                  className="size-4 rounded border-input text-primary focus:ring-ring"
                 />
-                <span className="text-sm group-hover:text-primary transition-colors">
-                  Inactivos ({serviciosInactivos.length})
-                </span>
+                <span>Inactivos ({serviciosInactivos.length})</span>
               </label>
             </div>
-            <button
-              onClick={loadData}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded-xl transition-colors border border-border"
-            >
-              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-              <span>Actualizar</span>
-            </button>
-          </aside>
 
-          {/* Canvas: Grid de Servicios */}
-          <div className="lg:col-span-9 space-y-4">
-            <div className="flex items-center gap-2 bg-card p-1.5 rounded-xl border border-border overflow-x-auto">
-              {([
-                ['nombre', 'Nombre (A-Z)'],
-                ['precioDesc', 'Precio: Mayor a Menor'],
-                ['precioAsc', 'Precio: Menor a Mayor'],
-                ['duracion', 'Duración'],
-              ] as [SortKey, string][]).map(([key, label]) => (
-                <button
-                  key={key}
-                  onClick={() => setSortKey(key)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                    sortKey === key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-secondary-foreground'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {serviciosVisibles.map((s) => (
-                <article key={s.id} className="bg-card border border-border rounded-2xl overflow-hidden shadow-xs hover:shadow-md transition-shadow flex flex-col">
-                  <div className="p-5 flex-1 flex flex-col">
-                    <div className="flex items-start justify-between gap-2 mb-3">
-                      <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                        <Sparkles size={18} />
-                      </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
-                        s.activo ? 'bg-emerald-500/10 text-emerald-600' : 'bg-secondary text-secondary-foreground'
-                      }`}>
-                        {s.activo ? 'Activo' : 'Inactivo'}
-                      </span>
-                    </div>
-
-                    <div className="flex items-start justify-between gap-2 mb-1">
-                      <h4 className="font-bold text-sm text-foreground">{s.nombre}</h4>
-                      <span className="text-primary font-bold text-base whitespace-nowrap">${Number(s.precioBase).toFixed(2)}</span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 text-muted-foreground text-xs mt-auto pt-3">
-                      <Clock size={14} />
-                      <span>{s.duracionMinutos} min</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 px-5 pb-5 pt-1">
-                    <button
-                      onClick={() => handleOpenModal(s)}
-                      className="flex-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground px-3 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
-                    >
-                      <Edit size={14} />
-                      <span>Editar</span>
-                    </button>
-                    <button
-                      onClick={() => handleToggleActivo(s)}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                        s.activo ? 'bg-destructive/10 text-destructive hover:bg-destructive/20' : 'bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20'
-                      }`}
-                    >
-                      {s.activo ? 'Desactivar' : 'Activar'}
-                    </button>
-                  </div>
-                </article>
-              ))}
-
-              {/* Tarjeta Añadir Nuevo */}
-              <button
-                onClick={() => handleOpenModal()}
-                className="bg-secondary/30 border-2 border-dashed border-border rounded-2xl flex flex-col items-center justify-center p-6 group hover:border-primary hover:bg-primary/5 transition-all min-h-[176px]"
+            <div className="w-full sm:w-56">
+              <Select
+                aria-label="Ordenar servicios"
+                value={sortKey}
+                onChange={(e) => setSortKey(e.target.value as SortKey)}
               >
-                <div className="w-12 h-12 rounded-full bg-card flex items-center justify-center mb-3 group-hover:bg-primary group-hover:text-primary-foreground transition-all shadow-xs">
-                  <Plus size={22} />
-                </div>
-                <h4 className="font-bold text-sm text-foreground group-hover:text-primary transition-colors">
-                  Agregar {terminologiaServicio}
-                </h4>
-              </button>
+                <option value="nombre">Nombre (A-Z)</option>
+                <option value="precioDesc">Precio: Mayor a Menor</option>
+                <option value="precioAsc">Precio: Menor a Mayor</option>
+                <option value="duracion">Mayor duración</option>
+              </Select>
+            </div>
+          </div>
 
-              {serviciosVisibles.length === 0 && !loading && servicios.length > 0 && (
-                <div className="col-span-full py-8 text-center text-xs text-muted-foreground">
-                  No hay {terminologiaServicio.toLowerCase()}s que coincidan con el filtro de visibilidad.
-                </div>
+          {loading && servicios.length === 0 ? (
+            <div className="space-y-2.5">
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+              <Skeleton className="h-14 w-full" />
+            </div>
+          ) : servicios.length === 0 ? (
+            <EmptyState
+              icon={<Sparkles />}
+              title={`Sin ${terminologiaServicio.toLowerCase()}s registrados`}
+              description={`Agrega tu primer ${terminologiaServicio.toLowerCase()} para habilitar reservas y cobros.`}
+              action={
+                <Button size="sm" onClick={() => handleOpenModal()}>
+                  <Plus aria-hidden="true" />
+                  <span>Nuevo {terminologiaServicio}</span>
+                </Button>
+              }
+            />
+          ) : serviciosVisibles.length === 0 ? (
+            <EmptyState
+              icon={<Sparkles />}
+              title="Sin coincidencias"
+              description={`No hay ${terminologiaServicio.toLowerCase()}s que coincidan con el filtro de visibilidad.`}
+            />
+          ) : (
+            <Table mobileCards>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{terminologiaServicio}</TableHead>
+                  <TableHead>Duración</TableHead>
+                  <TableHead className="text-right">Precio</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead className="text-right">Acciones</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {serviciosVisibles.map((s) => (
+                  <TableRow key={s.id}>
+                    <TableCell label={terminologiaServicio} className="font-semibold">
+                      {s.nombre}
+                    </TableCell>
+                    <TableCell label="Duración" className="text-muted-foreground tabular">
+                      {s.duracionMinutos} min
+                    </TableCell>
+                    <TableCell label="Precio" className="md:text-right font-semibold tabular">
+                      ${Number(s.precioBase).toFixed(2)}
+                    </TableCell>
+                    <TableCell label="Estado">
+                      <Badge variant={s.activo ? 'success' : 'neutral'} dot>
+                        {s.activo ? 'Activo' : 'Inactivo'}
+                      </Badge>
+                    </TableCell>
+                    <TableCell label="Acciones">
+                      <div className="flex items-center justify-end gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleOpenModal(s)}
+                        >
+                          <Edit aria-hidden="true" />
+                          <span>Editar</span>
+                        </Button>
+                        <Button
+                          variant={s.activo ? 'destructive-soft' : 'outline'}
+                          size="sm"
+                          onClick={() => handleToggleActivo(s)}
+                        >
+                          {s.activo ? 'Desactivar' : 'Activar'}
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </section>
+
+        {/* Combos de Servicios */}
+        <Card>
+          <CardHeader className="flex-col sm:flex-row sm:items-center border-b border-border pb-4">
+            <div className="space-y-1 min-w-0">
+              <CardTitle className="flex items-center gap-2">
+                <Layers className="size-4 text-primary shrink-0" aria-hidden="true" />
+                <span>Combos de {terminologiaServicio}s</span>
+              </CardTitle>
+              <CardDescription>
+                Agrupa {terminologiaServicio.toLowerCase()}s en un bloque con precio propio — cada uno
+                se sigue contabilizando por separado para reportes y comisión.
+              </CardDescription>
+            </div>
+            <CardAction>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setComboError('');
+                  setIsNuevoComboOpen(true);
+                }}
+              >
+                <Plus aria-hidden="true" />
+                <span>Nuevo Combo</span>
+              </Button>
+            </CardAction>
+          </CardHeader>
+
+          <CardContent>
+            {combos.length === 0 ? (
+              <EmptyState
+                icon={<Layers />}
+                title="Todavía no hay combos configurados"
+                description={`Combina 2 o más ${terminologiaServicio.toLowerCase()}s para ofrecer paquetes con tarifa especial.`}
+              />
+            ) : (
+              <Table mobileCards>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Combo</TableHead>
+                    <TableHead>{terminologiaServicio}s incluidos</TableHead>
+                    <TableHead>Duración</TableHead>
+                    <TableHead className="text-right">Precio</TableHead>
+                    <TableHead className="text-right">Acciones</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {combos.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell label="Combo" className="font-semibold">
+                        {c.nombre}
+                      </TableCell>
+                      <TableCell label={`${terminologiaServicio}s`} className="text-muted-foreground">
+                        {c.servicios.map((cs) => cs.servicio.nombre).join(' + ')}
+                      </TableCell>
+                      <TableCell label="Duración" className="text-muted-foreground tabular">
+                        {c.duracionAjustadaMinutos ? `${c.duracionAjustadaMinutos} min` : 'Automática'}
+                      </TableCell>
+                      <TableCell label="Precio" className="md:text-right font-semibold tabular">
+                        ${Number(c.precioTotal).toFixed(2)}
+                      </TableCell>
+                      <TableCell label="Acciones">
+                        <div className="flex justify-end">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Desactivar combo ${c.nombre}`}
+                            title="Desactivar combo"
+                            className="text-muted-foreground hover:text-destructive hover:bg-destructive-soft"
+                            onClick={() => setComboToDelete(c)}
+                          >
+                            <Trash2 aria-hidden="true" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      </main>
+
+      {/* Modal Crear / Editar Servicio */}
+      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>
+              {editingId ? `Editar ${terminologiaServicio}` : `Agregar ${terminologiaServicio}`}
+            </DialogTitle>
+            <DialogDescription>
+              Define el nombre, duración y precio base del {terminologiaServicio.toLowerCase()}.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSave} className="flex flex-col flex-1 min-h-0">
+            <DialogBody className="space-y-4">
+              {modalError && (
+                <Alert variant="destructive" onDismiss={() => setModalError('')}>
+                  {modalError}
+                </Alert>
               )}
-            </div>
-          </div>
-        </div>
 
-        {/* Combos de Servicios (bundle rastreado — ver
-             docs/02-arquitectura-y-db/Plan_Multi_Industria_Fase4_CombosGruposTemplates.md §2) */}
-        <div className="bg-card border border-border rounded-2xl p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-border pb-3">
-            <div className="flex items-center gap-2">
-              <Layers size={20} className="text-primary" />
-              <div>
-                <h2 className="text-base font-bold">Combos de {terminologiaServicio}s</h2>
-                <p className="text-xs text-muted-foreground">
-                  Agrupa {terminologiaServicio.toLowerCase()}s en un bloque con precio propio — cada uno se sigue
-                  contabilizando por separado para reportes y comisión.
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setIsNuevoComboOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground text-xs font-semibold rounded-xl hover:opacity-90 transition-opacity"
-            >
-              <Plus size={16} />
-              <span>Nuevo Combo</span>
-            </button>
-          </div>
-
-          {isNuevoComboOpen && (
-            <form onSubmit={handleCrearCombo} className="bg-secondary/40 border border-border p-4 rounded-xl space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Crear Nuevo Combo</h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                <input
+              <Field label="Nombre" required>
+                <Input
                   type="text"
-                  placeholder="Nombre del combo o paquete"
                   required
+                  placeholder={`ej. ${terminologiaServicio} estándar`}
+                  value={formNombre}
+                  onChange={(e) => setFormNombre(e.target.value)}
+                />
+              </Field>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label="Duración (min)" required>
+                  <Input
+                    type="number"
+                    min={5}
+                    required
+                    value={formDuracion}
+                    onChange={(e) => setFormDuracion(e.target.value)}
+                    className="font-mono tabular"
+                  />
+                </Field>
+                <Field label="Precio base ($)" required>
+                  <Input
+                    type="number"
+                    step="0.50"
+                    min={0}
+                    required
+                    value={formPrecio}
+                    onChange={(e) => setFormPrecio(e.target.value)}
+                    className="font-mono font-semibold tabular"
+                  />
+                </Field>
+              </div>
+            </DialogBody>
+
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsModalOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" loading={saving}>
+                {saving ? 'Guardando...' : `Guardar ${terminologiaServicio}`}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Nuevo Combo */}
+      <Dialog
+        open={isNuevoComboOpen}
+        onOpenChange={(open) => {
+          setIsNuevoComboOpen(open);
+          if (!open) {
+            setComboError('');
+            setComboServiciosSel({});
+          }
+        }}
+      >
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle>Nuevo Combo de {terminologiaServicio}s</DialogTitle>
+            <DialogDescription>
+              Selecciona al menos 2 {terminologiaServicio.toLowerCase()}s y ajusta el precio
+              asignado a cada uno.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleCrearCombo} className="flex flex-col flex-1 min-h-0">
+            <DialogBody className="space-y-4">
+              {comboError && (
+                <Alert variant="destructive" onDismiss={() => setComboError('')}>
+                  {comboError}
+                </Alert>
+              )}
+
+              <Field label="Nombre del combo o paquete" required>
+                <Input
+                  type="text"
+                  required
+                  placeholder="ej. Corte + Barba completo"
                   value={comboNombre}
                   onChange={(e) => setComboNombre(e.target.value)}
-                  className="px-3 py-2 bg-background border border-border rounded-lg text-xs"
                 />
-                <input
-                  type="number"
-                  step="0.50"
-                  placeholder="Precio Total del Combo ($)"
-                  required
-                  value={comboPrecioTotal}
-                  onChange={(e) => setComboPrecioTotal(e.target.value)}
-                  className="px-3 py-2 bg-background border border-border rounded-lg text-xs font-mono font-bold"
-                />
-                <input
-                  type="number"
-                  placeholder="Duración ajustada (min, opcional)"
-                  value={comboDuracion}
-                  onChange={(e) => setComboDuracion(e.target.value)}
-                  className="px-3 py-2 bg-background border border-border rounded-lg text-xs"
-                />
+              </Field>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label="Precio total del combo ($)" required>
+                  <Input
+                    type="number"
+                    step="0.50"
+                    min={0}
+                    required
+                    placeholder="25.00"
+                    value={comboPrecioTotal}
+                    onChange={(e) => setComboPrecioTotal(e.target.value)}
+                    className="font-mono font-semibold tabular"
+                  />
+                </Field>
+                <Field label="Duración ajustada (min, opcional)">
+                  <Input
+                    type="number"
+                    min={5}
+                    placeholder="Ej. 45"
+                    value={comboDuracion}
+                    onChange={(e) => setComboDuracion(e.target.value)}
+                    className="font-mono tabular"
+                  />
+                </Field>
               </div>
 
-              <div>
-                <p className="text-[11px] font-semibold text-muted-foreground mb-2">
-                  Selecciona los {terminologiaServicio.toLowerCase()}s del combo (mínimo 2) y ajusta el precio asignado a cada uno:
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {terminologiaServicio}s incluidos (mínimo 2):
                 </p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {serviciosActivos.map((s) => {
                     const seleccionado = s.id in comboServiciosSel;
                     return (
                       <div
                         key={s.id}
-                        className={`flex items-center gap-2 p-2 rounded-lg border text-xs ${seleccionado ? 'bg-primary/10 border-primary/40' : 'bg-background border-border'}`}
+                        className={`flex items-center gap-2.5 p-2.5 rounded-lg border text-sm transition-colors ${
+                          seleccionado
+                            ? 'border-primary bg-primary-soft'
+                            : 'border-border bg-card'
+                        }`}
                       >
                         <input
                           type="checkbox"
                           checked={seleccionado}
                           onChange={() => toggleComboServicio(s.id, s.precioBase)}
-                          className="shrink-0"
+                          aria-label={s.nombre}
+                          className="size-4 shrink-0 rounded border-input text-primary"
                         />
-                        <span className="flex-1 truncate">{s.nombre}</span>
+                        <span className="flex-1 min-w-0 truncate text-xs font-medium">
+                          {s.nombre}
+                        </span>
                         {seleccionado && (
                           <input
                             type="number"
                             step="0.50"
+                            aria-label={`Precio asignado para ${s.nombre}`}
                             value={comboServiciosSel[s.id]}
-                            onChange={(e) => setComboServiciosSel((prev) => ({ ...prev, [s.id]: e.target.value }))}
-                            className="w-20 px-2 py-1 bg-secondary/50 border border-border rounded-md font-mono text-right"
+                            onChange={(e) =>
+                              setComboServiciosSel((prev) => ({
+                                ...prev,
+                                [s.id]: e.target.value,
+                              }))
+                            }
+                            className="w-20 h-8 px-2 bg-card border border-input rounded-md text-xs font-mono text-right tabular"
                           />
                         )}
                       </div>
@@ -485,130 +692,44 @@ export default function AdminServiciosPage() {
                   })}
                 </div>
               </div>
+            </DialogBody>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => { setIsNuevoComboOpen(false); setComboServiciosSel({}); }}
-                  className="px-3 py-1.5 text-xs hover:bg-secondary hover:text-secondary-foreground rounded-lg"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-4 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg"
-                >
-                  Guardar Combo
-                </button>
-              </div>
-            </form>
-          )}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setIsNuevoComboOpen(false);
+                  setComboServiciosSel({});
+                }}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" loading={saving}>
+                Guardar Combo
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
-          {combos.length === 0 ? (
-            <p className="text-xs text-muted-foreground italic">Todavía no hay combos configurados.</p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {combos.map((c) => (
-                <div key={c.id} className="p-3 bg-secondary/20 border border-border rounded-xl flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="font-semibold text-sm">{c.nombre}</div>
-                    <div className="text-xs text-muted-foreground truncate">
-                      {c.servicios.map((cs) => cs.servicio.nombre).join(' + ')}
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-0.5">
-                      {c.duracionAjustadaMinutos ? `${c.duracionAjustadaMinutos} min · ` : ''}
-                      <strong className="font-mono text-emerald-600 dark:text-emerald-400">${Number(c.precioTotal).toFixed(2)}</strong>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => handleSoftDeleteCombo(c.id)}
-                    className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors shrink-0"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-      </main>
-
-      {/* Modal Crear / Editar Servicio */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-card text-card-foreground border border-border w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-secondary/30">
-              <h3 className="font-bold text-base">
-                {editingId ? `Editar ${terminologiaServicio}` : `Agregar ${terminologiaServicio}`}
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="p-1 text-muted-foreground hover:text-foreground">
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSave} className="p-6 space-y-4 overflow-y-auto flex-1">
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Nombre</label>
-                <input
-                  type="text"
-                  required
-                  placeholder={`ej. ${terminologiaServicio} estándar`}
-                  value={formNombre}
-                  onChange={(e) => setFormNombre(e.target.value)}
-                  className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-xl text-sm"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-muted-foreground block mb-1">Duración (min)</label>
-                  <input
-                    type="number"
-                    min={5}
-                    required
-                    value={formDuracion}
-                    onChange={(e) => setFormDuracion(e.target.value)}
-                    className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-xl text-sm font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-semibold text-muted-foreground block mb-1">Precio Base ($)</label>
-                  <input
-                    type="number"
-                    step="0.50"
-                    min={0}
-                    required
-                    value={formPrecio}
-                    onChange={(e) => setFormPrecio(e.target.value)}
-                    className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-xl text-sm font-mono font-bold"
-                  />
-                </div>
-              </div>
-
-              <div className="flex gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="flex-1 py-2.5 bg-secondary text-secondary-foreground text-xs font-semibold rounded-xl"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="flex-1 py-2.5 bg-primary text-primary-foreground text-xs font-bold rounded-xl"
-                >
-                  {saving ? 'Guardando...' : `Guardar ${terminologiaServicio}`}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
+      {/* Confirmación de desactivación de combo */}
+      <ConfirmDialog
+        open={Boolean(comboToDelete)}
+        onOpenChange={(open) => {
+          if (!open) setComboToDelete(null);
+        }}
+        title="¿Desactivar este combo?"
+        description={
+          comboToDelete
+            ? `El combo "${comboToDelete.nombre}" dejará de estar disponible para nuevas reservas.`
+            : undefined
+        }
+        variant="destructive"
+        confirmLabel="Desactivar combo"
+        loading={deletingCombo}
+        onConfirm={handleConfirmDeleteCombo}
+      />
     </div>
   );
 }

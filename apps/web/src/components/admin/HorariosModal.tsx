@@ -1,8 +1,27 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { mensajeDeError } from '@/lib/errores';
-import { X, Clock, Calendar, Save, Plus, CheckCircle2, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Clock, Calendar, Save, Plus, RefreshCw } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { useTenant } from '@/lib/tenant-context';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
 
 interface HorariosModalProps {
   isOpen: boolean;
@@ -51,6 +70,17 @@ interface BloqueoItem {
   notas?: string;
 }
 
+// Normaliza horas con segundos (p. ej. "09:00:00" de Postgres) a "HH:mm".
+function normalizarHoraHHmm(valor?: string | null): string {
+  if (!valor) return '';
+  const trimmed = valor.trim();
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/);
+  if (match) {
+    return `${match[1].padStart(2, '0')}:${match[2]}`;
+  }
+  return trimmed;
+}
+
 export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: HorariosModalProps) {
   const { terminologiaEmpleado } = useTenant();
   const [activeTab, setActiveTab] = useState<'semanal' | 'bloqueos'>('semanal');
@@ -90,23 +120,22 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
 
       if (resHorarios && resHorarios.length > 0) {
         setSinHorarioGuardado(false);
-        setDias(prev => {
+        setDias((prev) => {
           const next = { ...prev };
-          // reset inactivos por defecto
-          DIAS_SEMANA_CONFIG.forEach(d => {
+          DIAS_SEMANA_CONFIG.forEach((d) => {
             next[d.key] = { ...next[d.key], activo: false };
           });
 
-          resHorarios.forEach(h => {
+          resHorarios.forEach((h) => {
             const k = h.diaSemana as DiaSemana;
             if (next[k]) {
               next[k] = {
                 diaSemana: k,
                 activo: h.activo,
-                horaInicio: h.horaInicio || '09:00',
-                horaFin: h.horaFin || '19:00',
-                horaAlmuerzoInicio: h.horaAlmuerzoInicio || '',
-                horaAlmuerzoFin: h.horaAlmuerzoFin || '',
+                horaInicio: normalizarHoraHHmm(h.horaInicio) || '09:00',
+                horaFin: normalizarHoraHHmm(h.horaFin) || '19:00',
+                horaAlmuerzoInicio: normalizarHoraHHmm(h.horaAlmuerzoInicio),
+                horaAlmuerzoFin: normalizarHoraHHmm(h.horaAlmuerzoFin),
               };
             }
           });
@@ -128,22 +157,24 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
 
   useEffect(() => {
     if (!isOpen || !empleadoId) return;
-    void (async () => { await loadHorarioAndBloqueos(); })();
+    void (async () => {
+      await loadHorarioAndBloqueos();
+    })();
   }, [isOpen, empleadoId, loadHorarioAndBloqueos]);
 
   if (!isOpen) return null;
 
   const handleToggleDia = (key: DiaSemana) => {
-    setDias(prev => ({
+    setDias((prev) => ({
       ...prev,
-      [key]: { ...prev[key], activo: !prev[key].activo }
+      [key]: { ...prev[key], activo: !prev[key].activo },
     }));
   };
 
   const handleChangeDia = (key: DiaSemana, field: keyof DiaState, val: string) => {
-    setDias(prev => ({
+    setDias((prev) => ({
       ...prev,
-      [key]: { ...prev[key], [field]: val }
+      [key]: { ...prev[key], [field]: val },
     }));
   };
 
@@ -155,14 +186,18 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
 
     try {
       const diasActivos = Object.values(dias)
-        .filter(d => d.activo)
-        .map(d => ({
-          diaSemana: d.diaSemana,
-          horaInicio: d.horaInicio,
-          horaFin: d.horaFin,
-          horaAlmuerzoInicio: d.horaAlmuerzoInicio || undefined,
-          horaAlmuerzoFin: d.horaAlmuerzoFin || undefined,
-        }));
+        .filter((d) => d.activo)
+        .map((d) => {
+          const horaAlmuerzoInicio = normalizarHoraHHmm(d.horaAlmuerzoInicio);
+          const horaAlmuerzoFin = normalizarHoraHHmm(d.horaAlmuerzoFin);
+          return {
+            diaSemana: d.diaSemana,
+            horaInicio: normalizarHoraHHmm(d.horaInicio),
+            horaFin: normalizarHoraHHmm(d.horaFin),
+            horaAlmuerzoInicio: horaAlmuerzoInicio || undefined,
+            horaAlmuerzoFin: horaAlmuerzoFin || undefined,
+          };
+        });
 
       await fetchApi(`/horarios/empleado/${empleadoId}`, {
         method: 'POST',
@@ -221,285 +256,298 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-card text-card-foreground border border-border w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 flex flex-col max-h-[90vh]">
-        
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-secondary/30">
-          <div className="flex items-center gap-2 font-bold text-base">
-            <Clock size={20} className="text-primary" />
-            <span>Configuración de Horario: <strong>{empleadoNombre}</strong></span>
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent size="lg" className="overflow-hidden">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Clock className="size-4 text-primary" aria-hidden="true" />
+            <span>Horarios de {empleadoNombre}</span>
+          </DialogTitle>
+          <DialogDescription>
+            Configura la jornada semanal regular y los bloqueos o vacaciones.
+          </DialogDescription>
+        </DialogHeader>
+
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => setActiveTab(value as 'semanal' | 'bloqueos')}
+          className="flex flex-1 min-h-0 flex-col gap-0"
+        >
+          <div className="px-5 bg-surface/60">
+            <TabsList variant="underline">
+              <TabsTrigger value="semanal">
+                <Clock className="size-3.5" aria-hidden="true" />
+                <span>Plantilla Semanal Regular</span>
+              </TabsTrigger>
+              <TabsTrigger value="bloqueos">
+                <Calendar className="size-3.5" aria-hidden="true" />
+                <span>Bloqueos y Vacaciones</span>
+              </TabsTrigger>
+            </TabsList>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-secondary text-muted-foreground hover:text-secondary-foreground">
-            <X size={20} />
-          </button>
-        </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex border-b border-border px-6 bg-secondary/10 text-xs font-bold">
-          <button
-            onClick={() => setActiveTab('semanal')}
-            className={`py-3 px-4 border-b-2 transition-colors flex items-center gap-2 ${
-              activeTab === 'semanal'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Clock size={15} />
-            <span>Plantilla Semanal Regular</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('bloqueos')}
-            className={`py-3 px-4 border-b-2 transition-colors flex items-center gap-2 ${
-              activeTab === 'bloqueos'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            <Calendar size={15} />
-            <span>Bloqueos y Vacaciones</span>
-          </button>
-        </div>
-
-        {/* Content Body */}
-        <div className="p-6 overflow-y-auto space-y-4">
-          
-          {error && (
-            <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-xl text-destructive text-xs font-medium flex items-center gap-2">
-              <AlertTriangle size={16} className="shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {successMsg && (
-            <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-emerald-600 dark:text-emerald-400 text-xs font-medium flex items-center gap-2">
-              <CheckCircle2 size={16} className="shrink-0" />
-              <span>{successMsg}</span>
-            </div>
-          )}
-
-          {/* TAB 1: PLANTILLA SEMANAL */}
-          {loading && (
-            <div className="py-8 flex items-center justify-center gap-2 text-muted-foreground text-xs font-semibold">
-              <RefreshCw className="animate-spin text-primary" size={16} />
-              Cargando horario del empleado...
-            </div>
-          )}
-
-          {!loading && activeTab === 'semanal' && (
-            <form onSubmit={handleSaveHorarioSemanal} className="space-y-4">
-              {sinHorarioGuardado && (
-                <div
-                  role="status"
-                  className="p-3 bg-amber-500/15 border border-amber-500/40 rounded-xl text-amber-900 dark:text-amber-200 text-xs font-medium flex items-start gap-2.5"
-                >
-                  <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-700 dark:text-amber-300" />
-                  <span>
-                    Este horario aún no está guardado: los clientes no verán turnos hasta que actives al menos un día y pulses{' '}
-                    <strong>Guardar Horario Semanal</strong>.
-                  </span>
-                </div>
-              )}
-
-              <p className="text-xs text-muted-foreground">
-                Define los días laborables, el rango de horas de atención y el receso de almuerzo para {empleadoNombre}.
-              </p>
-
-              <div className="space-y-2.5">
-                {DIAS_SEMANA_CONFIG.map(({ key, label }) => {
-                  const d = dias[key];
-                  return (
-                    <div
-                      key={key}
-                      className={`p-3 rounded-xl border transition-all text-xs flex flex-col md:flex-row md:items-center justify-between gap-3 ${
-                        d.activo
-                          ? 'bg-card border-border shadow-xs'
-                          : 'bg-secondary/20 border-border/50 opacity-60'
-                      }`}
-                    >
-                      {/* Checkbox Día */}
-                      <label className="flex items-center gap-2.5 font-bold text-foreground cursor-pointer min-w-32">
-                        <input
-                          type="checkbox"
-                          checked={d.activo}
-                          onChange={() => handleToggleDia(key)}
-                          className="w-4 h-4 rounded text-primary focus:ring-primary"
-                        />
-                        <span>{label}</span>
-                      </label>
-
-                      {/* Inputs Horario */}
-                      {d.activo ? (
-                        <div className="flex flex-wrap items-center gap-3">
-                          <div className="flex items-center gap-1.5 bg-secondary/50 px-2 py-1 rounded-lg border border-border">
-                            <span className="text-[10px] text-muted-foreground uppercase font-bold">Turno:</span>
-                            <input
-                              type="time"
-                              required
-                              value={d.horaInicio}
-                              onChange={(e) => handleChangeDia(key, 'horaInicio', e.target.value)}
-                              className="bg-transparent text-xs font-mono font-bold"
-                            />
-                            <span className="text-muted-foreground">-</span>
-                            <input
-                              type="time"
-                              required
-                              value={d.horaFin}
-                              onChange={(e) => handleChangeDia(key, 'horaFin', e.target.value)}
-                              className="bg-transparent text-xs font-mono font-bold"
-                            />
-                          </div>
-
-                          <div className="flex items-center gap-1.5 bg-amber-500/10 px-2 py-1 rounded-lg border border-amber-500/20 text-amber-600 dark:text-amber-400">
-                            <span className="text-[10px] uppercase font-bold">Almuerzo:</span>
-                            <input
-                              type="time"
-                              value={d.horaAlmuerzoInicio}
-                              onChange={(e) => handleChangeDia(key, 'horaAlmuerzoInicio', e.target.value)}
-                              className="bg-transparent text-xs font-mono font-bold"
-                            />
-                            <span>-</span>
-                            <input
-                              type="time"
-                              value={d.horaAlmuerzoFin}
-                              onChange={(e) => handleChangeDia(key, 'horaAlmuerzoFin', e.target.value)}
-                              className="bg-transparent text-xs font-mono font-bold"
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-muted-foreground italic">No laborable (Cerrado)</span>
-                      )}
-                    </div>
-                  );
-                })}
+          {loading ? (
+            <DialogBody>
+              <div className="py-10 flex items-center justify-center gap-2 text-muted-foreground text-xs font-medium">
+                <RefreshCw className="animate-spin text-primary size-4" aria-hidden="true" />
+                <span>Cargando horario del empleado...</span>
               </div>
+            </DialogBody>
+          ) : (
+            <>
+              <TabsContent value="semanal" className="flex flex-1 min-h-0 flex-col rounded-none">
+                <form onSubmit={handleSaveHorarioSemanal} className="flex flex-1 min-h-0 flex-col">
+                  <DialogBody className="space-y-4">
+                    {error && (
+                      <Alert variant="destructive" onDismiss={() => setError('')}>
+                        {error}
+                      </Alert>
+                    )}
 
-              <div className="flex justify-end gap-3 pt-3 border-t border-border">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="px-4 py-2 bg-secondary text-secondary-foreground text-xs font-semibold rounded-xl"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="flex items-center gap-1.5 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-colors"
-                >
-                  <Save size={16} />
-                  <span>{saving ? 'Guardando...' : 'Guardar Horario Semanal'}</span>
-                </button>
-              </div>
-            </form>
-          )}
+                    {successMsg && (
+                      <Alert variant="success" onDismiss={() => setSuccessMsg('')}>
+                        {successMsg}
+                      </Alert>
+                    )}
 
-          {/* TAB 2: BLOQUEOS Y VACACIONES */}
-          {!loading && activeTab === 'bloqueos' && (
-            <div className="space-y-6">
-              
-              {/* Formulario Crear Bloqueo */}
-              <form onSubmit={handleCrearBloqueo} className="bg-secondary/30 p-4 rounded-xl border border-border space-y-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <Plus size={14} className="text-primary" />
-                  <span>Agregar Nuevo Bloqueo / Vacaciones</span>
-                </h3>
+                    {sinHorarioGuardado && (
+                      <Alert variant="warning">
+                        Este horario aún no está guardado: los clientes no verán turnos hasta que
+                        actives al menos un día y pulses <strong>Guardar Horario Semanal</strong>.
+                      </Alert>
+                    )}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Fecha / Hora Inicio</label>
-                    <input
-                      type="datetime-local"
-                      required
-                      value={bloqueoInicio}
-                      onChange={(e) => setBloqueoInicio(e.target.value)}
-                      className="w-full px-3 py-2 bg-background border border-border rounded-lg text-xs font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Fecha / Hora Fin</label>
-                    <input
-                      type="datetime-local"
-                      required
-                      value={bloqueoFin}
-                      onChange={(e) => setBloqueoFin(e.target.value)}
-                      className="w-full px-3 py-2 bg-background border border-border rounded-lg text-xs font-mono"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Tipo de Bloqueo</label>
-                    <select
-                      value={bloqueoTipo}
-                      onChange={(e) => setBloqueoTipo(e.target.value)}
-                      className="w-full px-3 py-2 bg-background border border-border rounded-lg text-xs font-semibold"
-                    >
-                      <option value="vacaciones">Vacaciones</option>
-                      <option value="permiso_personal">Permiso Personal</option>
-                      <option value="emergencia">Emergencia / Médico</option>
-                      <option value="mantenimiento">Capacitación / Evento</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-[11px] font-semibold text-muted-foreground block mb-1">Notas / Motivo (Opcional)</label>
-                    <input
-                      type="text"
-                      placeholder="ej. Viaje programado"
-                      value={bloqueoNotas}
-                      onChange={(e) => setBloqueoNotas(e.target.value)}
-                      className="w-full px-3 py-2 bg-background border border-border rounded-lg text-xs"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex justify-end pt-2">
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="px-4 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-xl hover:opacity-90 transition-opacity"
-                  >
-                    Registrar Bloqueo
-                  </button>
-                </div>
-              </form>
-
-              {/* Lista Bloqueos Vigentes */}
-              <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3">Bloqueos Vigentes</h3>
-                <div className="space-y-2">
-                  {bloqueos.map(b => (
-                    <div key={b.id} className="p-3 bg-card border border-border rounded-xl flex items-center justify-between text-xs">
-                      <div>
-                        <div className="font-bold text-foreground uppercase text-[10px] px-2 py-0.5 rounded bg-primary/10 text-primary w-max mb-1 border border-primary/20">
-                          {b.tipo}
-                        </div>
-                        <div className="font-mono text-muted-foreground">
-                          {new Date(b.inicio).toLocaleString()} — {new Date(b.fin).toLocaleString()}
-                        </div>
-                        {b.notas && <p className="text-xs text-foreground italic mt-0.5">{b.notas}</p>}
-                      </div>
-                    </div>
-                  ))}
-
-                  {bloqueos.length === 0 && (
-                    <p className="text-xs text-muted-foreground italic py-3 text-center">
-                      No hay bloqueos temporales vigentes para este {terminologiaEmpleado.toLowerCase()}.
+                    <p className="text-xs text-muted-foreground">
+                      Define los días laborables, el horario de atención y el receso de almuerzo
+                      para {empleadoNombre}.
                     </p>
+
+                    <div className="space-y-2">
+                      {DIAS_SEMANA_CONFIG.map(({ key, label }) => {
+                        const d = dias[key];
+                        return (
+                          <div
+                            key={key}
+                            className={`rounded-xl border p-3 transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
+                              d.activo
+                                ? 'border-border bg-card'
+                                : 'border-border/70 bg-surface text-muted-foreground'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between lg:justify-start gap-3 min-w-36">
+                              <Switch
+                                id={`dia-${key}`}
+                                checked={d.activo}
+                                onCheckedChange={() => handleToggleDia(key)}
+                                aria-label={label}
+                              />
+                              <label
+                                htmlFor={`dia-${key}`}
+                                className="text-sm font-medium text-foreground cursor-pointer select-none"
+                              >
+                                {label}
+                              </label>
+                            </div>
+
+                            {d.activo ? (
+                              <div className="flex flex-wrap items-center gap-3">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs text-muted-foreground font-medium">
+                                    Turno:
+                                  </span>
+                                  <input
+                                    type="time"
+                                    required
+                                    aria-label={`Inicio turno ${label}`}
+                                    value={d.horaInicio}
+                                    onChange={(e) =>
+                                      handleChangeDia(key, 'horaInicio', e.target.value)
+                                    }
+                                    className="h-9 rounded-lg border border-input bg-card px-2 text-xs font-mono text-foreground tabular focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25"
+                                  />
+                                  <span className="text-muted-foreground text-xs">-</span>
+                                  <input
+                                    type="time"
+                                    required
+                                    aria-label={`Fin turno ${label}`}
+                                    value={d.horaFin}
+                                    onChange={(e) => handleChangeDia(key, 'horaFin', e.target.value)}
+                                    className="h-9 rounded-lg border border-input bg-card px-2 text-xs font-mono text-foreground tabular focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25"
+                                  />
+                                </div>
+
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs text-muted-foreground font-medium">
+                                    Almuerzo:
+                                  </span>
+                                  <input
+                                    type="time"
+                                    aria-label={`Inicio almuerzo ${label}`}
+                                    value={d.horaAlmuerzoInicio}
+                                    onChange={(e) =>
+                                      handleChangeDia(key, 'horaAlmuerzoInicio', e.target.value)
+                                    }
+                                    className="h-9 rounded-lg border border-input bg-card px-2 text-xs font-mono text-foreground tabular focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25"
+                                  />
+                                  <span className="text-muted-foreground text-xs">-</span>
+                                  <input
+                                    type="time"
+                                    aria-label={`Fin almuerzo ${label}`}
+                                    value={d.horaAlmuerzoFin}
+                                    onChange={(e) =>
+                                      handleChangeDia(key, 'horaAlmuerzoFin', e.target.value)
+                                    }
+                                    className="h-9 rounded-lg border border-input bg-card px-2 text-xs font-mono text-foreground tabular focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25"
+                                  />
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                No laborable (Cerrado)
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </DialogBody>
+
+                  <DialogFooter>
+                    <Button type="button" variant="outline" onClick={onClose}>
+                      Cancelar
+                    </Button>
+                    <Button type="submit" loading={saving}>
+                      <Save className="size-4" aria-hidden="true" />
+                      <span>{saving ? 'Guardando...' : 'Guardar Horario Semanal'}</span>
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </TabsContent>
+
+              <TabsContent value="bloqueos" className="flex flex-1 min-h-0 flex-col rounded-none">
+                <DialogBody className="space-y-5">
+                  {error && (
+                    <Alert variant="destructive" onDismiss={() => setError('')}>
+                      {error}
+                    </Alert>
                   )}
-                </div>
-              </div>
 
-            </div>
+                  {successMsg && (
+                    <Alert variant="success" onDismiss={() => setSuccessMsg('')}>
+                      {successMsg}
+                    </Alert>
+                  )}
+
+                  <Card variant="surface" className="p-4">
+                    <form onSubmit={handleCrearBloqueo} className="space-y-3.5">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                        <Plus className="size-3.5 text-primary" aria-hidden="true" />
+                        <span>Agregar nuevo bloqueo o vacaciones</span>
+                      </h3>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <Field label="Fecha / Hora inicio" required>
+                          <Input
+                            type="datetime-local"
+                            required
+                            value={bloqueoInicio}
+                            onChange={(e) => setBloqueoInicio(e.target.value)}
+                            className="font-mono text-xs"
+                          />
+                        </Field>
+
+                        <Field label="Fecha / Hora fin" required>
+                          <Input
+                            type="datetime-local"
+                            required
+                            value={bloqueoFin}
+                            onChange={(e) => setBloqueoFin(e.target.value)}
+                            className="font-mono text-xs"
+                          />
+                        </Field>
+
+                        <Field label="Tipo de bloqueo">
+                          <Select
+                            value={bloqueoTipo}
+                            onChange={(e) => setBloqueoTipo(e.target.value)}
+                          >
+                            <option value="vacaciones">Vacaciones</option>
+                            <option value="permiso_personal">Permiso Personal</option>
+                            <option value="emergencia">Emergencia / Médico</option>
+                            <option value="mantenimiento">Capacitación / Evento</option>
+                          </Select>
+                        </Field>
+
+                        <Field label="Notas / Motivo (opcional)">
+                          <Input
+                            type="text"
+                            placeholder="ej. Viaje programado"
+                            value={bloqueoNotas}
+                            onChange={(e) => setBloqueoNotas(e.target.value)}
+                          />
+                        </Field>
+                      </div>
+
+                      <div className="flex justify-end pt-1">
+                        <Button type="submit" size="sm" loading={saving}>
+                          Registrar Bloqueo
+                        </Button>
+                      </div>
+                    </form>
+                  </Card>
+
+                  <div className="space-y-2.5">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Bloqueos vigentes
+                    </h3>
+
+                    {bloqueos.length === 0 ? (
+                      <EmptyState
+                        icon={<Calendar />}
+                        title="Sin bloqueos vigentes"
+                        description={`No hay bloqueos temporales vigentes para este ${terminologiaEmpleado.toLowerCase()}.`}
+                      />
+                    ) : (
+                      <div className="space-y-2">
+                        {bloqueos.map((b) => (
+                          <div
+                            key={b.id}
+                            className="p-3.5 bg-card border border-border rounded-xl flex flex-col gap-1.5 text-xs"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <Badge variant="primary" className="uppercase text-[11px]">
+                                {b.tipo}
+                              </Badge>
+                              <span className="font-mono text-muted-foreground tabular">
+                                {new Date(b.inicio).toLocaleString()} —{' '}
+                                {new Date(b.fin).toLocaleString()}
+                              </span>
+                            </div>
+                            {b.notas && (
+                              <p className="text-xs text-muted-foreground">{b.notas}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </DialogBody>
+
+                <DialogFooter>
+                  <Button type="button" variant="outline" onClick={onClose}>
+                    Cerrar
+                  </Button>
+                </DialogFooter>
+              </TabsContent>
+            </>
           )}
-
-        </div>
-      </div>
-    </div>
+        </Tabs>
+      </DialogContent>
+    </Dialog>
   );
 }
