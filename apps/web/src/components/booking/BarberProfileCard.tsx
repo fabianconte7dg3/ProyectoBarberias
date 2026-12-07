@@ -1,4 +1,5 @@
 'use client';
+import Image from 'next/image';
 import { Empleado } from '@/lib/types';
 import { useTenant } from '@/lib/tenant-context';
 import { Check, Scissors, Sparkles } from 'lucide-react';
@@ -32,7 +33,14 @@ export function BarberProfileCard({ empleado }: Props) {
         <div className="relative shrink-0">
           <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-primary to-primary/80 text-primary-foreground font-extrabold text-2xl sm:text-3xl flex items-center justify-center shadow-md border border-primary-foreground/20">
             {empleado.fotoUrl ? (
-              <img src={empleado.fotoUrl} alt={empleado.nombre} className="w-full h-full rounded-2xl object-cover" />
+              <Image
+                src={empleado.fotoUrl}
+                alt={empleado.nombre}
+                width={80}
+                height={80}
+                unoptimized
+                className="w-full h-full rounded-2xl object-cover"
+              />
             ) : (
               <span>{inicial}</span>
             )}

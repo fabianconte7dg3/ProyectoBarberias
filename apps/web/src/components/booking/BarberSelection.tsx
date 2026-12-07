@@ -1,4 +1,5 @@
 'use client';
+import Image from 'next/image';
 import { Empleado } from '@/lib/types';
 import { useTenant } from '@/lib/tenant-context';
 import { Check, UserCircle2 } from 'lucide-react';
@@ -55,7 +56,14 @@ export function BarberSelection({ empleados, selectedId, onSelect }: Props) {
                 isSelected ? 'border-primary' : 'border-border'
               }`}>
                 {b.fotoUrl ? (
-                  <img src={b.fotoUrl} alt={b.nombre} className="w-full h-full rounded-full object-cover" />
+                  <Image
+                    src={b.fotoUrl}
+                    alt={b.nombre}
+                    width={64}
+                    height={64}
+                    unoptimized
+                    className="w-full h-full rounded-full object-cover"
+                  />
                 ) : (
                   <span className="text-lg font-bold text-muted-foreground">{b.nombre.charAt(0)}</span>
                 )}

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { mensajeDeError } from '@/lib/errores';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
@@ -227,9 +228,12 @@ export default function SuperAdminSetupPage() {
                       Escanea el Código QR con tu App Autenticadora
                     </span>
                     <div className="bg-white p-3 rounded-lg inline-block shadow-sm border-2 border-primary/30">
-                      <img
+                      <Image
                         src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(otpauthUrl)}`}
                         alt="Código QR 2FA"
+                        width={160}
+                        height={160}
+                        unoptimized
                         className="w-40 h-40"
                       />
                     </div>
