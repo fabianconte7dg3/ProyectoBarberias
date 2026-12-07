@@ -25,9 +25,13 @@ export function AdminSidebar() {
   const tenantSlug = params.tenantSlug as string;
   const { terminologiaEmpleado, terminologiaServicio, industria } = useTenant();
   const mostrarHistorialClinico = requierePaciente(industria);
-  const currentUser = useAdminStore((state) => state.user);
+  const currentUser = useAdminStore((state) =>
+    state.tenantSlug === tenantSlug ? state.user : null,
+  );
   const logoutStore = useAdminStore((state) => state.logout);
-  const isImpersonating = useAdminStore((state) => state.impersonation?.active ?? false);
+  const isImpersonating = useAdminStore((state) =>
+    state.tenantSlug === tenantSlug ? (state.impersonation?.active ?? false) : false,
+  );
   const [mobileOpen, setMobileOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 

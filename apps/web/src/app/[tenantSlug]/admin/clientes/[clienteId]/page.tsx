@@ -3,7 +3,6 @@
 import React, { useEffect, useState } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useParams, useRouter } from 'next/navigation';
-import { useAdminStore } from '@/lib/adminStore';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { useTenant } from '@/lib/tenant-context';
@@ -73,11 +72,10 @@ export default function PerfilClientePage() {
   const tenantSlug = params.tenantSlug as string;
   const clienteId = params.clienteId as string;
 
-  const currentUser = useAdminStore((state) => state.user);
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug });
+  const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
   const { industria, configCamposPersonalizados, terminologiaCliente } = useTenant();
   const mostrarPacientes = requierePaciente(industria);
-
-  useAdminAuth({ tenantSlug });
 
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [loading, setLoading] = useState(true);
@@ -137,9 +135,10 @@ export default function PerfilClientePage() {
     }
   }
   useEffect(() => {
+    if (!canRender) return;
     void (async () => { await loadCliente(); })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [canRender]);
 
   const loadCitas = async () => {
     setLoadingCitas(true);
@@ -166,10 +165,11 @@ export default function PerfilClientePage() {
   };
 
   useEffect(() => {
+    if (!canRender) return;
     if (tab === 'historial' && citasList === null) void (async () => { await loadCitas(); })();
     if (tab === 'pacientes' && mostrarPacientes) void (async () => { await loadPacientes(); })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
+  }, [canRender, tab]);
 
   const handleGuardarDatos = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -290,7 +290,7 @@ export default function PerfilClientePage() {
     }
   };
 
-  if (loading) {
+  if (!canRender || loading) {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
         <div className="flex items-center gap-3 text-muted-foreground">

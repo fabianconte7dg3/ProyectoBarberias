@@ -40,7 +40,7 @@ export const useAdminStore = create<AdminState>()(
       tenantSlug: null,
       impersonation: null,
       login: (user, tenantSlug, impersonation = null) => set({ user, tenantSlug, impersonation }),
-      logout: () => set({ user: null, impersonation: null }),
+      logout: () => set({ user: null, tenantSlug: null, impersonation: null }),
       setImpersonation: (impersonation) => set({ impersonation }),
     }),
     {
@@ -48,7 +48,22 @@ export const useAdminStore = create<AdminState>()(
       // localStorage es seguro para estos datos no sensibles.
       // Si un XSS lo lee, solo sabe el nombre del empleado, pero no puede suplantarlo
       // porque no tiene la cookie httpOnly.
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => ({
+        getItem: (name) =>
+          typeof window !== 'undefined' && typeof window.localStorage?.getItem === 'function'
+            ? window.localStorage.getItem(name)
+            : null,
+        setItem: (name, value) => {
+          if (typeof window !== 'undefined' && typeof window.localStorage?.setItem === 'function') {
+            window.localStorage.setItem(name, value);
+          }
+        },
+        removeItem: (name) => {
+          if (typeof window !== 'undefined' && typeof window.localStorage?.removeItem === 'function') {
+            window.localStorage.removeItem(name);
+          }
+        },
+      })),
     }
   )
 );

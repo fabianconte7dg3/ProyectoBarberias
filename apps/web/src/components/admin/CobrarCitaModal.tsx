@@ -38,8 +38,10 @@ interface ItemProductoSeleccionado {
 type MetodoPago = 'efectivo' | 'yappy' | 'mixto';
 
 export function CobrarCitaModal({ cita, citasDelGrupo, isOpen, onClose, onSuccess }: CobrarCitaModalProps) {
-  const { terminologiaEmpleado, terminologiaServicio, industria } = useTenant();
-  const currentUser = useAdminStore((state) => state.user);
+  const { terminologiaEmpleado, terminologiaServicio, industria, slug: tenantSlug } = useTenant();
+  const currentUser = useAdminStore((state) =>
+    !state.tenantSlug || state.tenantSlug === tenantSlug ? state.user : null,
+  );
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('efectivo');
   const [montoEfectivo, setMontoEfectivo] = useState<string>('');
   const [propinaEmpleado, setPropinaEmpleado] = useState<string>('0');

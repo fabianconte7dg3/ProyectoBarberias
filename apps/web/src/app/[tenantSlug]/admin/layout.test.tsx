@@ -1,0 +1,176 @@
+import React, { useEffect } from 'react';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react';
+import { createJSONStorage } from 'zustand/middleware';
+import AdminLayout from './layout';
+import { AdminSidebar } from '@/components/admin/AdminSidebar';
+import { TenantProvider, type TenantPublica } from '@/lib/tenant-context';
+import { useAdminStore } from '@/lib/adminStore';
+import { ApiError, fetchApi, setActiveAdminTenantSlug } from '@/lib/api';
+
+const pushMock = vi.fn();
+let currentTenantSlug = 'veterinaria-piloto';
+let currentPathname = '/veterinaria-piloto/admin/mi-silla';
+
+vi.mock('next/navigation', () => ({
+  useParams: () => ({ tenantSlug: currentTenantSlug }),
+  usePathname: () => currentPathname,
+  useRouter: () => ({ push: pushMock }),
+}));
+
+vi.mock('@/lib/api', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
+  return {
+    ...actual,
+    fetchApi: vi.fn(),
+  };
+});
+
+const mockedFetchApi = vi.mocked(fetchApi);
+
+const tenantVet: TenantPublica = {
+  nombreComercial: 'Veterinaria Piloto',
+  slug: 'veterinaria-piloto',
+  telefonoNegocio: null,
+  colorPrimario: null,
+  logoUrl: null,
+  industria: 'veterinaria',
+  terminologiaEmpleado: 'Veterinario',
+  terminologiaServicio: 'Consulta',
+  terminologiaCliente: 'Dueño',
+  configCamposPersonalizados: [],
+  configWidgetsDestacados: [],
+  killSwitchActivo: false,
+};
+
+describe('AdminLayout y AdminSidebar (aislamiento entre negocios)', () => {
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    const mockStorage: Storage = {
+      get length() {
+        return store.size;
+      },
+      clear: () => store.clear(),
+      getItem: (key: string) => store.get(key) ?? null,
+      key: (index: number) => Array.from(store.keys())[index] ?? null,
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+      setItem: (key: string, value: string) => {
+        store.set(key, String(value));
+      },
+    };
+    vi.stubGlobal('localStorage', mockStorage);
+    Object.defineProperty(window, 'localStorage', { value: mockStorage, configurable: true });
+    useAdminStore.persist.setOptions({ storage: createJSONStorage(() => mockStorage) });
+    currentTenantSlug = 'veterinaria-piloto';
+    currentPathname = '/veterinaria-piloto/admin/mi-silla';
+    pushMock.mockReset();
+    mockedFetchApi.mockReset();
+    setActiveAdminTenantSlug(null);
+    useAdminStore.setState({ user: null, tenantSlug: null, impersonation: null });
+  });
+
+  afterEach(() => {
+    cleanup();
+    setActiveAdminTenantSlug(null);
+  });
+
+  it('no renderiza sidebar ni hijos ni dispara peticiones de datos si la sesión es de otro negocio', async () => {
+    useAdminStore.getState().login(
+      { id: 'qa-u1', nombreCompleto: 'Barbero QA', rol: 'empleado' },
+      'qa-test',
+      { active: true, superAdminEmail: 'soporte@volumetrixpa.com' },
+    );
+
+    mockedFetchApi.mockResolvedValueOnce({
+      userId: 'qa-u1',
+      tenantId: 't-qa',
+      tenantSlug: 'qa-test',
+      rol: 'empleado',
+      nombreCompleto: 'Barbero QA',
+      imp: true,
+      impByEmail: 'soporte@volumetrixpa.com',
+    });
+
+    const onChildDataFetch = vi.fn();
+    function ChildProbe() {
+      useEffect(() => {
+        onChildDataFetch();
+      }, []);
+      return <div>Contenido Mi Silla Secreto</div>;
+    }
+
+    render(
+      <TenantProvider tenant={tenantVet}>
+        <AdminLayout>
+          <ChildProbe />
+        </AdminLayout>
+      </TenantProvider>,
+    );
+
+    // Antes y después de resolver /auth/me: cero parpadeo de datos/nombre/impersonación ajenos
+    expect(screen.queryByText('Barbero QA')).toBeNull();
+    expect(screen.queryByText(/Contenido Mi Silla Secreto/i)).toBeNull();
+    expect(screen.queryByText(/Operando por impersonación/i)).toBeNull();
+
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith('/veterinaria-piloto/admin/login');
+    });
+
+    expect(onChildDataFetch).not.toHaveBeenCalled();
+    expect(screen.queryByText('Barbero QA')).toBeNull();
+    expect(screen.queryByText(/Contenido Mi Silla Secreto/i)).toBeNull();
+    expect(useAdminStore.getState().tenantSlug).toBe('qa-test');
+  });
+
+  it('AdminSidebar no muestra usuario ni links de rol de otro tenant aunque el store tenga caché', () => {
+    useAdminStore.getState().login(
+      { id: 'qa-u1', nombreCompleto: 'Barbero QA', rol: 'empleado' },
+      'qa-test',
+    );
+
+    render(
+      <TenantProvider tenant={tenantVet}>
+        <AdminSidebar />
+      </TenantProvider>,
+    );
+
+    expect(screen.queryByText('Barbero QA')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mi Silla' })).toBeNull();
+  });
+
+  it('muestra estado de error con botón Reintentar ante 500/429/red sin verificación previa y recupera al reintentar', async () => {
+    mockedFetchApi
+      .mockRejectedValueOnce(new ApiError('Error interno de servidor', 500))
+      .mockResolvedValueOnce({
+        userId: 'v1',
+        tenantId: 't-vet',
+        tenantSlug: 'veterinaria-piloto',
+        rol: 'admin',
+        nombreCompleto: 'Dra. Sofía',
+      });
+
+    render(
+      <TenantProvider tenant={tenantVet}>
+        <AdminLayout>
+          <div>Panel Verificado Vet</div>
+        </AdminLayout>
+      </TenantProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText(/No se pudo verificar la sesión/i)).not.toBeNull();
+    });
+
+    expect(screen.queryByText('Verificando sesión...')).toBeNull();
+    expect(screen.queryByText('Panel Verificado Vet')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('Panel Verificado Vet')).not.toBeNull();
+    });
+    expect(mockedFetchApi).toHaveBeenCalledTimes(2);
+  });
+});

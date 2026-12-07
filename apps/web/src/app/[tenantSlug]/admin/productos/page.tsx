@@ -40,12 +40,14 @@ export default function AdminProductosPage() {
   const [formStockMinimo, setFormStockMinimo] = useState('2');
   const [submitting, setSubmitting] = useState(false);
 
-  useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
-  // Cargar datos al montar
+  // Cargar datos al montar una vez verificada la sesión del tenant
   useEffect(() => {
+    if (!canRender) return;
     loadProductos();
-  }, []);
+  }, [canRender]);
 
   async function loadProductos() {
     setLoading(true);
@@ -134,6 +136,14 @@ export default function AdminProductosPage() {
       alert(mensajeDeError(err) || 'Error al cambiar estado');
     }
   };
+
+  if (!canRender) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 text-sm font-semibold text-muted-foreground">
+        Verificando sesión...
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen min-w-0 bg-background text-foreground flex flex-col font-sans">

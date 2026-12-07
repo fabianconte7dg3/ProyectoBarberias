@@ -46,12 +46,14 @@ export default function AdminEmpleadosPage() {
   const [comisionProductoInput, setComisionProductoInput] = useState<string>('0');
   const [savingComision, setSavingComision] = useState(false);
 
-  useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
-  // Cargar datos al montar (sepärado del guard de auth para evitar hoisting issues)
+  // Cargar datos al montar (separado del guard de auth para evitar hoisting issues)
   useEffect(() => {
+    if (!canRender) return;
     loadStaff();
-  }, []);
+  }, [canRender]);
 
   async function loadStaff() {
     setLoading(true);
@@ -104,7 +106,7 @@ export default function AdminEmpleadosPage() {
     }
   };
 
-  if (loading) {
+  if (!canRender || loading) {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
         <div className="flex items-center gap-3 text-muted-foreground">

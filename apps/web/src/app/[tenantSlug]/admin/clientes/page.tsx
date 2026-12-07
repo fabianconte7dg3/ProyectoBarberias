@@ -51,14 +51,16 @@ export default function AdminClientesPage() {
   const [inasistenciasPorCliente, setInasistenciasPorCliente] = useState<Record<string, { fecha: string }[]>>({});
   const [inasistenciasAbiertoParaCliente, setInasistenciasAbiertoParaCliente] = useState<string | null>(null);
 
-  // 1. Guard de autenticación — usa hook centralizado para evitar cierre de
-  //    sesión causado por storage events de otras pestañas (ej. página de reservas)
-  useAdminAuth({ tenantSlug });
+  // 1. Guard de autenticación — usa hook centralizado para validar tenantSlug y evitar
+  //    cierre de sesión por storage events o errores de red.
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug });
+  const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
-  // Cargar datos al montar
+  // Cargar datos al montar una vez verificada la sesión del tenant
   useEffect(() => {
+    if (!canRender) return;
     loadClientes();
-  }, []);
+  }, [canRender]);
 
   async function loadClientes() {
     setLoading(true);
@@ -174,6 +176,14 @@ export default function AdminClientesPage() {
   const optInMktCount = clientesList.filter((c) => c.aceptaMarketing).length;
   const clientesFielesCount = clientesList.filter((c) => Number(c.totalGastado || 0) >= 50).length;
   const clientesStrikesCount = clientesList.filter((c) => c.ausenciasStrikes > 0).length;
+
+  if (!canRender) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 text-sm font-semibold text-muted-foreground">
+        Verificando sesión...
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen min-w-0 bg-background text-foreground flex flex-col font-sans">

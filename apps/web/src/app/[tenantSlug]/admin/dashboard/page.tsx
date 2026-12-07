@@ -155,13 +155,15 @@ export default function AdminDashboardPage() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
-  // Cargar datos al montar
+  // Cargar datos al montar una vez verificada la sesión del tenant
   useEffect(() => {
+    if (!canRender) return;
     loadDashboard(fechaDesde, fechaHasta);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [canRender]);
 
   async function loadDashboard(desde: string, hasta: string) {
     setLoading(true);
@@ -222,7 +224,7 @@ export default function AdminDashboardPage() {
     loadDashboard(fechaDesde, fechaHasta);
   };
 
-  if (loading && !data) {
+  if (!canRender || (loading && !data)) {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
         <div className="flex items-center gap-3 text-muted-foreground">

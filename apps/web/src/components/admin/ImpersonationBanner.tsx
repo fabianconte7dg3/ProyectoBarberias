@@ -1,13 +1,17 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { ShieldAlert, LogOut } from 'lucide-react';
 import { useAdminStore } from '@/lib/adminStore';
 import { fetchApi } from '@/lib/api';
 
 export function ImpersonationBanner() {
   const router = useRouter();
-  const impersonation = useAdminStore((state) => state.impersonation);
+  const params = useParams();
+  const tenantSlug = params?.tenantSlug as string | undefined;
+  const impersonation = useAdminStore((state) =>
+    !tenantSlug || state.tenantSlug === tenantSlug ? state.impersonation : null,
+  );
   const storeLogout = useAdminStore((state) => state.logout);
 
   if (!impersonation?.active) return null;

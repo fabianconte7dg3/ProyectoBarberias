@@ -28,7 +28,8 @@ export default function MiSillaPage() {
   const tenantSlug = params.tenantSlug as string;
   const { terminologiaServicio, terminologiaCliente } = useTenant();
 
-  const { currentUser } = useAdminAuth({ tenantSlug, requiredRole: 'empleado' });
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug, requiredRole: 'empleado' });
+  const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
   const [citas, setCitas] = useState<CitaAgenda[]>([]);
   const [desempeno, setDesempeno] = useState<MiDesempenoHoy | null>(null);
@@ -55,6 +56,7 @@ export default function MiSillaPage() {
   }, []);
 
   useEffect(() => {
+    if (!canRender) return;
     void (async () => { await loadData(); })();
 
     // Mismo patrón de polling que la agenda operativa: refresca cada 30s
@@ -72,7 +74,7 @@ export default function MiSillaPage() {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [loadData]);
+  }, [canRender, loadData]);
 
   const handleStatusChange = async (citaId: string, nuevoEstado: CitaAgenda['estado']) => {
     const estadoAnterior = citas.find((c) => c.id === citaId)?.estado;
@@ -98,7 +100,15 @@ export default function MiSillaPage() {
     window.open(`https://wa.me/${telefono.replace(/\D/g, '')}`, '_blank');
   };
 
-  if (!currentUser || loading) {
+  if (!canRender || !currentUser) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background text-muted-foreground text-sm font-semibold">
+        Verificando sesión...
+      </div>
+    );
+  }
+
+  if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background text-muted-foreground">
         Cargando Mi Silla...

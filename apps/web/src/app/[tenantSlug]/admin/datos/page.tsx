@@ -36,7 +36,8 @@ export default function AdminDatosPage() {
   // Estados de Exportación
   const [exporting, setExporting] = useState(false);
 
-  useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
   const handleCsvPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const pasted = e.clipboardData?.getData('text');
@@ -116,6 +117,14 @@ export default function AdminDatosPage() {
     window.open(`${baseUrl}/datos/exportar/${tipo}`, '_blank');
     setTimeout(() => setExporting(false), 1500);
   };
+
+  if (!canRender) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 text-sm font-semibold text-muted-foreground">
+        Verificando sesión...
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen min-w-0 bg-background text-foreground flex flex-col font-sans">

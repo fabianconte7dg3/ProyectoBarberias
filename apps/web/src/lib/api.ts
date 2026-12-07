@@ -1,22 +1,55 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
+export const TENANT_MISMATCH_EVENT = 'volumetrix:tenant-mismatch';
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+let activeAdminTenantSlug: string | null = null;
+
 /**
- * Limpia localmente la sesión del staff (adminStore + localStorage).
- * Se llama automáticamente cuando el servidor devuelve 401.
- * No hace petición al servidor porque el token ya es inválido.
+ * Registra el slug del panel admin activo en esta pestaña para abortar
+ * cualquier petición de negocio si otra pestaña reemplazó la sesión en localStorage.
  */
-function clearLocalSession() {
+export function setActiveAdminTenantSlug(slug: string | null) {
+  activeAdminTenantSlug = slug;
+}
+
+function getStoredAdminTenantSlug(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored = localStorage.getItem('admin-storage');
+    if (!stored) return null;
+    const parsed = JSON.parse(stored) as { state?: { tenantSlug?: string | null } };
+    return typeof parsed?.state?.tenantSlug === 'string' ? parsed.state.tenantSlug : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Limpia localmente la sesión del negocio (adminStore + cookie legacy `jwt` en localStorage).
+ * Se llama automáticamente cuando una ruta protegida de negocio devuelve 401.
+ * Nunca borra `super_jwt` para que la expiración de una sesión o impersonación
+ * de negocio no expulse de `/super-admin`.
+ */
+function clearTenantLocalSession() {
   if (typeof window === 'undefined') return;
   try {
     // Limpiar adminStore de Zustand (persist key = 'admin-storage')
     const stored = localStorage.getItem('admin-storage');
     if (stored) {
       const parsed = JSON.parse(stored);
-      parsed.state = { user: null, tenantSlug: null };
+      parsed.state = { user: null, tenantSlug: null, impersonation: null };
       localStorage.setItem('admin-storage', JSON.stringify(parsed));
     }
-    // Limpiar tokens del SuperAdmin si los hubiera
-    localStorage.removeItem('super_jwt');
     localStorage.removeItem('jwt');
   } catch {
     // Ignorar si localStorage no está disponible
@@ -26,7 +59,7 @@ function clearLocalSession() {
 /**
  * Limpia SOLO el token de SuperAdmin del localStorage.
  * Se llama al hacer login exitoso como Staff/Admin de una barbería (tenant)
- * para evitar que un `super_jwt` previo contamine el contexto del tenant.
+ * o cuando un endpoint protegido de `/super-admin` devuelve 401.
  */
 function clearSuperAdminToken() {
   if (typeof window === 'undefined') return;
@@ -40,6 +73,25 @@ function clearSuperAdminToken() {
 // Endpoints de login de tenant (Staff/Admin de Barbería). Al autenticarse por
 // aquí, se limpia cualquier super_jwt previo para evitar colisión de contexto.
 const TENANT_LOGIN_ENDPOINTS = ['/auth/login/staff', '/auth/login/admin'];
+
+// Endpoints públicos de autenticación/activación donde un 401 indica credenciales
+// o token de invitación inválidos, no expiración de una sesión activa previa.
+const NO_CLEAR_ON_401_PREFIXES = [
+  '/auth/login/',
+  '/super-admin/login',
+  '/super-admin/setup',
+  '/super-admin/activar-admin',
+  '/usuarios/activar',
+];
+
+function shouldSkipClearOn401(normalizedEndpoint: string): boolean {
+  const pathOnly = normalizedEndpoint.split('?')[0];
+  return NO_CLEAR_ON_401_PREFIXES.some((prefix) =>
+    prefix.endsWith('/')
+      ? pathOnly.startsWith(prefix)
+      : pathOnly === prefix || pathOnly.startsWith(`${prefix}/`),
+  );
+}
 
 // Prefijo de endpoints exclusivos de SuperAdmin. Solo estas rutas pueden
 // leer/enviar el Authorization: Bearer con super_jwt.
@@ -60,6 +112,24 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
   const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const url = `${API_URL}${normalizedEndpoint}`;
   const isSuperAdminEndpoint = normalizedEndpoint.startsWith(SUPER_ADMIN_PREFIX);
+  const isAuthEndpoint = normalizedEndpoint.startsWith('/auth/');
+
+  if (
+    typeof window !== 'undefined' &&
+    activeAdminTenantSlug &&
+    !isSuperAdminEndpoint &&
+    !isAuthEndpoint
+  ) {
+    const storedSlug = getStoredAdminTenantSlug();
+    if (storedSlug && storedSlug !== activeAdminTenantSlug) {
+      window.dispatchEvent(
+        new CustomEvent(TENANT_MISMATCH_EVENT, {
+          detail: { expected: activeAdminTenantSlug, actual: storedSlug },
+        }),
+      );
+      throw new ApiError('La sesión activa pertenece a otro negocio.', 401);
+    }
+  }
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -85,10 +155,14 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
   });
 
   if (!response.ok) {
-    // Interceptor global 401: si el servidor rechaza la sesión, limpiar localmente
-    // para que Zustand deje de mostrar al usuario como "logueado"
-    if (response.status === 401) {
-      clearLocalSession();
+    // Interceptor global 401: solo limpia la sesión correspondiente al contexto que
+    // expiró, y nunca en endpoints de login/activación donde 401 es intento fallido.
+    if (response.status === 401 && !shouldSkipClearOn401(normalizedEndpoint)) {
+      if (isSuperAdminEndpoint) {
+        clearSuperAdminToken();
+      } else {
+        clearTenantLocalSession();
+      }
     }
 
     let errorMessage = 'Error en la petición';
@@ -98,7 +172,7 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
     } catch {
       // Ignorar si no es JSON
     }
-    throw new Error(errorMessage);
+    throw new ApiError(errorMessage, response.status);
   }
 
   // Login exitoso de Staff/Admin de Barbería: limpiar cualquier super_jwt
@@ -135,7 +209,7 @@ export async function fetchPublic<T>(endpoint: string, options: RequestInit = {}
     } catch {
       // Ignorar si no es JSON
     }
-    throw new Error(errorMessage);
+    throw new ApiError(errorMessage, response.status);
   }
 
   return response.json() as Promise<T>;

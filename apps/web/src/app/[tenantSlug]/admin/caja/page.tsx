@@ -31,12 +31,14 @@ export default function AdminCajaPage() {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
 
-  useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
-  // Cargar datos al montar
+  // Cargar datos al montar una vez verificada la sesión del tenant
   useEffect(() => {
+    if (!canRender) return;
     fetchBalance();
-  }, []);
+  }, [canRender]);
 
   async function fetchBalance() {
     setLoading(true);
@@ -100,7 +102,7 @@ export default function AdminCajaPage() {
     }
   };
 
-  if (loading) {
+  if (!canRender || loading) {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
         <div className="flex items-center gap-3 text-muted-foreground">

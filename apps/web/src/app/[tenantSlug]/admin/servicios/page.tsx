@@ -61,11 +61,13 @@ export default function AdminServiciosPage() {
   const [comboDuracion, setComboDuracion] = useState('');
   const [comboServiciosSel, setComboServiciosSel] = useState<Record<string, string>>({});
 
-  useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
   useEffect(() => {
+    if (!canRender) return;
     loadData();
-  }, []);
+  }, [canRender]);
 
   async function loadData() {
     setLoading(true);
@@ -229,6 +231,14 @@ export default function AdminServiciosPage() {
           return a.nombre.localeCompare(b.nombre);
       }
     });
+
+  if (!canRender) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 text-sm font-semibold text-muted-foreground">
+        Verificando sesión...
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen min-w-0 bg-background text-foreground flex flex-col font-sans">

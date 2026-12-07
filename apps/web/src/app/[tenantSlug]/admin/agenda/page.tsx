@@ -4,7 +4,6 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
 import { format } from 'date-fns';
-import { useAdminStore } from '@/lib/adminStore';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
@@ -28,7 +27,8 @@ export default function AdminAgendaPage() {
   const params = useParams();
   const tenantSlug = params.tenantSlug as string;
 
-  const currentUser = useAdminStore((state) => state.user);
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug });
+  const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
@@ -48,13 +48,11 @@ export default function AdminAgendaPage() {
   const isSoloPreneur = activeBarbers.length === 1;
 
   // 1. Verificar sesión activa contra el backend — delegado al hook compartido
-  //    useAdminAuth, que ya resuelve la carrera de hidratación de Zustand
-  //    (no redirige a login solo porque `currentUser` llegue null en el primer
-  //    render de una recarga dura; valida contra /auth/me antes de decidir).
-  useAdminAuth({ tenantSlug });
+  //    useAdminAuth (valida tenantSlug contra /auth/me antes de cargar datos).
 
   // 2. Cargar lista de empleados
   useEffect(() => {
+    if (!canRender) return;
     async function loadEmpleados() {
       try {
         const data = await fetchApi<Empleado[]>(`/auth/staff/${tenantSlug}`);
@@ -70,7 +68,7 @@ export default function AdminAgendaPage() {
       }
     }
     loadEmpleados();
-  }, [tenantSlug]);
+  }, [canRender, tenantSlug]);
 
   // 3. Cargar citas con soporte de Polling de 30s + Page Visibility API
   const loadCitas = useCallback(async () => {
@@ -86,6 +84,7 @@ export default function AdminAgendaPage() {
   }, [selectedDate]);
 
   useEffect(() => {
+    if (!canRender) return;
     void (async () => { await loadCitas(); })();
 
     // Auto-polling cada 30s sólo si la pestaña está visible (Page Visibility API)
@@ -107,7 +106,7 @@ export default function AdminAgendaPage() {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [loadCitas]);
+  }, [canRender, loadCitas]);
 
   // 4. Cambiar estado de cita con Optimistic UI + Rollback
   const handleStatusChange = async (citaId: string, nuevoEstado: CitaAgenda['estado']) => {
@@ -135,7 +134,7 @@ export default function AdminAgendaPage() {
     }
   };
 
-  if (!currentUser || loading) {
+  if (!canRender || !currentUser || loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background text-muted-foreground">
         Cargando Agenda Operativa...

@@ -65,7 +65,8 @@ export default function AdminFinanzasPage() {
   const tenantSlug = params.tenantSlug as string;
   const { terminologiaServicio } = useTenant();
 
-  useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
   const [data, setData] = useState<FinanzasData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -91,9 +92,10 @@ export default function AdminFinanzasPage() {
   }, []);
 
   useEffect(() => {
+    if (!canRender) return;
     loadFinanzas(fechaDesde, fechaHasta);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [canRender]);
 
   async function loadFinanzas(desde: string, hasta: string) {
     setLoading(true);
@@ -161,7 +163,7 @@ export default function AdminFinanzasPage() {
     setTimeout(() => setExporting(false), 1500);
   };
 
-  if (loading && !data) {
+  if (!canRender || (loading && !data)) {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
         <div className="flex items-center gap-3 text-muted-foreground">

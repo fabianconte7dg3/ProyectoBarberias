@@ -87,12 +87,14 @@ export default function AdminConfiguracionPage() {
   const [comisionProductoInput, setComisionProductoInput] = useState<string>('0');
   const [horariosModalEmpleado, setHorariosModalEmpleado] = useState<{ id: string; nombre: string } | null>(null);
 
-  useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+  const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
-  // Cargar datos al montar
+  // Cargar datos al montar una vez verificada la sesión del tenant
   useEffect(() => {
+    if (!canRender) return;
     loadData();
-  }, []);
+  }, [canRender]);
 
   async function loadData() {
     setLoading(true);
@@ -211,7 +213,7 @@ export default function AdminConfiguracionPage() {
     }
   };
 
-  if (loading) {
+  if (!canRender || loading) {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
         <div className="flex items-center gap-3 text-muted-foreground">

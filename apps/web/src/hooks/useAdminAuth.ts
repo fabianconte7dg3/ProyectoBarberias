@@ -1,119 +1,441 @@
 /**
- * useAdminAuth — Guard de autenticación para páginas del panel de administración.
+ * useAdminAuth — Guard de autenticación y aislamiento multi-tenant para el panel admin.
  *
- * Por qué existe este hook:
- * --------------------------
- * Zustand persist usa localStorage, que dispara eventos `storage` en TODAS las
- * pestañas del mismo origen cuando cualquier otra pestaña escribe en él.
- * Esto significa que si el cliente abre el link de reservas en otra pestaña
- * (o cualquier otra página que use booking-storage/sessionStorage), Zustand
- * detecta el cambio, re-hidrata el store y fuerza una re-evaluación de todos los
- * useEffect cuya dep array incluya `currentUser`.
- *
- * Si ese useEffect llama a fetchApi('/auth/me') y la cookie no responde por
- * cualquier motivo, ejecuta logout() → borra admin-storage → el admin ve que
- * se cierra su sesión aunque sí estaba autenticado.
- *
- * Solución:
- * ---------
- * - La verificación de sesión se ejecuta UNA SOLA VEZ al montar el componente
- *   (gracias al `useRef` como guard).
- * - El logout automático SÓLO ocurre cuando el servidor devuelve 401 o
- *   Unauthorized explícitamente, nunca por errores de red o CORS.
- *
- * Uso:
- * ----
- * ```ts
- * useAdminAuth({ tenantSlug });                         // solo guard
- * useAdminAuth({ tenantSlug, requiredRole: 'admin' });  // solo para admins
- * ```
- * Para cargar datos al montar, usa un useEffect con dep array vacío en tu página:
- * ```ts
- * useEffect(() => { loadData(); }, []); // eslint-disable-next-line react-hooks/exhaustive-deps
- * ```
+ * Responsabilidades:
+ * - Valida la cookie httpOnly contra `GET /auth/me` (fuente de verdad del servidor)
+ *   y compara `me.tenantSlug` con el `tenantSlug` de la URL.
+ * - Si la sesión pertenece a OTRO negocio, NO cierra ni borra la sesión del otro
+ *   negocio (para que siga activa al volver), no muestra datos ni nombre ajenos,
+ *   y redirige a `/<tenantSlug>/admin/login`.
+ * - En errores de red/500 conserva el comportamiento actual: NO cierra sesión;
+ *   solo permite continuar si `admin-storage` ya pertenece a este `tenantSlug`.
+ * - Mantiene coherencia entre pestañas escuchando `storage`, `focus`,
+ *   `visibilitychange` y `TENANT_MISMATCH_EVENT`.
  */
 
-import { useEffect, useRef } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useRouter } from 'next/navigation';
-import { useAdminStore } from '@/lib/adminStore';
-import { fetchApi } from '@/lib/api';
+import { useAdminStore, type AdminUser, type ImpersonationInfo } from '@/lib/adminStore';
+import {
+  fetchApi,
+  setActiveAdminTenantSlug,
+  TENANT_MISMATCH_EVENT,
+} from '@/lib/api';
+import { mensajeDeError } from '@/lib/errores';
+
+export interface AuthMeResponse {
+  userId: string;
+  tenantId: string;
+  tenantSlug: string;
+  rol: 'admin' | 'empleado' | 'recepcion';
+  nombreCompleto?: string;
+  imp?: boolean;
+  impBy?: string;
+  impByEmail?: string;
+}
+
+export interface AdminAuthContextValue {
+  tenantSlug: string;
+  user: AdminUser | null;
+  verifiedAt: number;
+}
+
+export const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
 
 interface UseAdminAuthOptions {
-  /** El slug del tenant (para la redirección al login correcto). */
+  /** El slug del tenant (para validar la sesión y redirigir al login correcto). */
   tenantSlug: string;
   /** Rol requerido para acceder a la página. Si no coincide, redirige a /agenda. */
   requiredRole?: 'admin' | 'empleado' | 'recepcion';
 }
 
-/**
- * Devuelve el usuario activo del admin store.
- * Redirige a login si no hay sesión, y valida la cookie httpOnly contra el backend
- * una sola vez al montar el componente.
- */
+export const FOCUS_REVALIDATE_INTERVAL_MS = 30_000;
+export const ERROR_BACKOFF_DELAYS_MS = [2000, 4000, 8000, 16000, 30000] as const;
+
+type AuthStatus = 'checking' | 'authorized' | 'unauthorized' | 'error';
+
+function getNumericStatus(err: unknown): number | null {
+  if (typeof err === 'object' && err !== null && 'status' in err) {
+    const status = (err as { status?: unknown }).status;
+    if (typeof status === 'number' && Number.isFinite(status)) {
+      return status;
+    }
+  }
+  return null;
+}
+
+export function isUnauthorizedError(err: unknown): boolean {
+  const status = getNumericStatus(err);
+  if (status !== null) {
+    return status === 401;
+  }
+  const msg = err instanceof Error ? err.message.toLowerCase() : '';
+  return (
+    msg.includes('401') ||
+    msg.includes('unauthorized') ||
+    msg.includes('no autorizado') ||
+    msg.includes('token') ||
+    msg.includes('sesion') ||
+    msg.includes('sesión')
+  );
+}
+
+export function isForbiddenError(err: unknown): boolean {
+  const status = getNumericStatus(err);
+  if (status !== null) {
+    return status === 403;
+  }
+  const msg = err instanceof Error ? err.message.toLowerCase() : '';
+  return (
+    msg.includes('403') ||
+    msg.includes('forbidden') ||
+    msg.includes('permisos suficientes')
+  );
+}
+
+function sameImpersonation(
+  a: ImpersonationInfo | null,
+  b: ImpersonationInfo | null,
+): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return a.active === b.active && a.superAdminEmail === b.superAdminEmail;
+}
+
 export function useAdminAuth({
   tenantSlug,
   requiredRole,
 }: UseAdminAuthOptions) {
   const router = useRouter();
-  const currentUser = useAdminStore((state) => state.user);
-  const logout = useAdminStore((state) => state.logout);
-  const setImpersonation = useAdminStore((state) => state.setImpersonation);
+  const parentAuth = useContext(AdminAuthContext);
 
-  // Guard para ejecutar el efecto solo una vez (evita re-disparos por storage events)
-  const sessionChecked = useRef(false);
+  const storeUser = useAdminStore((state) => state.user);
+  const storeTenantSlug = useAdminStore((state) => state.tenantSlug);
+  const logout = useAdminStore((state) => state.logout);
+
+  const [authStatus, setAuthStatus] = useState<AuthStatus>('checking');
+  const [verifiedUser, setVerifiedUser] = useState<AdminUser | null>(null);
+  const [verifiedAt, setVerifiedAt] = useState<number>(0);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const inFlightRef = useRef<Promise<void> | null>(null);
+  const lastCheckAtRef = useRef<number>(0);
+  const mountedRef = useRef<boolean>(true);
+  const authStatusRef = useRef<AuthStatus>('checking');
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryAttemptRef = useRef<number>(0);
+  const routerRef = useRef(router);
+  const logoutRef = useRef(logout);
+  const verifySessionRef = useRef<
+    (opts?: { silent?: boolean; force?: boolean }) => Promise<void>
+  >(async () => {});
+  useEffect(() => {
+    routerRef.current = router;
+    logoutRef.current = logout;
+  }, [router, logout]);
+
+  const clearRetryTimer = useCallback(() => {
+    if (retryTimerRef.current !== null) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  }, []);
+
+  const updateAuthStatus = useCallback((next: AuthStatus) => {
+    authStatusRef.current = next;
+    if (mountedRef.current) {
+      setAuthStatus(next);
+    }
+  }, []);
+
+  const verifySession = useCallback(
+    async ({ silent = false, force = false }: { silent?: boolean; force?: boolean } = {}) => {
+      const now = Date.now();
+      if (!force && now - lastCheckAtRef.current < 500) {
+        return;
+      }
+      if (inFlightRef.current) {
+        return inFlightRef.current;
+      }
+
+      if (!silent && mountedRef.current) {
+        setAuthError(null);
+        updateAuthStatus('checking');
+      }
+
+      const promise = (async () => {
+        try {
+          lastCheckAtRef.current = Date.now();
+          const me = await fetchApi<AuthMeResponse>('/auth/me');
+          if (!mountedRef.current) return;
+
+          clearRetryTimer();
+          retryAttemptRef.current = 0;
+          setAuthError(null);
+
+          if (me.tenantSlug !== tenantSlug) {
+            // La sesión pertenece a otro negocio: no cerrar ni borrar su store,
+            // solo bloquear esta ruta y redirigir al login de este tenant.
+            setVerifiedUser(null);
+            updateAuthStatus('unauthorized');
+            routerRef.current.push(`/${tenantSlug}/admin/login`);
+            return;
+          }
+
+          const store = useAdminStore.getState();
+          const fallbackName =
+            store.tenantSlug === me.tenantSlug && store.user?.id === me.userId
+              ? store.user.nombreCompleto
+              : '';
+          const resolvedUser: AdminUser = {
+            id: me.userId,
+            nombreCompleto: me.nombreCompleto || fallbackName,
+            rol: me.rol,
+          };
+          const nextImpersonation: ImpersonationInfo | null = me.imp
+            ? { active: true, superAdminEmail: me.impByEmail || 'desconocido' }
+            : null;
+
+          const needsStoreSync =
+            store.tenantSlug !== me.tenantSlug ||
+            store.user?.id !== resolvedUser.id ||
+            store.user?.rol !== resolvedUser.rol ||
+            store.user?.nombreCompleto !== resolvedUser.nombreCompleto ||
+            !sameImpersonation(store.impersonation, nextImpersonation);
+
+          if (needsStoreSync) {
+            store.login(resolvedUser, me.tenantSlug, nextImpersonation);
+          }
+
+          if (requiredRole && me.rol !== requiredRole) {
+            setVerifiedUser(resolvedUser);
+            updateAuthStatus('unauthorized');
+            routerRef.current.push(`/${tenantSlug}/admin/agenda`);
+            return;
+          }
+
+          setVerifiedUser(resolvedUser);
+          setVerifiedAt(Date.now());
+          updateAuthStatus('authorized');
+        } catch (err: unknown) {
+          if (!mountedRef.current) return;
+
+          if (isUnauthorizedError(err)) {
+            clearRetryTimer();
+            retryAttemptRef.current = 0;
+            setAuthError(null);
+            logoutRef.current();
+            setVerifiedUser(null);
+            updateAuthStatus('unauthorized');
+            routerRef.current.push(`/${tenantSlug}/admin/login`);
+            return;
+          }
+
+          if (isForbiddenError(err)) {
+            // Ej. cookie de superadmin sin tenant intentando entrar a /<slug>/admin:
+            // redirigir al login del negocio sin destruir super_jwt ni sesiones ajenas.
+            clearRetryTimer();
+            retryAttemptRef.current = 0;
+            setAuthError(null);
+            setVerifiedUser(null);
+            updateAuthStatus('unauthorized');
+            routerRef.current.push(`/${tenantSlug}/admin/login`);
+            return;
+          }
+
+          // Error de red/CORS/500/429: nunca cerrar sesión. Solo permitir trabajar
+          // si la caché local ya pertenece a este mismo negocio.
+          const store = useAdminStore.getState();
+          if (store.user && store.tenantSlug === tenantSlug) {
+            clearRetryTimer();
+            retryAttemptRef.current = 0;
+            setAuthError(null);
+            if (requiredRole && store.user.rol !== requiredRole) {
+              setVerifiedUser(store.user);
+              updateAuthStatus('unauthorized');
+              routerRef.current.push(`/${tenantSlug}/admin/agenda`);
+            } else {
+              setVerifiedUser(store.user);
+              updateAuthStatus('authorized');
+            }
+          } else {
+            // Sin verificación previa para este negocio: mostrar estado de error
+            // reintentable con backoff y al recuperar foco, sin mostrar datos ni
+            // quedarse colgado en "Verificando sesión...".
+            setVerifiedUser(null);
+            setAuthError(
+              mensajeDeError(
+                err,
+                'No se pudo verificar la sesión con el servidor.',
+              ),
+            );
+            updateAuthStatus('error');
+
+            const attempt = retryAttemptRef.current;
+            if (attempt < ERROR_BACKOFF_DELAYS_MS.length) {
+              const delay = ERROR_BACKOFF_DELAYS_MS[attempt];
+              retryAttemptRef.current = attempt + 1;
+              clearRetryTimer();
+              retryTimerRef.current = setTimeout(() => {
+                retryTimerRef.current = null;
+                if (mountedRef.current && authStatusRef.current === 'error') {
+                  void verifySessionRef.current({ silent: true, force: true });
+                }
+              }, delay);
+            }
+          }
+        } finally {
+          inFlightRef.current = null;
+        }
+      })();
+
+      inFlightRef.current = promise;
+      return promise;
+    },
+    [tenantSlug, requiredRole, updateAuthStatus, clearRetryTimer],
+  );
 
   useEffect(() => {
-    // Evitar doble ejecución por re-renders / storage events de otras pestañas
-    if (sessionChecked.current) return;
-    sessionChecked.current = true;
+    verifySessionRef.current = verifySession;
+  }, [verifySession]);
 
-    // Fast path: si el store de Zustand YA tiene el usuario (caso normal de
-    // navegación dentro de la app), resolvemos el chequeo de rol al instante
-    // sin esperar la red.
-    if (currentUser && requiredRole && currentUser.rol !== requiredRole) {
-      router.push(`/${tenantSlug}/admin/agenda`);
+  const retry = useCallback(() => {
+    clearRetryTimer();
+    retryAttemptRef.current = 0;
+    setAuthError(null);
+    void verifySession({ force: true });
+  }, [clearRetryTimer, verifySession]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearRetryTimer();
+    };
+  }, [clearRetryTimer]);
+
+  useEffect(() => {
+    if (parentAuth && parentAuth.tenantSlug === tenantSlug && parentAuth.user) {
+      clearRetryTimer();
+      retryAttemptRef.current = 0;
+      void Promise.resolve().then(() => {
+        if (!mountedRef.current) return;
+        setAuthError(null);
+        if (requiredRole && parentAuth.user?.rol !== requiredRole) {
+          setVerifiedUser(parentAuth.user);
+          updateAuthStatus('unauthorized');
+          routerRef.current.push(`/${tenantSlug}/admin/agenda`);
+          return;
+        }
+        setVerifiedUser(parentAuth.user);
+        setVerifiedAt(parentAuth.verifiedAt);
+        updateAuthStatus('authorized');
+      });
       return;
     }
 
-    // IMPORTANTE: nunca redirigimos a login solo porque `currentUser` sea
-    // null. El store de Zustand (persistido en localStorage) es apenas una
-    // caché visual de "quién se ve logueado" — la única fuente de verdad
-    // real de la sesión es la cookie httpOnly, validada aquí contra el
-    // servidor. En una recarga dura (F5 o navegación directa por URL),
-    // `currentUser` puede llegar momentáneamente en null porque Zustand
-    // todavía no terminó de rehidratar desde localStorage cuando este efecto
-    // corre; redirigir en ese instante cerraba sesiones válidas por una
-    // carrera de hidratación, no por falta de sesión real.
-    fetchApi<{ userId: string; tenantId: string; rol: string; imp?: boolean; impByEmail?: string }>('/auth/me')
-      .then((me) => {
-        // Fase 6.3: el JWT es la única fuente de verdad de si esta sesión es
-        // una impersonación de Super Admin — se resincroniza en cada mount.
-        setImpersonation(me.imp ? { active: true, superAdminEmail: me.impByEmail || 'desconocido' } : null);
+    void verifySession({ force: true });
+    return () => {
+      clearRetryTimer();
+    };
+  }, [tenantSlug, requiredRole, parentAuth, verifySession, updateAuthStatus, clearRetryTimer]);
 
-        if (requiredRole && me.rol !== requiredRole) {
-          router.push(`/${tenantSlug}/admin/agenda`);
+  useEffect(() => {
+    if (parentAuth) return;
+
+    if (typeof setActiveAdminTenantSlug === 'function') {
+      setActiveAdminTenantSlug(tenantSlug);
+    }
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key !== 'admin-storage') return;
+      void useAdminStore.persist?.rehydrate?.();
+
+      let nextTenantSlug: string | null = null;
+      let hasUser = false;
+      if (e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue) as {
+            state?: { tenantSlug?: string | null; user?: AdminUser | null };
+          };
+          nextTenantSlug = parsed?.state?.tenantSlug ?? null;
+          hasUser = Boolean(parsed?.state?.user);
+        } catch {
+          // Ignorar JSON malformado
         }
-      })
-      .catch((err: Error) => {
-        const msg = err?.message?.toLowerCase() || '';
-        const is401 =
-          msg.includes('401') ||
-          msg.includes('unauthorized') ||
-          msg.includes('no autorizado') ||
-          msg.includes('token') ||
-          msg.includes('sesion') ||
-          msg.includes('sesión');
+      }
 
-        if (is401) {
-          logout();
-          router.push(`/${tenantSlug}/admin/login`);
-        }
-        // Para errores de red/CORS/500: no cerrar sesión, el usuario puede
-        // continuar trabajando y el error se resolverá solo.
-      });
+      if (nextTenantSlug && nextTenantSlug !== tenantSlug) {
+        setVerifiedUser(null);
+        updateAuthStatus('unauthorized');
+        void verifySession({ force: true });
+        return;
+      }
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantSlug]); // Intencionalmente sin currentUser para evitar re-disparos
+      if (!hasUser || authStatusRef.current === 'authorized') {
+        void verifySession({ silent: true, force: true });
+      }
+    };
 
-  return { currentUser };
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState && document.visibilityState !== 'visible') {
+        return;
+      }
+      if (authStatusRef.current === 'error') {
+        clearRetryTimer();
+        void verifySession({ silent: true, force: true });
+        return;
+      }
+      if (
+        authStatusRef.current === 'authorized' &&
+        Date.now() - lastCheckAtRef.current >= FOCUS_REVALIDATE_INTERVAL_MS
+      ) {
+        void verifySession({ silent: true });
+      }
+    };
+
+    const mismatchEventName = TENANT_MISMATCH_EVENT || 'volumetrix:tenant-mismatch';
+    const handleTenantMismatch = () => {
+      clearRetryTimer();
+      setVerifiedUser(null);
+      updateAuthStatus('unauthorized');
+      routerRef.current.push(`/${tenantSlug}/admin/login`);
+    };
+
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener(mismatchEventName, handleTenantMismatch);
+
+    return () => {
+      if (typeof setActiveAdminTenantSlug === 'function') {
+        setActiveAdminTenantSlug(null);
+      }
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener(mismatchEventName, handleTenantMismatch);
+    };
+  }, [parentAuth, tenantSlug, verifySession, updateAuthStatus, clearRetryTimer]);
+
+  const scopedStoreUser = storeTenantSlug === tenantSlug ? storeUser : null;
+  const currentUser =
+    authStatus === 'authorized' ? (verifiedUser ?? scopedStoreUser) : null;
+
+  return {
+    currentUser,
+    isChecking: authStatus === 'checking',
+    isAuthorized: authStatus === 'authorized',
+    isError: authStatus === 'error',
+    authError,
+    retry,
+    verifiedAt,
+  };
 }

@@ -24,7 +24,8 @@ export default function HistorialClinicoPage() {
   const tenantSlug = params.tenantSlug as string;
   const { terminologiaCliente } = useTenant();
 
-  useAdminAuth({ tenantSlug });
+  const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug });
+  const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
   const [notas, setNotas] = useState<NotaClinicaPropia[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,8 +33,9 @@ export default function HistorialClinicoPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!canRender) return;
     loadNotas();
-  }, []);
+  }, [canRender]);
 
   async function loadNotas() {
     setLoading(true);
@@ -50,6 +52,14 @@ export default function HistorialClinicoPage() {
   }
 
   const selected = notas.find((n) => n.id === selectedId) || null;
+
+  if (!canRender) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 text-sm font-semibold text-muted-foreground">
+        Verificando sesión...
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen min-w-0 bg-background text-foreground flex flex-col font-sans">
