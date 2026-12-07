@@ -1,19 +1,21 @@
 import {
   IsEnum,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
   IsArray,
+  IsUUID,
   ValidateNested,
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class ProductoAdicionalDto {
-  @IsString()
+  @IsUUID()
   productoId: string;
 
-  @IsNumber()
+  @IsInt()
   @Min(1)
   cantidad: number;
 }
@@ -28,10 +30,12 @@ export class CobrarCitaDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   montoEfectivoIngresado?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   propinaEmpleado?: number;
 
   @IsOptional()
@@ -49,6 +53,6 @@ export class CobrarCitaDto {
   productosAdicionales?: ProductoAdicionalDto[];
 
   @IsOptional()
-  @IsString()
+  @IsUUID()
   empleadoId?: string;
 }

@@ -2,7 +2,10 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
 import { transacciones, cierresDeCaja } from '../database/schema';
 import { and, eq, gte, sql } from 'drizzle-orm';
-import { startOfDay } from 'date-fns';
+import {
+  formatFechaPanama,
+  inicioDiaPanama,
+} from '../common/utils/panama-time.util';
 import { CerrarCajaDto } from './dto/cerrar-caja.dto';
 import { AuditService } from '../audit/audit.service';
 
@@ -17,7 +20,7 @@ export class CajaService {
   async getBalanceDelDia() {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
-    const hoy = startOfDay(new Date());
+    const hoy = inicioDiaPanama();
 
     // Obtenemos las transacciones de hoy en efectivo o mixto
     const txsDelDia = await db.query.transacciones.findMany({
@@ -54,6 +57,12 @@ export class CajaService {
     ipOrigen?: string,
     userAgent?: string,
   ) {
+    if (dto.efectivoDeclarado < 0) {
+      throw new BadRequestException(
+        'El efectivo declarado no puede ser negativo.',
+      );
+    }
+
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
     const hoy = new Date(); // Usamos la fecha/hora actual del cierre
@@ -74,7 +83,7 @@ export class CajaService {
       .values({
         tenantId,
         declaradoPorId: usuarioId,
-        fechaCierre: hoy.toISOString(), // date type en schema puede requerir 'YYYY-MM-DD'
+        fechaCierre: formatFechaPanama(hoy), // date type en schema usa 'YYYY-MM-DD' de Panamá
         efectivoDeclarado: dto.efectivoDeclarado.toString(),
         efectivoEsperado: balance.efectivoEsperado.toString(),
         estado,

@@ -6,6 +6,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { TransaccionesService } from './transacciones.service';
+import { CobrarCitaDto } from './dto/cobrar-cita.dto';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
 import { YappyService } from '../yappy/yappy.service';
 import { DgiService } from '../dgi/dgi.service';
 import { ProductosService } from '../productos/productos.service';
@@ -294,5 +297,66 @@ describe('TransaccionesService', () => {
     expect(callArg.with.empleado.columns).not.toHaveProperty('password');
     expect(callArg.with.empleado.columns).not.toHaveProperty('pinAcceso');
     expect(callArg.with.empleado.columns).not.toHaveProperty('tokenActivacion');
+  });
+
+  it('venta de mostrador rechaza con 404 si empleadoId pertenece a otro negocio o está inactivo', async () => {
+    db.query.transacciones.findFirst.mockResolvedValue(undefined);
+    db.query.usuarios.findFirst.mockResolvedValue(undefined);
+
+    await expect(
+      service.cobrarCita(null, {
+        metodoPago: 'efectivo',
+        empleadoId: '11111111-1111-4111-8111-111111111119',
+        productosAdicionales: [
+          {
+            productoId: '22222222-2222-4222-8222-222222222229',
+            cantidad: 1,
+          },
+        ],
+      } as any),
+    ).rejects.toThrow(NotFoundException);
+
+    expect(productosService.descontarStockAtomico).not.toHaveBeenCalled();
+    expect(db.insert).not.toHaveBeenCalled();
+  });
+
+  it('rechaza montos negativos en CobrarCitaDto (DTO validation) y en servicio', async () => {
+    const dtoNegativo = plainToInstance(CobrarCitaDto, {
+      metodoPago: 'efectivo',
+      montoEfectivoIngresado: -10,
+      propinaEmpleado: -5,
+    });
+    const errores = await validate(dtoNegativo);
+    const propiedadesConError = errores.map((e) => e.property);
+    expect(propiedadesConError).toContain('montoEfectivoIngresado');
+    expect(propiedadesConError).toContain('propinaEmpleado');
+
+    const dtoValido = plainToInstance(CobrarCitaDto, {
+      metodoPago: 'efectivo',
+      montoEfectivoIngresado: 0,
+      propinaEmpleado: 0,
+      empleadoId: '11111111-1111-4111-8111-111111111111',
+      productosAdicionales: [
+        {
+          productoId: '22222222-2222-4222-8222-222222222222',
+          cantidad: 1,
+        },
+      ],
+    });
+    expect(await validate(dtoValido)).toHaveLength(0);
+
+    await expect(
+      service.cobrarCita(CITA_ID, {
+        metodoPago: 'efectivo',
+        montoEfectivoIngresado: -1,
+      } as any),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.cobrarGrupo('grupo-1', {
+        metodoPago: 'efectivo',
+        propinaEmpleado: -1,
+      } as any),
+    ).rejects.toThrow(BadRequestException);
   });
 });

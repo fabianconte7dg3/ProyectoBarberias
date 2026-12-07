@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { BadRequestException } from '@nestjs/common';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
 import { CajaService } from './caja.service';
+import { CerrarCajaDto } from './dto/cerrar-caja.dto';
 import { AuditService } from '../audit/audit.service';
 import { TenantContext } from '../database/tenant/tenant-context';
 
@@ -72,6 +76,20 @@ describe('CajaService', () => {
       const result = await service.getBalanceDelDia();
       expect(result.efectivoEsperado).toBe(0);
     });
+
+    it('usa el inicio del día de Panamá (UTC-5) aun pasada la medianoche UTC', async () => {
+      jest.useFakeTimers();
+      try {
+        // 22:30 Panamá del 2026-12-07 == 2026-12-08T03:30:00Z
+        jest.setSystemTime(new Date('2026-12-08T03:30:00.000Z'));
+        db.query.transacciones.findMany.mockResolvedValue([]);
+
+        const result = await service.getBalanceDelDia();
+        expect(result.fecha.toISOString()).toBe('2026-12-07T05:00:00.000Z');
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
   describe('cerrarCaja', () => {
@@ -137,6 +155,28 @@ describe('CajaService', () => {
           accion: 'cierre_emergencia',
         }),
       );
+    });
+
+    it('rechaza efectivoDeclarado negativo en CerrarCajaDto y en cerrarCaja', async () => {
+      const dtoNegativo = plainToInstance(CerrarCajaDto, {
+        efectivoDeclarado: -5,
+      });
+      const errores = await validate(dtoNegativo);
+      expect(errores.map((e) => e.property)).toContain('efectivoDeclarado');
+
+      const dtoCero = plainToInstance(CerrarCajaDto, {
+        efectivoDeclarado: 0,
+      });
+      expect(await validate(dtoCero)).toHaveLength(0);
+
+      await expect(
+        service.cerrarCaja(
+          'user-1',
+          { efectivoDeclarado: -10, notasAdmin: '' },
+          '127.0.0.1',
+          'jest',
+        ),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

@@ -116,6 +116,7 @@ export class ProductosService {
       SET stock_actual = stock_actual - ${cantidad}
       WHERE id = ${productoId}
         AND tenant_id = ${tenantId}
+        AND activo = true
         AND stock_actual >= ${cantidad}
       RETURNING id, nombre, precio_venta, stock_actual;
     `);

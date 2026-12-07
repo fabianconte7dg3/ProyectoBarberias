@@ -1,5 +1,6 @@
 import {
   IsString,
+  IsInt,
   IsNumber,
   IsOptional,
   IsBoolean,
@@ -24,11 +25,11 @@ export class CreateProductoDto {
   @Min(0)
   costoCompra: number;
 
-  @IsNumber()
+  @IsInt()
   @Min(0)
   stockActual: number;
 
-  @IsNumber()
+  @IsInt()
   @Min(0)
   @IsOptional()
   stockMinimo?: number;
@@ -53,12 +54,12 @@ export class UpdateProductoDto {
   @IsOptional()
   costoCompra?: number;
 
-  @IsNumber()
+  @IsInt()
   @Min(0)
   @IsOptional()
   stockActual?: number;
 
-  @IsNumber()
+  @IsInt()
   @Min(0)
   @IsOptional()
   stockMinimo?: number;

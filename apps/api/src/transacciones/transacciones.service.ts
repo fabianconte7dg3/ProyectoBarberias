@@ -126,7 +126,21 @@ export class TransaccionesService {
     ];
   }
 
+  private validarMontosNoNegativos(dto: CobrarCitaDto) {
+    if (
+      (dto.montoEfectivoIngresado !== undefined &&
+        dto.montoEfectivoIngresado < 0) ||
+      (dto.propinaEmpleado !== undefined && dto.propinaEmpleado < 0)
+    ) {
+      throw new BadRequestException(
+        'Los montos monetarios no pueden ser negativos.',
+      );
+    }
+  }
+
   async cobrarCita(citaId: string | null, dto: CobrarCitaDto, user?: any) {
+    this.validarMontosNoNegativos(dto);
+
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
@@ -158,7 +172,7 @@ export class TransaccionesService {
     // 2. Procesar Cita (si aplica)
     if (citaId) {
       cita = await db.query.citas.findFirst({
-        where: eq(citas.id, citaId),
+        where: and(eq(citas.id, citaId), eq(citas.tenantId, tenantId)),
         with: {
           empleado: { columns: EMPLEADO_COBRO_COLUMNS },
           servicio: true,
@@ -193,12 +207,24 @@ export class TransaccionesService {
       }
 
       empleado = cita.empleado;
-    } else if (dto.empleadoId) {
-      // Venta directa de mostrador sin cita: Obtener empleado vendedor si fue asignado
-      empleado = await db.query.usuarios.findFirst({
-        where: eq(usuarios.id, dto.empleadoId),
+    }
+
+    if (dto.empleadoId) {
+      // Validar que cualquier empleadoId recibido pertenezca al tenant actual y esté activo
+      const empleadoVendedor = await db.query.usuarios.findFirst({
+        where: and(
+          eq(usuarios.id, dto.empleadoId),
+          eq(usuarios.tenantId, tenantId),
+          eq(usuarios.activo, true),
+        ),
         columns: EMPLEADO_COBRO_COLUMNS,
       });
+      if (!empleadoVendedor) {
+        throw new NotFoundException('Empleado no encontrado o inactivo.');
+      }
+      if (!citaId) {
+        empleado = empleadoVendedor;
+      }
     }
 
     // 3. Procesar Productos Adicionales (Descuento atómico de stock)
@@ -264,13 +290,16 @@ export class TransaccionesService {
         idempotencyKey,
         metodoPago: dto.metodoPago,
         totalFacturado: totalFacturado.toFixed(2),
-        montoEfectivoIngresado: dto.montoEfectivoIngresado
-          ? dto.montoEfectivoIngresado.toFixed(2)
-          : null,
+        montoEfectivoIngresado:
+          dto.montoEfectivoIngresado !== undefined &&
+          dto.montoEfectivoIngresado !== null
+            ? dto.montoEfectivoIngresado.toFixed(2)
+            : null,
         comisionEmpleado: comisionEmpleadoTotal.toFixed(2),
-        propinaEmpleado: dto.propinaEmpleado
-          ? dto.propinaEmpleado.toFixed(2)
-          : '0.00',
+        propinaEmpleado:
+          dto.propinaEmpleado !== undefined && dto.propinaEmpleado !== null
+            ? dto.propinaEmpleado.toFixed(2)
+            : '0.00',
         rucCliente: dto.rucCliente,
         nombreFiscalCliente: dto.nombreFiscalCliente,
         yappyOrderId,
@@ -328,6 +357,8 @@ export class TransaccionesService {
    * cobro grupal complica la atribución sin un caso de uso real que lo pida todavía.
    */
   async cobrarGrupo(grupoReservaId: string, dto: CobrarCitaDto, user?: any) {
+    this.validarMontosNoNegativos(dto);
+
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
@@ -352,7 +383,10 @@ export class TransaccionesService {
     }
 
     const citasDelGrupo = await db.query.citas.findMany({
-      where: eq(citas.grupoReservaId, grupoReservaId),
+      where: and(
+        eq(citas.grupoReservaId, grupoReservaId),
+        eq(citas.tenantId, tenantId),
+      ),
       with: {
         empleado: { columns: EMPLEADO_COBRO_COLUMNS },
         servicio: true,
@@ -412,13 +446,16 @@ export class TransaccionesService {
         idempotencyKey,
         metodoPago: dto.metodoPago,
         totalFacturado: totalFacturado.toFixed(2),
-        montoEfectivoIngresado: dto.montoEfectivoIngresado
-          ? dto.montoEfectivoIngresado.toFixed(2)
-          : null,
+        montoEfectivoIngresado:
+          dto.montoEfectivoIngresado !== undefined &&
+          dto.montoEfectivoIngresado !== null
+            ? dto.montoEfectivoIngresado.toFixed(2)
+            : null,
         comisionEmpleado: comisionEmpleadoTotal.toFixed(2),
-        propinaEmpleado: dto.propinaEmpleado
-          ? dto.propinaEmpleado.toFixed(2)
-          : '0.00',
+        propinaEmpleado:
+          dto.propinaEmpleado !== undefined && dto.propinaEmpleado !== null
+            ? dto.propinaEmpleado.toFixed(2)
+            : '0.00',
         rucCliente: dto.rucCliente,
         nombreFiscalCliente: dto.nombreFiscalCliente,
         yappyOrderId,
