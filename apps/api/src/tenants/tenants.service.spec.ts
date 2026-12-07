@@ -6,7 +6,10 @@ import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 describe('TenantsService', () => {
   let service: TenantsService;
   let db: { execute: jest.Mock; transaction: jest.Mock };
-  let tx: { execute: jest.Mock; query: { barberias: { findFirst: jest.Mock } } };
+  let tx: {
+    execute: jest.Mock;
+    query: { barberias: { findFirst: jest.Mock } };
+  };
 
   beforeEach(async () => {
     tx = {
@@ -19,10 +22,7 @@ describe('TenantsService', () => {
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        TenantsService,
-        { provide: DRIZZLE_POOL_DB, useValue: db },
-      ],
+      providers: [TenantsService, { provide: DRIZZLE_POOL_DB, useValue: db }],
     }).compile();
 
     service = module.get<TenantsService>(TenantsService);

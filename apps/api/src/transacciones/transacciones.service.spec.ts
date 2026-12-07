@@ -66,7 +66,7 @@ describe('TransaccionesService', () => {
         citas: { findFirst: jest.fn(), findMany: jest.fn() },
         usuarios: { findFirst: jest.fn() },
       },
-      insert: jest.fn((table: any) => ({ values: makeInsertChain() })),
+      insert: jest.fn(() => ({ values: makeInsertChain() })),
       update: jest.fn().mockReturnValue({
         set: jest
           .fn()
@@ -254,10 +254,10 @@ describe('TransaccionesService', () => {
           )
         : { ...obj };
 
-    db.query.transacciones.findMany = jest.fn(async (opts?: any) => {
+    db.query.transacciones.findMany = jest.fn((opts?: any) => {
       const citaCols = opts?.with?.cita?.columns;
       const empCols = opts?.with?.cita?.with?.empleado?.columns;
-      return [
+      return Promise.resolve([
         {
           id: fullRow.id,
           cita: {
@@ -265,7 +265,7 @@ describe('TransaccionesService', () => {
             empleado: project(fullRow.cita.empleado, empCols),
           },
         },
-      ];
+      ]);
     });
 
     const result: any[] = await service.getHistorialTransacciones(10);

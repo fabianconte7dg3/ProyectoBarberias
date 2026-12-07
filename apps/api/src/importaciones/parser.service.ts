@@ -54,7 +54,14 @@ export class ParserService {
     const headers: string[] = [];
 
     headerRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
-      const headerVal = String(cell.value || '').trim();
+      const rawHeaderVal = cell.value || '';
+      const headerVal = (
+        typeof rawHeaderVal === 'string' ||
+        typeof rawHeaderVal === 'number' ||
+        typeof rawHeaderVal === 'boolean'
+          ? String(rawHeaderVal)
+          : Object.prototype.toString.call(rawHeaderVal)
+      ).trim();
       headers[colNumber] = headerVal;
     });
 
@@ -108,7 +115,16 @@ export class ParserService {
         }
 
         rowData[cleanKey] =
-          val !== null && val !== undefined ? String(val).trim() : undefined;
+          val !== null && val !== undefined
+            ? (typeof val === 'string' ||
+              typeof val === 'number' ||
+              typeof val === 'boolean'
+                ? String(val)
+                : typeof (val as { toString?: unknown }).toString === 'function'
+                  ? (val as { toString: () => string }).toString()
+                  : Object.prototype.toString.call(val)
+              ).trim()
+            : undefined;
       });
 
       // Solo agregar si la fila tiene al menos algún dato

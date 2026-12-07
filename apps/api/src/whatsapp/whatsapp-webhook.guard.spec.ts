@@ -89,7 +89,9 @@ describe('WhatsappWebhookGuard', () => {
 
     expect(() =>
       guard.canActivate(
-        createContext({ headers: { 'x-webhook-secret': 'secreto-incorrecto' } }),
+        createContext({
+          headers: { 'x-webhook-secret': 'secreto-incorrecto' },
+        }),
       ),
     ).toThrow(UnauthorizedException);
 
@@ -120,9 +122,9 @@ describe('WhatsappWebhookGuard', () => {
       ),
     ).toBe(true);
 
-    expect(
-      guard.canActivate(createContext({ query: { token: secret } })),
-    ).toBe(true);
+    expect(guard.canActivate(createContext({ query: { token: secret } }))).toBe(
+      true,
+    );
   });
 
   it('no incluye el secreto ni el token recibido en mensajes de error ni logs', () => {
@@ -157,7 +159,9 @@ describe('WhatsappWebhookGuard', () => {
     async function buildTestApp(killSwitchActivo: boolean) {
       const selectLimitMock = jest
         .fn()
-        .mockResolvedValue([{ killSwitchActivo, bloqueadoPorPlataforma: false }]);
+        .mockResolvedValue([
+          { killSwitchActivo, bloqueadoPorPlataforma: false },
+        ]);
       const txMock = {
         execute: jest.fn().mockResolvedValue({ rows: [{ ct: TENANT_ID }] }),
         select: jest.fn().mockReturnValue({
@@ -178,7 +182,10 @@ describe('WhatsappWebhookGuard', () => {
       const moduleRef = await Test.createTestingModule({
         controllers: [WhatsappController],
         providers: [
-          { provide: WhatsappService, useValue: { enviarMensajeTexto: jest.fn() } },
+          {
+            provide: WhatsappService,
+            useValue: { enviarMensajeTexto: jest.fn() },
+          },
           { provide: DRIZZLE_POOL_DB, useValue: dbMock },
           {
             provide: ConfigService,

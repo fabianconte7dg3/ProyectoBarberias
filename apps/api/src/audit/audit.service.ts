@@ -68,7 +68,7 @@ export class AuditService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    return db.query.auditLogs.findMany({
+    return await db.query.auditLogs.findMany({
       where: eq(schema.auditLogs.tenantId, tenantId),
       orderBy: [desc(schema.auditLogs.createdAt)],
       limit,

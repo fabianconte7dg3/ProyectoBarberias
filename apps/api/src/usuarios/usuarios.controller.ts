@@ -3,7 +3,6 @@ import {
   Post,
   Patch,
   Body,
-  UseGuards,
   Req,
   Get,
   Param,
@@ -17,7 +16,6 @@ import { UpdateComisionDto } from './dto/update-comision.dto';
 import { UpdateIdentidadDto } from './dto/update-identidad.dto';
 import { ResetPinDto } from './dto/reset-pin.dto';
 import { Roles } from '../common/decorators/roles.decorator';
-import { RolesGuard } from '../common/guards/roles.guard';
 import { Public } from '../common/decorators/public.decorator';
 
 @Controller('usuarios')

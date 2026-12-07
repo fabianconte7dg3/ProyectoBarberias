@@ -74,7 +74,7 @@ describe('Idempotencia de CitasService', () => {
     expect(r2.isExisting).toBe(true);
     expect(r2.cita.id).toBe(r1.cita.id);
 
-    const filas = await runInTenantScope(appDb, tenant.id, async (tx) =>
+    const filas = await runInTenantScope(appDb, tenant.id, (tx) =>
       tx
         .select()
         .from(schema.citas)
@@ -135,7 +135,7 @@ describe('Idempotencia de CitasService', () => {
     expect(r2.citas).toHaveLength(2);
     expect(r2.grupoReservaId).toBe(r1.grupoReservaId);
 
-    const filas = await runInTenantScope(appDb, tenant.id, async (tx) =>
+    const filas = await runInTenantScope(appDb, tenant.id, (tx) =>
       tx
         .select()
         .from(schema.citas)

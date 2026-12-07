@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import * as crypto from 'crypto';
-import { yappyConfig, citas, transacciones } from '../database/schema';
+import { yappyConfig, citas } from '../database/schema';
 import { TenantContext } from '../database/tenant/tenant-context';
 import { runInTenantScope } from '../database/tenant/tenant.utils';
 import { IYappyPort, IYappyInitResponse } from './adapters/yappy.port';
@@ -17,19 +17,6 @@ import { DgiService } from '../dgi/dgi.service';
 
 const ENCRYPTION_KEY =
   process.env.APP_SECRET || '12345678901234567890123456789012'; // 32 bytes
-const IV_LENGTH = 16;
-
-function encrypt(text: string) {
-  const iv = crypto.randomBytes(IV_LENGTH);
-  const cipher = crypto.createCipheriv(
-    'aes-256-cbc',
-    Buffer.from(ENCRYPTION_KEY),
-    iv,
-  );
-  let encrypted = cipher.update(text);
-  encrypted = Buffer.concat([encrypted, cipher.final()]);
-  return iv.toString('hex') + ':' + encrypted.toString('hex');
-}
 
 function decrypt(text: string) {
   const textParts = text.split(':');
@@ -79,7 +66,7 @@ export class YappyService {
       let secretKey: string;
       try {
         secretKey = decrypt(config.secretKeyCifrada);
-      } catch (e) {
+      } catch {
         throw new InternalServerErrorException(
           'Error descifrando la llave secreta de Yappy',
         );
@@ -141,7 +128,7 @@ export class YappyService {
       let secretKey: string;
       try {
         secretKey = decrypt(config.secretKeyCifrada);
-      } catch (e) {
+      } catch {
         throw new InternalServerErrorException(
           'Error descifrando la llave secreta',
         );

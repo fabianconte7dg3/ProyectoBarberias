@@ -415,7 +415,7 @@ export class UsuariosService {
   async findAll() {
     const db = TenantContext.getDb();
     // El RLS a nivel de base de datos filtrará automáticamente solo los usuarios del tenant actual!
-    return db.query.usuarios.findMany({
+    return await db.query.usuarios.findMany({
       columns: USUARIO_PUBLIC_COLUMNS,
     });
   }

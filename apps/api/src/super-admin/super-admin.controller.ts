@@ -19,7 +19,6 @@ import {
 } from './super-admin.service';
 import { SuperAdminGuard } from './super-admin.guard';
 import { Public } from '../common/decorators/public.decorator';
-import { Roles } from '../common/decorators/roles.decorator';
 import type { Response, Request } from 'express';
 
 @Controller('super-admin')

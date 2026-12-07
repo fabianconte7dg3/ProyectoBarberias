@@ -6,7 +6,6 @@ import {
   IsNumber,
   Min,
   IsInt,
-  IsBoolean,
   IsDateString,
   IsIn,
 } from 'class-validator';

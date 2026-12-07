@@ -280,9 +280,9 @@ describe('UsuariosService', () => {
     }
 
     it('findAll solicita selección explícita de columnas y omite password, pinAcceso, tokens y webauthnCredentialId', async () => {
-      txDb.query.usuarios.findMany.mockImplementation(async (opts?: any) => [
-        projectColumns(FULL_DB_ROW, opts?.columns),
-      ]);
+      txDb.query.usuarios.findMany.mockImplementation((opts?: any) =>
+        Promise.resolve([projectColumns(FULL_DB_ROW, opts?.columns)]),
+      );
 
       const result = await service.findAll();
 
@@ -306,8 +306,8 @@ describe('UsuariosService', () => {
     });
 
     it('findOne solicita selección explícita de columnas y omite credenciales', async () => {
-      txDb.query.usuarios.findFirst.mockImplementation(async (opts?: any) =>
-        projectColumns(FULL_DB_ROW, opts?.columns),
+      txDb.query.usuarios.findFirst.mockImplementation((opts?: any) =>
+        Promise.resolve(projectColumns(FULL_DB_ROW, opts?.columns)),
       );
 
       const result = await service.findOne('user-1');

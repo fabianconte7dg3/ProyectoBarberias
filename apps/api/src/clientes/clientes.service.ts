@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
 import * as schema from '../database/schema';
-import { eq, and, or, ilike, asc, desc } from 'drizzle-orm';
+import { eq, and, or, ilike, desc } from 'drizzle-orm';
 import { CreateClienteDto } from './dto/create-cliente.dto';
 import { UpdateClienteDto } from './dto/update-cliente.dto';
 
@@ -42,7 +42,7 @@ export class ClientesService {
       // solo se revierte este punto, no la transacción externa — así el caller
       // (ver ClientesController.createPublico) puede seguir consultando en la
       // misma tx para buscar el cliente existente en vez de heredar una tx abortada.
-      const [nuevoCliente] = await db.transaction(async (tx: any) => {
+      const [nuevoCliente] = await db.transaction((tx: any) => {
         return tx
           .insert(schema.clientes)
           .values({
@@ -69,7 +69,7 @@ export class ClientesService {
     telefonoWhatsapp: string,
   ): Promise<{ id: string } | undefined> {
     const db = TenantContext.getDb();
-    return db.query.clientes.findFirst({
+    return await db.query.clientes.findFirst({
       where: eq(schema.clientes.telefonoWhatsapp, telefonoWhatsapp),
       columns: { id: true },
     });
@@ -101,7 +101,7 @@ export class ClientesService {
     const db = TenantContext.getDb();
 
     if (q) {
-      return db.query.clientes.findMany({
+      return await db.query.clientes.findMany({
         where: or(
           ilike(schema.clientes.nombreCompleto, `%${q}%`),
           ilike(schema.clientes.telefonoWhatsapp, `%${q}%`),
@@ -110,7 +110,7 @@ export class ClientesService {
       });
     }
 
-    return db.query.clientes.findMany({
+    return await db.query.clientes.findMany({
       orderBy: [desc(schema.clientes.createdAt)],
     });
   }
@@ -163,9 +163,12 @@ export class ClientesService {
       },
     });
 
-    return historial.map(
-      ({ tokenCliente: _tc, tokenExpiraEn: _te, ...cita }: any) => cita,
-    );
+    return historial.map((item: any) => {
+      const cita = { ...item };
+      delete cita.tokenCliente;
+      delete cita.tokenExpiraEn;
+      return cita;
+    });
   }
 
   async update(id: string, dto: UpdateClienteDto) {

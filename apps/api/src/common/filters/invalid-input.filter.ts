@@ -104,18 +104,10 @@ export class InvalidInputExceptionFilter extends BaseExceptionFilter {
 
     const classified = classifyInvalidInputException(exception);
     if (classified) {
-      const req = (
+      const req =
         typeof host.switchToHttp === 'function'
           ? host.switchToHttp().getRequest()
-          : host.getArgByIndex(0)
-      ) as
-        | {
-            method?: string;
-            path?: string;
-            originalUrl?: string;
-            url?: string;
-          }
-        | undefined;
+          : host.getArgByIndex(0);
       const rawPath = req?.path ?? req?.originalUrl ?? req?.url ?? '';
       const ruta = rawPath.split('?')[0] || 'desconocida';
       const metodo = req?.method ? `${req.method} ` : '';

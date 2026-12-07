@@ -12,7 +12,17 @@ export function sanitizeCsvCell(val: unknown): string {
     return '""';
   }
 
-  let str = String(val).trim();
+  const raw =
+    typeof val === 'string' ||
+    typeof val === 'number' ||
+    typeof val === 'boolean' ||
+    typeof val === 'bigint' ||
+    typeof val === 'symbol'
+      ? String(val)
+      : typeof (val as { toString?: unknown }).toString === 'function'
+        ? (val as { toString: () => string }).toString()
+        : Object.prototype.toString.call(val);
+  let str = raw.trim();
 
   // Anti-Formula Injection (OWASP)
   if (/^[=+\-@\t\r]/.test(str)) {

@@ -41,7 +41,7 @@ export class PacientesService {
   async findAllByCliente(clienteId: string) {
     const db = TenantContext.getDb();
 
-    return db.query.pacientes.findMany({
+    return await db.query.pacientes.findMany({
       where: and(
         eq(schema.pacientes.clienteId, clienteId),
         eq(schema.pacientes.activo, true),

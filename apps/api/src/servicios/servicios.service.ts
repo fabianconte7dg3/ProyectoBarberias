@@ -33,7 +33,7 @@ export class ServiciosService {
 
   async findAll() {
     const db = TenantContext.getDb();
-    return db.query.servicios.findMany({
+    return await db.query.servicios.findMany({
       orderBy: [asc(schema.servicios.nombre)],
     });
   }
@@ -45,7 +45,7 @@ export class ServiciosService {
     const tenantId = tenantResult.rows[0]?.id as string;
     if (!tenantId) throw new NotFoundException('Negocio no encontrado');
 
-    return runInTenantScope(this.db, tenantId, async (tx) => {
+    return runInTenantScope(this.db, tenantId, (tx) => {
       return tx.query.servicios.findMany({
         where: eq(schema.servicios.activo, true),
         orderBy: [asc(schema.servicios.nombre)],

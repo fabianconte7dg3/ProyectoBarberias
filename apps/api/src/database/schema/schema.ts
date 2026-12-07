@@ -14,7 +14,7 @@ import {
   unique,
   index,
 } from 'drizzle-orm/pg-core';
-import { relations, sql } from 'drizzle-orm';
+import { relations } from 'drizzle-orm';
 
 // ============================================================================
 // ENUMS

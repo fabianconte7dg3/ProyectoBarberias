@@ -1,4 +1,8 @@
-import { ArgumentsHost, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  ArgumentsHost,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import {
   InvalidInputExceptionFilter,
@@ -97,7 +101,8 @@ describe('InvalidInputExceptionFilter', () => {
       getType: () => 'http',
       getArgByIndex: () => ({
         method: 'GET',
-        originalUrl: '/horarios/disponibilidad?empleadoId=not-a-uuid&token=secreto',
+        originalUrl:
+          '/horarios/disponibilidad?empleadoId=not-a-uuid&token=secreto',
       }),
     } as unknown as ArgumentsHost;
 

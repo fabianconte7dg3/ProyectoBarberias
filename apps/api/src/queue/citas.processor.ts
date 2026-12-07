@@ -54,15 +54,9 @@ export class CitasProcessor extends WorkerHost {
           job.data.tenantId,
         );
       case 'recordatorio_deuda':
-        return this.handleRecordatorioDeuda(
-          job.data.transaccionId,
-          job.data.tenantId,
-        );
+        return this.handleRecordatorioDeuda(job.data.transaccionId);
       case 'cierre_emergencia_masivo':
-        return this.handleCierreEmergencia(
-          job.data.clienteId,
-          job.data.tenantId,
-        );
+        return this.handleCierreEmergencia(job.data.clienteId);
       default:
         this.logger.warn(`Job desconocido: ${job.name}`);
     }
@@ -307,16 +301,13 @@ export class CitasProcessor extends WorkerHost {
     }
   }
 
-  private async handleRecordatorioDeuda(
-    transaccionId: string,
-    tenantId: string,
-  ) {
+  private handleRecordatorioDeuda(transaccionId: string) {
     this.logger.log(
       `Recordatorio de deuda enviado (simulado) para tx ${transaccionId}`,
     );
   }
 
-  private async handleCierreEmergencia(clienteId: string, tenantId: string) {
+  private handleCierreEmergencia(clienteId: string) {
     this.logger.log(
       `Mensaje de cierre de emergencia (simulado) para cliente ${clienteId}`,
     );

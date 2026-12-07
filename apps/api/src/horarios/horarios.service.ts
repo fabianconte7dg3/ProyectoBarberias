@@ -7,17 +7,7 @@ import {
 } from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
 import * as schema from '../database/schema';
-import {
-  eq,
-  and,
-  gt,
-  lt,
-  or,
-  isNull,
-  asc,
-  sql,
-  desc,
-} from 'drizzle-orm';
+import { eq, and, gt, lt, or, isNull, asc, sql, desc } from 'drizzle-orm';
 import {
   UpsertHorarioSemanalDto,
   DiaHorarioDto,
@@ -146,7 +136,7 @@ export class HorariosService {
 
   async getHorarioSemanal(empleadoId: string) {
     const db = TenantContext.getDb();
-    return db.query.horarios.findMany({
+    return await db.query.horarios.findMany({
       where: and(
         eq(schema.horarios.empleadoId, empleadoId),
         eq(schema.horarios.activo, true),
@@ -200,7 +190,7 @@ export class HorariosService {
     const db = TenantContext.getDb();
     const ahora = new Date();
 
-    return db.query.bloqueosTemporales.findMany({
+    return await db.query.bloqueosTemporales.findMany({
       where: and(
         eq(schema.bloqueosTemporales.empleadoId, empleadoId),
         or(
@@ -216,7 +206,7 @@ export class HorariosService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    return db.query.bloqueosTemporales.findMany({
+    return await db.query.bloqueosTemporales.findMany({
       where: eq(schema.bloqueosTemporales.tenantId, tenantId),
       orderBy: [desc(schema.bloqueosTemporales.inicio)],
       limit: 100,

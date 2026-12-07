@@ -1,12 +1,6 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
-import {
-  clientes,
-  productos,
-  transacciones,
-  detallesTransaccion,
-  usuarios,
-} from '../database/schema';
+import { clientes, productos, transacciones } from '../database/schema';
 import { and, eq, gte, lte } from 'drizzle-orm';
 import { parseCsvContent, sanitizeCsvCell } from './datos.utils';
 import {
@@ -475,7 +469,7 @@ export class DatosService {
     ];
     const rows = [headers.join(',')];
 
-    for (const [_, data] of nominaMap.entries()) {
+    for (const data of nominaMap.values()) {
       const totalPagar = data.comisionAcumulada + data.propinas;
       const fila = [
         sanitizeCsvCell(data.nombre),

@@ -10,9 +10,7 @@ import {
   citas,
   transacciones,
   usuarios,
-  servicios,
   detallesTransaccion,
-  productos,
 } from '../database/schema';
 import { eq, and, inArray, desc } from 'drizzle-orm';
 import { CobrarCitaDto } from './dto/cobrar-cita.dto';
@@ -529,7 +527,7 @@ export class TransaccionesService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    return db.query.transacciones.findMany({
+    return await db.query.transacciones.findMany({
       where: eq(transacciones.tenantId, tenantId),
       orderBy: [desc(transacciones.createdAt)],
       limit,

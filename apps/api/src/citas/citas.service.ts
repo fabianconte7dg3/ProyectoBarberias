@@ -6,20 +6,7 @@ import {
   ForbiddenException,
   Inject,
 } from '@nestjs/common';
-import {
-  eq,
-  and,
-  lt,
-  gt,
-  lte,
-  gte,
-  or,
-  between,
-  ne,
-  inArray,
-  desc,
-  sql,
-} from 'drizzle-orm';
+import { eq, and, lt, gt, lte, gte, ne, inArray, sql } from 'drizzle-orm';
 import {
   citas,
   bloqueosTemporales,
@@ -77,7 +64,9 @@ function omitirTokensCita<T extends Record<string, any>>(
   cita: T,
 ): Omit<T, 'tokenCliente' | 'tokenExpiraEn'> {
   if (!cita) return cita;
-  const { tokenCliente: _tc, tokenExpiraEn: _te, ...publica } = cita;
+  const publica = { ...cita };
+  delete publica.tokenCliente;
+  delete publica.tokenExpiraEn;
   return publica;
 }
 
@@ -156,9 +145,7 @@ export class CitasService {
     const [cliente] = await db
       .select({ id: clientes.id, bloqueado: clientes.bloqueado })
       .from(clientes)
-      .where(
-        and(eq(clientes.id, clienteId), eq(clientes.tenantId, tenantId)),
-      );
+      .where(and(eq(clientes.id, clienteId), eq(clientes.tenantId, tenantId)));
     if (!cliente) {
       throw new NotFoundException('Cliente no encontrado.');
     }
@@ -353,10 +340,12 @@ export class CitasService {
 
     const cliente =
       clientePreloaded ??
-      (await db
-        .select({ bloqueado: clientes.bloqueado })
-        .from(clientes)
-        .where(eq(clientes.id, clienteId)))[0];
+      (
+        await db
+          .select({ bloqueado: clientes.bloqueado })
+          .from(clientes)
+          .where(eq(clientes.id, clienteId))
+      )[0];
     if (cliente?.bloqueado) {
       throw new ForbiddenException(
         'No fue posible completar la reserva. Por favor contacta directamente al negocio.',

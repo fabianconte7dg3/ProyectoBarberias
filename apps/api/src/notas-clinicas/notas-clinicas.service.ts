@@ -97,7 +97,7 @@ export class NotasClinicasService {
   async findMisNotas(userId: string) {
     const db = TenantContext.getDb();
 
-    return db.query.notasClinicas.findMany({
+    return await db.query.notasClinicas.findMany({
       where: eq(schema.notasClinicas.empleadoId, userId),
       orderBy: [desc(schema.notasClinicas.createdAt)],
       with: {

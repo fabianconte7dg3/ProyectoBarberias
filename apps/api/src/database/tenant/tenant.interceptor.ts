@@ -60,7 +60,7 @@ export class TenantInterceptor implements NestInterceptor {
           .then(resolve)
           .catch((err) => {
             console.error('Interceptor caught error:', err, 'Code:', err?.code);
-            reject(err);
+            reject(err instanceof Error ? err : new Error(String(err)));
           });
       }),
     ).pipe(switchMap((result) => from(Promise.resolve(result))));

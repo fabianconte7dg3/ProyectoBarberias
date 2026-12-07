@@ -28,12 +28,8 @@ function extractBearerToken(authHeader: unknown): string | undefined {
 }
 
 function safeCompareSecret(provided: string, expected: string): boolean {
-  const providedDigest = createHash('sha256')
-    .update(provided, 'utf8')
-    .digest();
-  const expectedDigest = createHash('sha256')
-    .update(expected, 'utf8')
-    .digest();
+  const providedDigest = createHash('sha256').update(provided, 'utf8').digest();
+  const expectedDigest = createHash('sha256').update(expected, 'utf8').digest();
   return timingSafeEqual(providedDigest, expectedDigest);
 }
 

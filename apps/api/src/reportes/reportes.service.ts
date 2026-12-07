@@ -1,17 +1,14 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
 import {
-  citas,
   transacciones,
   usuarios,
   clientes,
-  servicios,
   productos,
-  detallesTransaccion,
   pacientes,
   notasClinicas,
 } from '../database/schema';
-import { and, eq, gte, lte, desc, sql, inArray, count } from 'drizzle-orm';
+import { and, eq, gte, lte, desc, inArray, count } from 'drizzle-orm';
 import { differenceInDays } from 'date-fns';
 import {
   formatDiaMesCortoPanama,

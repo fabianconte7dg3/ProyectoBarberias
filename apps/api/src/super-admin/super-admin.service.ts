@@ -3,7 +3,6 @@ import {
   Inject,
   UnauthorizedException,
   NotFoundException,
-  ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -308,7 +307,7 @@ FECHA: ${new Date().toISOString()}
     let payload: any;
     try {
       payload = this.jwtService.verify(tempToken);
-    } catch (err) {
+    } catch {
       throw new UnauthorizedException(
         'El token temporal de autenticación ha expirado. Inicia sesión nuevamente.',
       );

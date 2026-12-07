@@ -19,41 +19,47 @@ export class DgiService {
    * Simula la emisión de una factura electrónica ante la DGI.
    * Al ser asíncrono, no bloquea el flujo de cobro principal.
    */
-  async emitirFacturaAsync(
+  emitirFacturaAsync(
     tenantId: string,
     transaccionId: string,
     monto: string,
     rucCliente?: string | null,
     nombreCliente?: string | null,
   ): Promise<void> {
+    void rucCliente;
+    void nombreCliente;
     this.logger.log(
       `[DGI] Emitiendo factura para tenant ${tenantId}, Tx: ${transaccionId}, Monto: ${monto}`,
     );
 
     // Simulamos retardo de red
-    setTimeout(async () => {
-      try {
-        await runInTenantScope(this.db, tenantId, async (tx) => {
-          const numeroFacturaDgi = `DGI-${crypto.randomUUID().split('-')[0].toUpperCase()}`;
+    setTimeout(() => {
+      void (async () => {
+        try {
+          await runInTenantScope(this.db, tenantId, async (tx) => {
+            const numeroFacturaDgi = `DGI-${crypto.randomUUID().split('-')[0].toUpperCase()}`;
 
-          await tx
-            .update(transacciones)
-            .set({
-              estadoDgi: 'emitida',
-              numeroFacturaDgi,
-            })
-            .where(eq(transacciones.id, transaccionId));
+            await tx
+              .update(transacciones)
+              .set({
+                estadoDgi: 'emitida',
+                numeroFacturaDgi,
+              })
+              .where(eq(transacciones.id, transaccionId));
 
-          this.logger.log(
-            `[DGI] Factura emitida exitosamente para Tx: ${transaccionId}. Factura: ${numeroFacturaDgi}`,
+            this.logger.log(
+              `[DGI] Factura emitida exitosamente para Tx: ${transaccionId}. Factura: ${numeroFacturaDgi}`,
+            );
+          });
+        } catch (error) {
+          this.logger.error(
+            `[DGI] Error emitiendo factura para Tx: ${transaccionId}`,
+            error,
           );
-        });
-      } catch (error) {
-        this.logger.error(
-          `[DGI] Error emitiendo factura para Tx: ${transaccionId}`,
-          error,
-        );
-      }
+        }
+      })();
     }, 2000);
+
+    return Promise.resolve();
   }
 }

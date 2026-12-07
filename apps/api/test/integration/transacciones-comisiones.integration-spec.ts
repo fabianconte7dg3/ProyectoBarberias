@@ -116,7 +116,9 @@ describe('Cálculo de comisiones en TransaccionesService', () => {
     // (15*0.5) + (10*0.5) = 7.50 + 5.00
     expect(resultado.comisionEmpleado).toBe('12.50');
 
-    const detalles = await runInTenantScope(appDb, tenant.id, async (tx) =>
+    const detalles = await runInTenantScope<
+      (typeof schema.detallesTransaccion.$inferSelect)[]
+    >(appDb, tenant.id, (tx) =>
       tx
         .select()
         .from(schema.detallesTransaccion)
@@ -156,7 +158,9 @@ describe('Cálculo de comisiones en TransaccionesService', () => {
     // empleado: 20*0.5=10.00, empleado2: 10*0.3=3.00 -> 13.00 total
     expect(resultado.comisionEmpleado).toBe('13.00');
 
-    const detalles = await runInTenantScope(appDb, tenant.id, async (tx) =>
+    const detalles = await runInTenantScope<
+      (typeof schema.detallesTransaccion.$inferSelect)[]
+    >(appDb, tenant.id, (tx) =>
       tx
         .select()
         .from(schema.detallesTransaccion)
@@ -194,7 +198,7 @@ describe('Cálculo de comisiones en TransaccionesService', () => {
     expect(r2.idempotent).toBe(true);
     expect(r2.id).toBe(r1.id);
 
-    const filas = await runInTenantScope(appDb, tenant.id, async (tx) =>
+    const filas = await runInTenantScope(appDb, tenant.id, (tx) =>
       tx
         .select()
         .from(schema.transacciones)

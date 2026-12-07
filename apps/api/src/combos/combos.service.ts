@@ -42,9 +42,7 @@ export class CombosService {
         ),
       );
     if (existentes.length !== uniqueIds.length) {
-      throw new NotFoundException(
-        'Uno o más servicios no fueron encontrados.',
-      );
+      throw new NotFoundException('Uno o más servicios no fueron encontrados.');
     }
   }
 
@@ -52,7 +50,7 @@ export class CombosService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    return db.transaction(async (tx: any) => {
+    return await db.transaction(async (tx: any) => {
       await this.validarServiciosDelTenant(tx, tenantId, dto.servicios);
 
       const [nuevoCombo] = await tx
@@ -101,7 +99,7 @@ export class CombosService {
     const tenantId = tenantResult.rows[0]?.id as string;
     if (!tenantId) throw new NotFoundException('Negocio no encontrado');
 
-    return runInTenantScope(this.db, tenantId, async (tx) => {
+    return runInTenantScope(this.db, tenantId, (tx) => {
       return tx.query.combos.findMany({
         where: eq(schema.combos.activo, true),
         orderBy: [asc(schema.combos.nombre)],

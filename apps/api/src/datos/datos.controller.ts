@@ -104,7 +104,7 @@ export class DatosController {
   }
 
   @Get('plantilla')
-  async descargarPlantilla(
+  descargarPlantilla(
     @Query('tipo') tipo: 'clientes' | 'productos',
     @Res() res: Response,
   ) {

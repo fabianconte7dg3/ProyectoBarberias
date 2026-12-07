@@ -8,7 +8,6 @@ import {
   Get,
   Query,
   Req,
-  UnauthorizedException,
   Inject,
   Res,
   HttpStatus,
@@ -22,8 +21,7 @@ import { BloquearTurnoDto } from './dto/bloquear-turno.dto';
 import { UpdateEstadoCitaDto } from './dto/update-estado.dto';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Public } from '../common/decorators/public.decorator';
-import { eq, and, gt, sql } from 'drizzle-orm';
-import { citas, barberias } from '../database/schema';
+import { sql } from 'drizzle-orm';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../database/schema';
