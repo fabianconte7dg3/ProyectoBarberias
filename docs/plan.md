@@ -1339,3 +1339,16 @@ Reemplaza la dirección de `05-diseno-y-ux/Plan_Rediseno_Visual_Stitch.md`. Regl
 - [x] `/[slug]` lleva a la reserva; paginas de no encontrado y de error; titulo con el nombre del negocio
 - [x] Editar combos; lista de clientes por tramos; refresco en vivo de bloqueos de varios dias
 - [x] Limites de peticiones por IP real detras del proxy y validacion de rutas
+
+## Fase 15 — Carnet de salud de la mascota (veterinaria) ✅ Completo
+
+Basado en el carnet de papel que entregan las veterinarias. Solo aplica a la industria `veterinaria`.
+Las notas de consulta (diagnóstico y tratamiento) mantienen sus permisos actuales.
+
+- [x] Datos: tabla de registros de salud (vacuna, desparasitación, control) y enlace privado del carnet (migración 0027)
+- [x] API: ficha de la mascota, registros con lote, peso en libras, temperatura y próxima dosis; los registros se anulan, no se borran
+- [x] Sección "Pacientes": búsqueda y ficha de consulta para registrar vacunas, desparasitación y peso, con acceso desde Mi turno
+- [x] Próximas dosis: lista de vencidas y por vencer en 30 días, con mensaje de WhatsApp manual
+- [x] Carnet para el dueño: enlace privado e imprimible que la veterinaria puede entregar y revocar
+
+Fuera de alcance por ahora: avisos automáticos por WhatsApp (requieren plantillas aprobadas por Meta).
