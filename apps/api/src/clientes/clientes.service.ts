@@ -9,6 +9,28 @@ import { eq, or, ilike, asc, desc } from 'drizzle-orm';
 import { CreateClienteDto } from './dto/create-cliente.dto';
 import { UpdateClienteDto } from './dto/update-cliente.dto';
 
+const CITA_HISTORIAL_COLUMNS = {
+  id: true,
+  tenantId: true,
+  clienteId: true,
+  empleadoId: true,
+  servicioId: true,
+  comboId: true,
+  pacienteId: true,
+  grupoReservaId: true,
+  inicioEstimado: true,
+  finEstimado: true,
+  inicioReal: true,
+  finReal: true,
+  origen: true,
+  estado: true,
+  idempotencyKey: true,
+  notas: true,
+  confirmada: true,
+  confirmacionSolicitadaEn: true,
+  createdAt: true,
+} as const;
+
 @Injectable()
 export class ClientesService {
   async create(dto: CreateClienteDto) {
@@ -38,6 +60,38 @@ export class ClientesService {
         throw new ConflictException(
           `Ya existe un cliente con el teléfono ${dto.telefonoWhatsapp}.`,
         );
+      }
+      throw error;
+    }
+  }
+
+  async findIdByTelefonoExacto(
+    telefonoWhatsapp: string,
+  ): Promise<{ id: string } | undefined> {
+    const db = TenantContext.getDb();
+    return db.query.clientes.findFirst({
+      where: eq(schema.clientes.telefonoWhatsapp, telefonoWhatsapp),
+      columns: { id: true },
+    });
+  }
+
+  async findOrCreatePublico(dto: CreateClienteDto): Promise<{ id: string }> {
+    const existente = await this.findIdByTelefonoExacto(dto.telefonoWhatsapp);
+    if (existente) {
+      return { id: existente.id };
+    }
+
+    try {
+      const nuevo = await this.create(dto);
+      return { id: nuevo.id };
+    } catch (error: any) {
+      if (error instanceof ConflictException) {
+        const concurrente = await this.findIdByTelefonoExacto(
+          dto.telefonoWhatsapp,
+        );
+        if (concurrente) {
+          return { id: concurrente.id };
+        }
       }
       throw error;
     }
@@ -97,9 +151,10 @@ export class ClientesService {
     await this.findOne(id);
     const db = TenantContext.getDb();
 
-    return db.query.citas.findMany({
+    const historial = await db.query.citas.findMany({
       where: eq(schema.citas.clienteId, id),
       orderBy: [desc(schema.citas.inicioEstimado)],
+      columns: CITA_HISTORIAL_COLUMNS,
       with: {
         empleado: { columns: { nombreCompleto: true } },
         servicio: { columns: { nombre: true } },
@@ -107,6 +162,10 @@ export class ClientesService {
         transaccion: { columns: { totalFacturado: true, metodoPago: true } },
       },
     });
+
+    return historial.map(
+      ({ tokenCliente: _tc, tokenExpiraEn: _te, ...cita }: any) => cita,
+    );
   }
 
   async update(id: string, dto: UpdateClienteDto) {

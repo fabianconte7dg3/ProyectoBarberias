@@ -33,7 +33,7 @@ export class ClientesController {
   async createPublico(
     @Body() dto: CreateClienteDto,
     @Headers('x-tenant-slug') tenantSlug: string,
-  ) {
+  ): Promise<{ id: string }> {
     const slug = tenantSlug || 'barberia-demo';
     const tenantResult = await this.db.execute(
       sql`SELECT id FROM auth_get_tenant_by_slug(${slug})`,
@@ -42,17 +42,8 @@ export class ClientesController {
     if (!tenantId) throw new NotFoundException('Negocio no encontrado');
 
     return runInTenantScope(this.db, tenantId, async () => {
-      try {
-        return await this.clientesService.create(dto);
-      } catch (err: any) {
-        const clientes = await this.clientesService.findAll(
-          dto.telefonoWhatsapp,
-        );
-        if (clientes && clientes.length > 0) {
-          return clientes[0];
-        }
-        throw err;
-      }
+      const cliente = await this.clientesService.findOrCreatePublico(dto);
+      return { id: cliente.id };
     });
   }
 
