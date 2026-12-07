@@ -27,6 +27,14 @@ jobs:
         working-directory: apps/api
         run: npx tsc --noEmit
 
+      - name: Lint
+        working-directory: apps/api
+        run: npx eslint "{src,test}/**/*.ts"
+
+      - name: Unit tests (Jest)
+        working-directory: apps/api
+        run: npm test
+
       # Reutiliza el compose de dev tal cual (no `services:` nativo de
       # GitHub Actions) porque bootstrap-test-db.sh hace
       # `docker exec -i volumetrix_postgres ...` con el nombre de
@@ -42,12 +50,6 @@ jobs:
             sleep 2
           done
 
-      # npm test (jest unitario, *.spec.ts) queda fuera de CI a proposito:
-      # 12/13 de los specs boilerplate de `nest generate` estan rotos hoy
-      # (deuda documentada, diferida a Fase 3 en docs/plan.md). Incluirlo
-      # aca dejaria el pipeline rojo desde el primer PR — se corre
-      # test:integration (las 3 suites reales de RLS/idempotencia/
-      # comisiones) en su lugar, que si estan verdes.
       - name: Integration tests (RLS, idempotencia, comisiones)
         working-directory: apps/api
         run: npm run test:integration
@@ -78,6 +80,10 @@ jobs:
       - name: Type-check
         working-directory: apps/web
         run: npx tsc --noEmit
+
+      - name: Lint
+        working-directory: apps/web
+        run: npm run lint
 
       - name: Tests (Vitest)
         working-directory: apps/web
