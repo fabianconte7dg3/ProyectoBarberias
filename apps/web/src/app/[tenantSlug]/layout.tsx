@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
 import { API_URL } from '@/lib/api';
+import { getTenantThemeVars } from '@/lib/color';
 import { TenantProvider, type TenantPublica } from '@/lib/tenant-context';
 
 async function getTenantConfig(slug: string): Promise<TenantPublica | null> {
@@ -26,7 +27,7 @@ export default async function TenantLayout({
   return (
     <div
       className="min-h-screen bg-background text-foreground w-full flex flex-col font-sans"
-      style={{ '--primary': tenant.colorPrimario || '#b0004a' } as React.CSSProperties}
+      style={getTenantThemeVars(tenant.colorPrimario)}
     >
       <TenantProvider tenant={tenant}>{children}</TenantProvider>
     </div>

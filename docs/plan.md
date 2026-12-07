@@ -1309,3 +1309,14 @@ Cerrado después el mismo día: `npm audit` en 0 en ambas apps y eslint sin erro
 - [x] Validar en el login de administrador que el negocio coincida con la ruta solicitada
 - [x] Vincular la sesión del panel administrativo al negocio activo en la URL
 - [x] Añadir pruebas unitarias y de integración para la validación de negocio en sesión y login
+
+## Fase 12 — Rediseño visual "claro y sobrio" (en curso)
+
+Reemplaza la dirección de `05-diseno-y-ux/Plan_Rediseno_Visual_Stitch.md`. Reglas del nuevo sistema en `05-diseno-y-ux/Sistema_Visual.md`. Decisiones: base blanca y gris neutra, un solo color de acento (el del negocio), colores de estado solo para estados; Dashboard y Finanzas se unen en Reportes; Datos se mantiene como sección propia.
+
+- [x] Tanda 0: tokens, color del negocio con contraste y componentes base en `components/ui`
+- [ ] Tanda 1: reserva pública y confirmación de cita
+- [ ] Tanda 2: navegación del panel, acceso, activación y Mi Silla
+- [ ] Tanda 3: agenda y ventanas de cita, cobro y venta
+- [ ] Tanda 4: clientes, servicios, productos, equipo, caja, configuración, datos, historial y Reportes
+- [ ] Tanda 5: Super Admin
