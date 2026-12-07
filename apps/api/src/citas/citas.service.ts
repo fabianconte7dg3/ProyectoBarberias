@@ -44,7 +44,12 @@ import { Queue } from 'bullmq';
 import { CombosService } from '../combos/combos.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AGENDA_ACTUALIZADA } from '../common/events/agenda-actualizada.event';
-import { format } from 'date-fns';
+import {
+  formatFechaPanama,
+  inicioDiaPanama,
+  parseFechaHoraPanama,
+  rangoDiaPanama,
+} from '../common/utils/panama-time.util';
 
 const CITA_PUBLIC_SELECT = {
   id: citas.id,
@@ -93,8 +98,89 @@ export class CitasService {
     this.eventEmitter.emit(AGENDA_ACTUALIZADA, {
       tenantId,
       empleadoId,
-      fecha: format(fecha, 'yyyy-MM-dd'),
+      fecha: formatFechaPanama(fecha),
     });
+  }
+
+  private static readonly TOLERANCIA_PUBLICA_MS = 5 * 60 * 1000;
+
+  /**
+   * Valida que la cita no sea en el pasado según el canal:
+   * - Pública: inicio >= ahora - 5 min de tolerancia.
+   * - Interna (staff): inicio >= 00:00 del mismo día en Panamá (UTC-5), con
+   *   tolerancia de 5 min si el modal se abrió justo antes de medianoche.
+   *   QuickWalkInModal construye `new Date(yyyy, m - 1, d, hh, mm).toISOString()`.
+   */
+  private validarFechaInicioCita(
+    inicio: Date,
+    esPublica: boolean,
+    ahora: Date = new Date(),
+  ) {
+    const inicioMs = inicio.getTime();
+    if (Number.isNaN(inicioMs)) {
+      throw new BadRequestException(
+        'La fecha de inicio de la cita es inválida.',
+      );
+    }
+
+    const ahoraMs = ahora.getTime();
+    if (esPublica) {
+      if (inicioMs < ahoraMs - CitasService.TOLERANCIA_PUBLICA_MS) {
+        throw new BadRequestException(
+          'No se pueden agendar citas en el pasado.',
+        );
+      }
+      return;
+    }
+
+    const inicioDiaPanamaMs = inicioDiaPanama(ahora).getTime();
+    const limiteInternoMs = Math.min(
+      inicioDiaPanamaMs,
+      ahoraMs - CitasService.TOLERANCIA_PUBLICA_MS,
+    );
+
+    if (inicioMs < limiteInternoMs) {
+      throw new BadRequestException(
+        'No se pueden agendar citas en días pasados.',
+      );
+    }
+  }
+
+  private async validarClienteDelTenant(
+    db: any,
+    tenantId: string,
+    clienteId?: string,
+  ): Promise<{ id: string; bloqueado: boolean } | null> {
+    if (!clienteId) return null;
+
+    const [cliente] = await db
+      .select({ id: clientes.id, bloqueado: clientes.bloqueado })
+      .from(clientes)
+      .where(
+        and(eq(clientes.id, clienteId), eq(clientes.tenantId, tenantId)),
+      );
+    if (!cliente) {
+      throw new NotFoundException('Cliente no encontrado.');
+    }
+    return cliente;
+  }
+
+  private async validarPacienteDelTenant(
+    db: any,
+    tenantId: string,
+    pacienteId?: string,
+  ) {
+    if (!pacienteId) return;
+
+    const [paciente] = await db
+      .select({ id: pacientes.id })
+      .from(pacientes)
+      .where(
+        and(eq(pacientes.id, pacienteId), eq(pacientes.tenantId, tenantId)),
+      );
+    if (!paciente) {
+      throw new NotFoundException('Paciente no encontrado.');
+    }
   }
 
   /**
@@ -105,6 +191,7 @@ export class CitasService {
    */
   private async resolverDuracionMinutos(
     db: any,
+    tenantId: string,
     data: Pick<CreateCitaDto, 'servicioId' | 'comboId'>,
   ): Promise<number> {
     if (data.servicioId && data.comboId) {
@@ -126,7 +213,12 @@ export class CitasService {
       const [servicio] = await db
         .select()
         .from(servicios)
-        .where(eq(servicios.id, data.servicioId));
+        .where(
+          and(
+            eq(servicios.id, data.servicioId),
+            eq(servicios.tenantId, tenantId),
+          ),
+        );
       if (!servicio) throw new NotFoundException('Servicio no encontrado');
       return servicio.duracionMinutos;
     }
@@ -143,16 +235,32 @@ export class CitasService {
    */
   private async resolverEmpleadoId(
     db: any,
+    tenantId: string,
     empleadoId: string | undefined,
     inicio: Date,
     fin: Date,
   ): Promise<string> {
-    if (empleadoId) return empleadoId;
+    if (empleadoId) {
+      const [empleado] = await db
+        .select({ id: usuarios.id })
+        .from(usuarios)
+        .where(
+          and(
+            eq(usuarios.id, empleadoId),
+            eq(usuarios.tenantId, tenantId),
+            eq(usuarios.activo, true),
+          ),
+        );
+      if (!empleado) {
+        throw new NotFoundException('Empleado no encontrado o inactivo.');
+      }
+      return empleado.id;
+    }
 
     const staff = await db
       .select({ id: usuarios.id })
       .from(usuarios)
-      .where(eq(usuarios.activo, true));
+      .where(and(eq(usuarios.tenantId, tenantId), eq(usuarios.activo, true)));
 
     if (staff.length === 0)
       throw new NotFoundException(
@@ -236,13 +344,19 @@ export class CitasService {
    * citas manuales ya tiene contexto real del cliente frente a él — ver
    * Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §3 y §4).
    */
-  private async validarReglasAntiAbusoPublicas(db: any, clienteId?: string) {
+  private async validarReglasAntiAbusoPublicas(
+    db: any,
+    clienteId?: string,
+    clientePreloaded?: { id: string; bloqueado: boolean } | null,
+  ) {
     if (!clienteId) return;
 
-    const [cliente] = await db
-      .select({ bloqueado: clientes.bloqueado })
-      .from(clientes)
-      .where(eq(clientes.id, clienteId));
+    const cliente =
+      clientePreloaded ??
+      (await db
+        .select({ bloqueado: clientes.bloqueado })
+        .from(clientes)
+        .where(eq(clientes.id, clienteId)))[0];
     if (cliente?.bloqueado) {
       throw new ForbiddenException(
         'No fue posible completar la reserva. Por favor contacta directamente al negocio.',
@@ -281,15 +395,28 @@ export class CitasService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    if (esPublica) {
-      await this.validarReglasAntiAbusoPublicas(db, data.clienteId);
-    }
+    const inicio = parseFechaHoraPanama(data.inicioEstimado);
+    this.validarFechaInicioCita(inicio, esPublica);
 
-    const duracionMinutos = await this.resolverDuracionMinutos(db, data);
-    const inicio = new Date(data.inicioEstimado);
+    const cliente = await this.validarClienteDelTenant(
+      db,
+      tenantId,
+      data.clienteId,
+    );
+    if (esPublica) {
+      await this.validarReglasAntiAbusoPublicas(db, data.clienteId, cliente);
+    }
+    await this.validarPacienteDelTenant(db, tenantId, data.pacienteId);
+
+    const duracionMinutos = await this.resolverDuracionMinutos(
+      db,
+      tenantId,
+      data,
+    );
     const fin = new Date(inicio.getTime() + duracionMinutos * 60000);
     const resolvedEmpleadoId = await this.resolverEmpleadoId(
       db,
+      tenantId,
       data.empleadoId,
       inicio,
       fin,
@@ -436,13 +563,32 @@ export class CitasService {
     const tenantId = TenantContext.getTenantId();
     const grupoReservaId = crypto.randomUUID();
 
-    if (esPublica) {
-      const clienteIdsUnicos = [
-        ...new Set(data.citas.map((c) => c.clienteId).filter(Boolean)),
-      ];
-      for (const clienteId of clienteIdsUnicos) {
-        await this.validarReglasAntiAbusoPublicas(db, clienteId);
+    for (const citaData of data.citas) {
+      this.validarFechaInicioCita(
+        parseFechaHoraPanama(citaData.inicioEstimado),
+        esPublica,
+      );
+    }
+
+    const clienteIdsUnicos = [
+      ...new Set(data.citas.map((c) => c.clienteId).filter(Boolean)),
+    ];
+    for (const clienteId of clienteIdsUnicos) {
+      const cliente = await this.validarClienteDelTenant(
+        db,
+        tenantId,
+        clienteId,
+      );
+      if (esPublica) {
+        await this.validarReglasAntiAbusoPublicas(db, clienteId, cliente);
       }
+    }
+
+    const pacienteIdsUnicos = [
+      ...new Set(data.citas.map((c) => c.pacienteId).filter(Boolean)),
+    ];
+    for (const pacienteId of pacienteIdsUnicos) {
+      await this.validarPacienteDelTenant(db, tenantId, pacienteId);
     }
 
     const { horasAntesConfirmacion, industria } =
@@ -480,12 +626,14 @@ export class CitasService {
           const citaData = data.citas[i];
           const duracionMinutos = await this.resolverDuracionMinutos(
             tx,
+            tenantId,
             citaData,
           );
-          const inicio = new Date(citaData.inicioEstimado);
+          const inicio = parseFechaHoraPanama(citaData.inicioEstimado);
           const fin = new Date(inicio.getTime() + duracionMinutos * 60000);
           const resolvedEmpleadoId = await this.resolverEmpleadoId(
             tx,
+            tenantId,
             citaData.empleadoId,
             inicio,
             fin,
@@ -569,19 +717,54 @@ export class CitasService {
   /**
    * Bloqueo optimista (3 minutos).
    */
-  async bloquearTurno(data: BloquearTurnoDto) {
-    // Es public, usamos SECURITY DEFINER para buscar el tenant del empleado
-    const result = await this.db.execute(
-      sql`SELECT get_tenant_for_usuario(${data.empleadoId}) as tenant_id`,
-    );
-    const tenantId = result.rows[0]?.tenant_id as string | undefined;
-    if (!tenantId)
-      throw new NotFoundException('Empleado no encontrado o inactivo');
+  async bloquearTurno(data: BloquearTurnoDto, tenantSlug?: string) {
+    const inicio = parseFechaHoraPanama(data.inicio);
+    const fin = parseFechaHoraPanama(data.fin);
+    if (
+      Number.isNaN(inicio.getTime()) ||
+      Number.isNaN(fin.getTime()) ||
+      inicio >= fin
+    ) {
+      throw new BadRequestException(
+        'La fecha/hora de inicio del bloqueo debe ser anterior a la de fin.',
+      );
+    }
+
+    let tenantId: string | undefined;
+    if (tenantSlug) {
+      const tenantResult = await this.db.execute(
+        sql`SELECT id FROM auth_get_tenant_by_slug(${tenantSlug})`,
+      );
+      tenantId = tenantResult.rows[0]?.id as string | undefined;
+      if (!tenantId) throw new NotFoundException('Negocio no encontrado');
+    } else {
+      // Es public, usamos SECURITY DEFINER para buscar el tenant del empleado
+      const result = await this.db.execute(
+        sql`SELECT get_tenant_for_usuario(${data.empleadoId}) as tenant_id`,
+      );
+      tenantId = result.rows[0]?.tenant_id as string | undefined;
+      if (!tenantId)
+        throw new NotFoundException('Empleado no encontrado o inactivo');
+    }
 
     const expiraEn = new Date(Date.now() + 3 * 60000); // +3 minutos
 
     // Usamos runInTenantScope para aplicar RLS
     return await runInTenantScope(this.db, tenantId, async (tx) => {
+      const [empleado] = await tx
+        .select({ id: usuarios.id })
+        .from(usuarios)
+        .where(
+          and(
+            eq(usuarios.id, data.empleadoId),
+            eq(usuarios.tenantId, tenantId),
+            eq(usuarios.activo, true),
+          ),
+        );
+      if (!empleado) {
+        throw new NotFoundException('Empleado no encontrado o inactivo');
+      }
+
       // Cleanup oportunista
       tx.delete(bloqueosTemporales)
         .where(lte(bloqueosTemporales.expiraEn, new Date()))
@@ -596,8 +779,8 @@ export class CitasService {
           .values({
             tenantId: tenantId,
             empleadoId: data.empleadoId,
-            inicio: new Date(data.inicio),
-            fin: new Date(data.fin),
+            inicio,
+            fin,
             tipo: 'lock_reserva',
             origen: 'sistema',
             notas: data.notas,
@@ -605,11 +788,7 @@ export class CitasService {
           })
           .returning();
 
-        this.emitirAgendaActualizada(
-          tenantId,
-          data.empleadoId,
-          new Date(data.inicio),
-        );
+        this.emitirAgendaActualizada(tenantId, data.empleadoId, inicio);
         return bloqueo;
       } catch (error: any) {
         const code = error.code || error.cause?.code;
@@ -637,24 +816,8 @@ export class CitasService {
   }) {
     const db = TenantContext.getDb();
 
-    // Normalizar fecha (por defecto hoy)
-    const targetDate = fechaStr ? new Date(fechaStr + 'T00:00:00') : new Date();
-    const inicioDia = new Date(
-      targetDate.getFullYear(),
-      targetDate.getMonth(),
-      targetDate.getDate(),
-      0,
-      0,
-      0,
-    );
-    const finDia = new Date(
-      targetDate.getFullYear(),
-      targetDate.getMonth(),
-      targetDate.getDate(),
-      23,
-      59,
-      59,
-    );
+    // Normalizar fecha en zona horaria de Panamá (por defecto hoy)
+    const { inicioDia, finDia } = rangoDiaPanama(fechaStr);
 
     const conditions = [
       gte(citas.inicioEstimado, inicioDia),

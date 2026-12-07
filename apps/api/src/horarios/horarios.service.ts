@@ -7,7 +7,17 @@ import {
 } from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
 import * as schema from '../database/schema';
-import { eq, and, gt, or, isNull, asc, lte, sql, desc } from 'drizzle-orm';
+import {
+  eq,
+  and,
+  gt,
+  lt,
+  or,
+  isNull,
+  asc,
+  sql,
+  desc,
+} from 'drizzle-orm';
 import {
   UpsertHorarioSemanalDto,
   DiaHorarioDto,
@@ -21,7 +31,11 @@ import {
   AGENDA_ACTUALIZADA,
   AgendaActualizadaPayload,
 } from '../common/events/agenda-actualizada.event';
-import { format } from 'date-fns';
+import {
+  formatFechaPanama,
+  inicioDiaPanama,
+  parseFechaHoraPanama,
+} from '../common/utils/panama-time.util';
 import { Observable, fromEvent, interval, merge } from 'rxjs';
 import { filter, map } from 'rxjs/operators';
 
@@ -70,9 +84,31 @@ export class HorariosService {
     }
   }
 
+  private async validarEmpleadoActivoDelTenant(
+    db: any,
+    tenantId: string,
+    empleadoId: string,
+  ) {
+    const [empleado] = await db
+      .select({ id: schema.usuarios.id })
+      .from(schema.usuarios)
+      .where(
+        and(
+          eq(schema.usuarios.id, empleadoId),
+          eq(schema.usuarios.tenantId, tenantId),
+          eq(schema.usuarios.activo, true),
+        ),
+      );
+    if (!empleado) {
+      throw new NotFoundException('Empleado no encontrado o inactivo.');
+    }
+  }
+
   async setHorarioSemanal(empleadoId: string, dto: UpsertHorarioSemanalDto) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
+
+    await this.validarEmpleadoActivoDelTenant(db, tenantId, empleadoId);
 
     // 1. Validar reglas de negocio para todos los días
     dto.dias.forEach((dia) => this.validateDia(dia));
@@ -122,10 +158,16 @@ export class HorariosService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    const inicio = new Date(dto.inicio);
-    const fin = new Date(dto.fin);
+    await this.validarEmpleadoActivoDelTenant(db, tenantId, dto.empleadoId);
 
-    if (inicio >= fin) {
+    const inicio = parseFechaHoraPanama(dto.inicio);
+    const fin = parseFechaHoraPanama(dto.fin);
+
+    if (
+      Number.isNaN(inicio.getTime()) ||
+      Number.isNaN(fin.getTime()) ||
+      inicio >= fin
+    ) {
       throw new BadRequestException(
         'La fecha/hora de inicio del bloqueo debe ser anterior a la de fin.',
       );
@@ -148,7 +190,7 @@ export class HorariosService {
     this.eventEmitter.emit(AGENDA_ACTUALIZADA, {
       tenantId,
       empleadoId: dto.empleadoId,
-      fecha: format(inicio, 'yyyy-MM-dd'),
+      fecha: formatFechaPanama(inicio),
     } satisfies AgendaActualizadaPayload);
 
     return bloqueo;
@@ -235,16 +277,15 @@ export class HorariosService {
         };
       }
 
-      // Buscar citas del día
-      const inicioDia = new Date(fechaDate);
-      const finDia = new Date(fechaDate);
-      finDia.setUTCDate(finDia.getUTCDate() + 1);
+      // Buscar citas del día en hora local de Panamá (UTC-5)
+      const inicioDia = inicioDiaPanama(fechaYYYYMMDD);
+      const finDia = new Date(inicioDia.getTime() + 24 * 60 * 60 * 1000);
 
       const citasHoy = await db.query.citas.findMany({
         where: and(
           eq(schema.citas.empleadoId, empleadoId),
           gt(schema.citas.finEstimado, inicioDia),
-          lte(schema.citas.inicioEstimado, finDia),
+          lt(schema.citas.inicioEstimado, finDia),
           or(
             eq(schema.citas.estado, 'programada'),
             eq(schema.citas.estado, 'en_curso'),
@@ -258,7 +299,7 @@ export class HorariosService {
         where: and(
           eq(schema.bloqueosTemporales.empleadoId, empleadoId),
           gt(schema.bloqueosTemporales.fin, inicioDia),
-          lte(schema.bloqueosTemporales.inicio, finDia),
+          lt(schema.bloqueosTemporales.inicio, finDia),
           or(
             gt(schema.bloqueosTemporales.expiraEn, new Date()),
             isNull(schema.bloqueosTemporales.expiraEn),

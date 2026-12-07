@@ -166,8 +166,11 @@ export class CitasController {
 
   @Public() // Los clientes bloquean temporalmente desde la web sin auth
   @Post('bloquear')
-  async bloquearTurno(@Body() data: BloquearTurnoDto) {
-    return this.citasService.bloquearTurno(data);
+  async bloquearTurno(
+    @Body() data: BloquearTurnoDto,
+    @Headers('x-tenant-slug') tenantSlug?: string,
+  ) {
+    return this.citasService.bloquearTurno(data, tenantSlug);
   }
 
   @Roles('admin', 'recepcion', 'empleado')
