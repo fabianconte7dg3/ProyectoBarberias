@@ -16,9 +16,11 @@ export interface BookingState {
   duracionMinutos?: number;
   fecha?: string; // YYYY-MM-DD
   hora?: string; // HH:mm
+  ultimaReservaPacienteNombre?: string | null;
   setServicioYEmpleado: (servicioId: string, empleadoId: string | null, duracionMinutos: number, itemNombre: string, itemPrecio: string, empleadoNombre: string | null) => void;
   setComboYEmpleado: (comboId: string, empleadoId: string | null, duracionMinutos: number, itemNombre: string, itemPrecio: string, empleadoNombre: string | null) => void;
   setFechaYHora: (fecha: string, hora: string) => void;
+  setUltimaReservaPacienteNombre: (nombre: string | null) => void;
   reset: () => void;
 }
 
@@ -34,12 +36,14 @@ export const useBookingStore = create<BookingState>()(
       duracionMinutos: undefined,
       fecha: undefined,
       hora: undefined,
+      ultimaReservaPacienteNombre: undefined,
 
       setServicioYEmpleado: (servicioId, empleadoId, duracionMinutos, itemNombre, itemPrecio, empleadoNombre) =>
-        set({ servicioId, comboId: undefined, empleadoId, duracionMinutos, itemNombre, itemPrecio, empleadoNombre }),
+        set({ servicioId, comboId: undefined, empleadoId, duracionMinutos, itemNombre, itemPrecio, empleadoNombre, ultimaReservaPacienteNombre: undefined }),
       setComboYEmpleado: (comboId, empleadoId, duracionMinutos, itemNombre, itemPrecio, empleadoNombre) =>
-        set({ comboId, servicioId: undefined, empleadoId, duracionMinutos, itemNombre, itemPrecio, empleadoNombre }),
+        set({ comboId, servicioId: undefined, empleadoId, duracionMinutos, itemNombre, itemPrecio, empleadoNombre, ultimaReservaPacienteNombre: undefined }),
       setFechaYHora: (fecha, hora) => set({ fecha, hora }),
+      setUltimaReservaPacienteNombre: (ultimaReservaPacienteNombre) => set({ ultimaReservaPacienteNombre }),
       reset: () => set({ servicioId: undefined, comboId: undefined, empleadoId: undefined, itemNombre: undefined, itemPrecio: undefined, empleadoNombre: undefined, duracionMinutos: undefined, fecha: undefined, hora: undefined })
     }),
     {

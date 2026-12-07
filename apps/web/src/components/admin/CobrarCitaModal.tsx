@@ -292,7 +292,7 @@ export function CobrarCitaModal({
           <DialogDescription>
             {esGrupal
               ? `Cobro grupal de ${citasParaCobrar.length} citas en una sola transacción.`
-              : `${cita.clienteNombre} · ${cita.comboNombre || cita.servicioNombre}`}
+              : `${cita.clienteNombre}${cita.pacienteNombre ? ` · ${cita.pacienteNombre}` : ''} · ${cita.comboNombre || cita.servicioNombre}`}
           </DialogDescription>
         </DialogHeader>
 
@@ -334,6 +334,16 @@ export function CobrarCitaModal({
                     {cita.clienteNombre}
                   </span>
                 </div>
+                {cita.pacienteNombre && (
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="text-muted-foreground">
+                      {industria === 'veterinaria' ? 'Mascota' : 'Paciente'}
+                    </span>
+                    <span className="font-medium text-foreground text-right truncate">
+                      {cita.pacienteNombre}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center gap-2">
                   <span className="text-muted-foreground">{terminologiaEmpleado}</span>
                   <span className="font-medium text-foreground text-right truncate">

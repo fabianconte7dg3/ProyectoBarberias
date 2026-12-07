@@ -65,6 +65,8 @@ export type ReservaFechaHoraState = z.infer<typeof reservaFechaHoraSchema>;
 export const MAX_NOMBRE_CLIENTE = 255; // Coincide con CreateClienteDto.nombreCompleto (@MaxLength(255))
 export const MAX_TELEFONO_CLIENTE = 30; // Coincide con CreateClienteDto.telefonoWhatsapp (@MaxLength(30))
 export const MAX_MOTIVO_CITA = 2000; // Coincide con CreateCitaDto.notas (@MaxLength(2000))
+export const MAX_NOMBRE_PACIENTE = 100; // Coincide con CreateCitaDto.pacienteNombre (@MaxLength(100))
+export const MAX_ESPECIE_PACIENTE = 60; // Coincide con CreateCitaDto.pacienteEspecie (@MaxLength(60))
 
 // Zod Schema para la validación final del cliente (Formulario Express)
 export const reservaClienteSchema = z.object({

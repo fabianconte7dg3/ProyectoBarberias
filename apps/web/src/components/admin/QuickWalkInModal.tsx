@@ -58,6 +58,9 @@ interface Acompanante {
   notas: string;
 }
 
+// Coherente con @ArrayMaxSize(10) en CreateCitasGrupalesDto (1 titular + hasta 9 acompañantes).
+export const MAX_ACOMPANANTES_POR_GRUPO = 9;
+
 interface QuickWalkInModalProps {
   onClose: () => void;
   onSuccess: () => void;
@@ -148,10 +151,13 @@ export function QuickWalkInModal({
   };
 
   const handleAddAcompanante = () => {
-    setAcompanantes((prev) => [
-      ...prev,
-      { pacienteId: '', servicioId: servicios[0]?.id || '', empleadoId, notas: '' },
-    ]);
+    setAcompanantes((prev) => {
+      if (prev.length >= MAX_ACOMPANANTES_POR_GRUPO) return prev;
+      return [
+        ...prev,
+        { pacienteId: '', servicioId: servicios[0]?.id || '', empleadoId, notas: '' },
+      ];
+    });
   };
 
   const handleRemoveAcompanante = (idx: number) => {
@@ -395,6 +401,7 @@ export function QuickWalkInModal({
                   variant="link"
                   size="sm"
                   onClick={handleAddAcompanante}
+                  disabled={acompanantes.length >= MAX_ACOMPANANTES_POR_GRUPO}
                   className="h-auto min-h-0 px-0 py-1 text-xs"
                 >
                   + Agregar acompañante

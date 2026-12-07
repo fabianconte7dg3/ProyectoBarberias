@@ -113,4 +113,55 @@ describe('CitaCard (terminología por industria)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Opciones de cita' }));
     expect(screen.getByRole('menuitem', { name: 'Pasar a silla' })).toBeTruthy();
   });
+
+  it('oculta las acciones de cambio de estado y cancelación cuando la cita ya está completada', () => {
+    render(
+      <TenantProvider tenant={baseTenant}>
+        <CitaCard
+          cita={makeCita('completada')}
+          onStatusChange={vi.fn()}
+          onCobrarClick={vi.fn()}
+          canEdit
+        />
+      </TenantProvider>,
+    );
+
+    expect(screen.getByText('Completada')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Opciones de cita' })).toBeNull();
+    expect(screen.queryByRole('menuitem')).toBeNull();
+  });
+
+  it('muestra el nombre del paciente/mascota en vista parrilla y en vista lista', () => {
+    const citaConMascota: CitaAgenda = {
+      ...makeCita('programada'),
+      pacienteId: 'pac-1',
+      pacienteNombre: 'Firulais',
+    };
+
+    const { rerender } = render(
+      <TenantProvider tenant={{ ...baseTenant, industria: 'veterinaria' }}>
+        <CitaCard
+          cita={citaConMascota}
+          onStatusChange={vi.fn()}
+          canEdit
+          showEmpleado={false}
+        />
+      </TenantProvider>,
+    );
+
+    expect(screen.getByText(/Firulais/)).toBeTruthy();
+
+    rerender(
+      <TenantProvider tenant={{ ...baseTenant, industria: 'veterinaria' }}>
+        <CitaCard
+          cita={citaConMascota}
+          onStatusChange={vi.fn()}
+          canEdit
+          showEmpleado
+        />
+      </TenantProvider>,
+    );
+
+    expect(screen.getByText(/Firulais/)).toBeTruthy();
+  });
 });

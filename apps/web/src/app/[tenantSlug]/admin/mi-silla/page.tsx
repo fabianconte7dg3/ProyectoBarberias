@@ -115,6 +115,12 @@ export default function MiSillaPage() {
     const estadoAnterior = citas.find((c) => c.id === citaId)?.estado;
     if (!estadoAnterior) return;
 
+    if (nuevoEstado === 'en_curso' && citas.some((c) => c.estado === 'en_curso' && c.id !== citaId)) {
+      setActionError(terminologiaAtencion.reglaUnSoloEnAtencion);
+      setMenuAbierto(null);
+      return;
+    }
+
     setActionError(null);
     setCitas((prev) => prev.map((c) => (c.id === citaId ? { ...c, estado: nuevoEstado } : c)));
     setMenuAbierto(null);
@@ -335,10 +341,15 @@ export default function MiSillaPage() {
               </span>
             </div>
 
+            {enSilla && (
+              <Alert variant="info">{terminologiaAtencion.reglaUnSoloEnAtencion}</Alert>
+            )}
+
             <Card className="divide-y divide-border overflow-visible">
               {pendientes.map((cita, idx) => {
                 const precio = Number(cita.comboPrecio ?? cita.servicioPrecio ?? 0);
                 const esSiguiente = idx === 0 && !enSilla;
+                const bloqueadoPorAtencionEnCurso = Boolean(enSilla);
                 return (
                   <div
                     key={cita.id}
@@ -370,18 +381,21 @@ export default function MiSillaPage() {
                         </Badge>
                       </div>
 
-                      {esSiguiente && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          onClick={() => handleStatusChange(cita.id, 'en_curso')}
-                          aria-label={terminologiaAtencion.iniciarAtencionLabel}
-                          title={terminologiaAtencion.iniciarAtencionLabel}
-                        >
-                          <Play aria-hidden="true" />
-                        </Button>
-                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        disabled={bloqueadoPorAtencionEnCurso}
+                        onClick={() => handleStatusChange(cita.id, 'en_curso')}
+                        aria-label={`${terminologiaAtencion.iniciarAtencionLabel} (${cita.clienteNombre})`}
+                        title={
+                          bloqueadoPorAtencionEnCurso
+                            ? terminologiaAtencion.reglaUnSoloEnAtencion
+                            : terminologiaAtencion.iniciarAtencionLabel
+                        }
+                      >
+                        <Play aria-hidden="true" />
+                      </Button>
 
                       <div className="relative">
                         <Button
@@ -497,6 +511,7 @@ export default function MiSillaPage() {
                     </TableCell>
                     <TableCell label={terminologiaServicio} className="text-muted-foreground">
                       {c.comboNombre || c.servicioNombre}
+                      {c.pacienteNombre ? ` · ${c.pacienteNombre}` : ''}
                     </TableCell>
                     <TableCell label="Hora" className="tabular whitespace-nowrap">
                       {format(new Date(c.inicioEstimado), 'HH:mm')}

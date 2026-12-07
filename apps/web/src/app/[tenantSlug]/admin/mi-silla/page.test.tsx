@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, cleanup, waitFor, fireEvent } from '@testing-library/react';
 import { createJSONStorage } from 'zustand/middleware';
 import MiSillaPage from './page';
 import { TenantProvider, type TenantPublica } from '@/lib/tenant-context';
@@ -286,5 +286,220 @@ describe('MiSillaPage (sin layout)', () => {
     expect(screen.getByRole('heading', { name: 'Mi silla' })).toBeTruthy();
     expect(container.querySelector('.lucide-armchair')).not.toBeNull();
     expect(container.querySelector('.lucide-scissors')).not.toBeNull();
+  });
+
+  it('permite pasar a atención a cualquier cliente en espera (no solo al primero) cuando no hay nadie en atención', async () => {
+    useAdminStore.getState().login(
+      { id: 'v-emp', nombreCompleto: 'Dr. Mateo', rol: 'empleado' },
+      'veterinaria-piloto',
+    );
+
+    const now = Date.now();
+    const iso = (offsetMin: number) => new Date(now + offsetMin * 60_000).toISOString();
+
+    mockedFetchApi.mockImplementation(async (path: string) => {
+      if (path === '/auth/me') {
+        return {
+          userId: 'v-emp',
+          tenantId: 't-vet',
+          tenantSlug: 'veterinaria-piloto',
+          rol: 'empleado',
+          nombreCompleto: 'Dr. Mateo',
+        };
+      }
+      if (path.startsWith('/citas/c-2/estado')) {
+        return { id: 'c-2', estado: 'en_curso' };
+      }
+      if (path.startsWith('/citas')) {
+        return [
+          {
+            id: 'c-1',
+            inicioEstimado: iso(15),
+            finEstimado: iso(45),
+            estado: 'programada',
+            origen: 'web_cliente',
+            empleadoId: 'v-emp',
+            empleadoNombre: 'Dr. Mateo',
+            clienteId: 'cli-1',
+            clienteNombre: 'Primero En Cola',
+            clienteTelefono: '60000001',
+            servicioId: 's-1',
+            servicioNombre: 'Consulta general',
+            servicioPrecio: 25,
+            servicioDuracion: 30,
+            pacienteId: 'pac-1',
+            pacienteNombre: 'Luna',
+          },
+          {
+            id: 'c-2',
+            inicioEstimado: iso(60),
+            finEstimado: iso(90),
+            estado: 'programada',
+            origen: 'web_cliente',
+            empleadoId: 'v-emp',
+            empleadoNombre: 'Dr. Mateo',
+            clienteId: 'cli-2',
+            clienteNombre: 'Segundo Llego Antes',
+            clienteTelefono: '60000002',
+            servicioId: 's-1',
+            servicioNombre: 'Vacunación',
+            servicioPrecio: 20,
+            servicioDuracion: 30,
+            pacienteId: 'pac-2',
+            pacienteNombre: 'Firulais',
+          },
+        ];
+      }
+      if (path.startsWith('/reportes/mi-desempeno')) {
+        return { totalCitas: 0, comisionTotal: 0, propinaTotal: 0 };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    render(
+      <TenantProvider tenant={tenantVet}>
+        <MiSillaPage />
+      </TenantProvider>,
+    );
+
+    const btnSegundo = (await screen.findByRole('button', {
+      name: /Iniciar atención \(Segundo Llego Antes\)/i,
+    })) as HTMLButtonElement;
+    expect(btnSegundo.disabled).toBe(false);
+
+    fireEvent.click(btnSegundo);
+
+    await waitFor(() => {
+      expect(mockedFetchApi).toHaveBeenCalledWith(
+        '/citas/c-2/estado',
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({ estado: 'en_curso' }),
+        }),
+      );
+    });
+  });
+
+  it('mantiene la regla de un solo cliente en atención cuando ya hay uno en curso y la explica en la interfaz', async () => {
+    useAdminStore.getState().login(
+      { id: 'v-emp', nombreCompleto: 'Dr. Mateo', rol: 'empleado' },
+      'veterinaria-piloto',
+    );
+
+    const now = Date.now();
+    const iso = (offsetMin: number) => new Date(now + offsetMin * 60_000).toISOString();
+
+    mockedFetchApi.mockImplementation(async (path: string) => {
+      if (path === '/auth/me') {
+        return {
+          userId: 'v-emp',
+          tenantId: 't-vet',
+          tenantSlug: 'veterinaria-piloto',
+          rol: 'empleado',
+          nombreCompleto: 'Dr. Mateo',
+        };
+      }
+      if (path.startsWith('/citas')) {
+        return [
+          {
+            id: 'c-1',
+            inicioEstimado: iso(-10),
+            finEstimado: iso(20),
+            estado: 'en_curso',
+            origen: 'manual',
+            empleadoId: 'v-emp',
+            empleadoNombre: 'Dr. Mateo',
+            clienteId: 'cli-1',
+            clienteNombre: 'Carlos Mendoza',
+            clienteTelefono: '60000001',
+            servicioId: 's-1',
+            servicioNombre: 'Consulta general',
+            servicioPrecio: 35,
+            servicioDuracion: 30,
+            pacienteId: 'pac-1',
+            pacienteNombre: 'Rocky',
+          },
+          {
+            id: 'c-2',
+            inicioEstimado: iso(30),
+            finEstimado: iso(60),
+            estado: 'programada',
+            origen: 'web_cliente',
+            empleadoId: 'v-emp',
+            empleadoNombre: 'Dr. Mateo',
+            clienteId: 'cli-2',
+            clienteNombre: 'Andrés Paredes',
+            clienteTelefono: '60000002',
+            servicioId: 's-2',
+            servicioNombre: 'Vacunación',
+            servicioPrecio: 22,
+            servicioDuracion: 30,
+            pacienteId: 'pac-2',
+            pacienteNombre: 'Max',
+          },
+          {
+            id: 'c-done',
+            inicioEstimado: iso(-90),
+            finEstimado: iso(-60),
+            estado: 'completada',
+            origen: 'manual',
+            empleadoId: 'v-emp',
+            empleadoNombre: 'Dr. Mateo',
+            clienteId: 'cli-3',
+            clienteNombre: 'Laura Gómez',
+            clienteTelefono: '60000003',
+            servicioId: 's-1',
+            servicioNombre: 'Consulta general',
+            servicioPrecio: 30,
+            servicioDuracion: 30,
+            pacienteId: 'pac-3',
+            pacienteNombre: 'Toby',
+          },
+        ];
+      }
+      if (path.startsWith('/reportes/mi-desempeno')) {
+        return { totalCitas: 1, comisionTotal: 15, propinaTotal: 5 };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    const { rerender } = render(
+      <TenantProvider tenant={tenantVet}>
+        <MiSillaPage />
+      </TenantProvider>,
+    );
+
+    expect(
+      await screen.findByText(/Cobra o finaliza la atención en curso antes de pasar a otro turno\./i),
+    ).toBeTruthy();
+    expect(screen.queryByText(/silla/i)).toBeNull();
+    expect(screen.getByText(/Toby/)).toBeTruthy();
+
+    const btnEspera = screen.getByRole('button', {
+      name: /Iniciar atención \(Andrés Paredes\)/i,
+    }) as HTMLButtonElement;
+    expect(btnEspera.disabled).toBe(true);
+
+    const tenantBarberia: TenantPublica = {
+      ...tenantVet,
+      nombreComercial: 'Barbería Central',
+      industria: 'barberia',
+      terminologiaEmpleado: 'Barbero',
+      terminologiaServicio: 'Servicio',
+      terminologiaCliente: 'Cliente',
+    };
+    rerender(
+      <TenantProvider tenant={tenantBarberia}>
+        <MiSillaPage />
+      </TenantProvider>,
+    );
+
+    expect(
+      await screen.findByText(/Cobra o finaliza la atención en silla antes de pasar a otro cliente\./i),
+    ).toBeTruthy();
+    const btnBarberia = screen.getByRole('button', {
+      name: /Pasar a silla \(Andrés Paredes\)/i,
+    }) as HTMLButtonElement;
+    expect(btnBarberia.disabled).toBe(true);
   });
 });

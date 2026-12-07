@@ -4,6 +4,7 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 import { CobrarCitaModal } from './CobrarCitaModal';
 import { TenantProvider, type TenantPublica } from '@/lib/tenant-context';
 import { fetchApi } from '@/lib/api';
+import { useAdminStore } from '@/lib/adminStore';
 import type { CitaAgenda } from './CitaCard';
 
 vi.mock('@/lib/api', () => ({
@@ -48,6 +49,7 @@ describe('CobrarCitaModal', () => {
   beforeEach(() => {
     mockedFetchApi.mockReset();
     mockedFetchApi.mockResolvedValue([]);
+    useAdminStore.setState({ user: null, tenantSlug: null, impersonation: null });
   });
 
   afterEach(() => {
@@ -120,5 +122,36 @@ describe('CobrarCitaModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar cobro ($22.50)' }));
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('El efectivo ingresado es menor al total del cobro');
+  });
+
+  it('muestra el nombre de la mascota y habilita la nota clínica cuando la cita tiene pacienteId y es del profesional asignado', async () => {
+    useAdminStore.setState({
+      user: { id: 'emp-1', nombreCompleto: 'Dr. Ruiz', rol: 'empleado' },
+      tenantSlug: 'vet-demo',
+      impersonation: null,
+    });
+
+    render(
+      <TenantProvider tenant={tenantDemo}>
+        <CobrarCitaModal
+          cita={{
+            ...citaDemo,
+            pacienteId: 'pac-1',
+            pacienteNombre: 'Firulais',
+          }}
+          isOpen={true}
+          onClose={() => {}}
+          onSuccess={() => {}}
+        />
+      </TenantProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockedFetchApi).toHaveBeenCalledWith('/productos');
+    });
+
+    expect(screen.getByText('Mascota')).toBeTruthy();
+    expect(screen.getByText('Firulais')).toBeTruthy();
+    expect(screen.getByText(/Nota clínica — Firulais/i)).toBeTruthy();
   });
 });

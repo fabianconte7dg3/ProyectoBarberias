@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, MessageCircle } from 'lucide-react';
+import { CheckCircle2, MessageCircle, PawPrint, User } from 'lucide-react';
 import Link from 'next/link';
 import { useTenant } from '@/lib/tenant-context';
 import { Card } from '@/components/ui/card';
@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 
 interface Props {
   tenantSlug: string;
+  pacienteNombre?: string | null;
 }
 
 export function normalizarTelefonoWhatsApp(telefono: string | null | undefined): string | null {
@@ -19,10 +20,12 @@ export function normalizarTelefonoWhatsApp(telefono: string | null | undefined):
   return digitos.length === 8 ? `507${digitos}` : digitos;
 }
 
-export function SuccessView({ tenantSlug }: Props) {
+export function SuccessView({ tenantSlug, pacienteNombre }: Props) {
   const tenant = useTenant();
   const localWhatsApp = normalizarTelefonoWhatsApp(tenant.telefonoNegocio);
   const whatsappMsg = encodeURIComponent('¡Hola! Acabo de hacer una reserva mediante Volumetrix.');
+  const nombrePaciente = pacienteNombre?.trim();
+  const etiquetaPaciente = tenant.industria === 'veterinaria' ? 'Mascota' : 'Paciente';
 
   return (
     <div className="py-6 sm:py-10 flex items-center justify-center">
@@ -38,6 +41,18 @@ export function SuccessView({ tenantSlug }: Props) {
           <p className="text-sm text-muted-foreground leading-relaxed">
             Te esperamos en {tenant.nombreComercial}. Si necesitas cancelar, por favor avísanos con tiempo.
           </p>
+          {nombrePaciente && (
+            <div className="inline-flex items-center justify-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-foreground">
+              {tenant.industria === 'veterinaria' ? (
+                <PawPrint className="size-3.5 text-primary shrink-0" aria-hidden="true" />
+              ) : (
+                <User className="size-3.5 text-primary shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {etiquetaPaciente}: <strong>{nombrePaciente}</strong>
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="space-y-2.5 pt-1">

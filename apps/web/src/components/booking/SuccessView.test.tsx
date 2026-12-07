@@ -91,4 +91,24 @@ describe('SuccessView', () => {
 
     expect(screen.queryByRole('link', { name: /Avisar por WhatsApp/i })).toBeNull();
   });
+
+  it('muestra el nombre de la mascota o paciente cuando se pasa pacienteNombre', () => {
+    const { rerender } = render(
+      <TenantProvider tenant={{ ...makeTenant(null), industria: 'veterinaria' }}>
+        <SuccessView tenantSlug="vet-piloto" pacienteNombre="Firulais" />
+      </TenantProvider>,
+    );
+
+    expect(screen.getByText(/Mascota:/i)).toBeTruthy();
+    expect(screen.getByText('Firulais')).toBeTruthy();
+
+    rerender(
+      <TenantProvider tenant={{ ...makeTenant(null), industria: 'clinica_medica' }}>
+        <SuccessView tenantSlug="clinica" pacienteNombre="Sofía Ruiz" />
+      </TenantProvider>,
+    );
+
+    expect(screen.getByText(/Paciente:/i)).toBeTruthy();
+    expect(screen.getByText('Sofía Ruiz')).toBeTruthy();
+  });
 });

@@ -14,9 +14,16 @@ import { BottomAction } from '@/components/ui/BottomAction';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { ArrowLeft, Loader2 } from 'lucide-react';
-import { MAX_MOTIVO_CITA, reservaClienteSchema } from '@/lib/types';
+import {
+  MAX_ESPECIE_PACIENTE,
+  MAX_MOTIVO_CITA,
+  MAX_NOMBRE_PACIENTE,
+  reservaClienteSchema,
+} from '@/lib/types';
 import { fetchPublic } from '@/lib/api';
 import { useTenant } from '@/lib/tenant-context';
 import { requiereMotivo } from '@/lib/industrias';
@@ -42,17 +49,33 @@ function ConfirmarContent() {
     empleadoNombre,
     fecha,
     hora,
+    ultimaReservaPacienteNombre,
+    setUltimaReservaPacienteNombre,
     reset,
   } = useBookingStore();
 
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
+  const [pacienteNombre, setPacienteNombre] = useState('');
+  const [pacienteNombreTouched, setPacienteNombreTouched] = useState(false);
+  const [pacienteEspecie, setPacienteEspecie] = useState('');
+  const [pacienteEspecieTouched, setPacienteEspecieTouched] = useState(false);
+  const [paraOtraPersona, setParaOtraPersona] = useState(false);
   const [motivo, setMotivo] = useState('');
   const [motivoTouched, setMotivoTouched] = useState(false);
   const [status, setStatus] = useState<FormStatus>(isSuccessQuery ? 'success' : 'idle');
   const [errorMessage, setErrorMessage] = useState('');
 
   const motivoRequerido = requiereMotivo(tenant.industria);
+  const esVeterinaria = tenant.industria === 'veterinaria';
+  const esClinicaMedica = tenant.industria === 'clinica_medica';
+  const campoEspecie = esVeterinaria
+    ? tenant.configCamposPersonalizados.find(
+        (c) => c.entidad === 'paciente' && c.clave === 'especie',
+      )
+    : undefined;
+  const especieRequerida = Boolean(campoEspecie?.requerido);
+  const pacienteNombreRequerido = esVeterinaria || (esClinicaMedica && paraOtraPersona);
 
   useEffect(() => {
     if (isHydrated && status !== 'success') {
@@ -70,10 +93,36 @@ function ConfirmarContent() {
         ? 'Indica el motivo de la visita para continuar'
         : undefined;
 
+  const pacienteNombreLimpio = pacienteNombre.trim().replace(/\s+/g, ' ');
+  const pacienteEspecieLimpia = pacienteEspecie.trim().replace(/\s+/g, ' ');
+
+  const pacienteNombreError =
+    pacienteNombreLimpio.length > MAX_NOMBRE_PACIENTE
+      ? `El nombre no puede superar los ${MAX_NOMBRE_PACIENTE} caracteres`
+      : pacienteNombreRequerido && pacienteNombreTouched && pacienteNombreLimpio.length === 0
+        ? esVeterinaria
+          ? 'Indica el nombre de la mascota para continuar'
+          : 'Indica el nombre del paciente para continuar'
+        : undefined;
+
+  const pacienteEspecieError =
+    pacienteEspecieLimpia.length > MAX_ESPECIE_PACIENTE
+      ? `La especie no puede superar los ${MAX_ESPECIE_PACIENTE} caracteres`
+      : campoEspecie &&
+          especieRequerida &&
+          pacienteEspecieTouched &&
+          pacienteEspecieLimpia.length === 0
+        ? 'Indica la especie de la mascota para continuar'
+        : undefined;
+
   const isValid =
     reservaClienteSchema.safeParse({ nombre, telefono }).success &&
     motivoTrimmed.length <= MAX_MOTIVO_CITA &&
-    (!motivoRequerido || motivoTrimmed.length > 0);
+    (!motivoRequerido || motivoTrimmed.length > 0) &&
+    (!pacienteNombreRequerido || pacienteNombreLimpio.length > 0) &&
+    pacienteNombreLimpio.length <= MAX_NOMBRE_PACIENTE &&
+    (!campoEspecie || !especieRequerida || pacienteEspecieLimpia.length > 0) &&
+    pacienteEspecieLimpia.length <= MAX_ESPECIE_PACIENTE;
 
   const handleConfirm = async () => {
     if (!isValid || status === 'loading') return;
@@ -101,12 +150,18 @@ function ConfirmarContent() {
       }
 
       const inicioEstimado = `${fecha}T${hora}:00-05:00`;
+      const nombrePacienteFinal =
+        esVeterinaria || (esClinicaMedica && paraOtraPersona) ? pacienteNombreLimpio : '';
       const citaPayload: Record<string, unknown> = {
         ...(comboId ? { comboId } : { servicioId }),
         clienteId,
         inicioEstimado,
         origen: 'web_publica',
         ...(motivo.trim() && { notas: motivo.trim() }),
+        ...(nombrePacienteFinal && { pacienteNombre: nombrePacienteFinal }),
+        ...(esVeterinaria &&
+          campoEspecie &&
+          pacienteEspecieLimpia && { pacienteEspecie: pacienteEspecieLimpia }),
       };
       if (empleadoId && empleadoId.trim().length > 0) {
         citaPayload.empleadoId = empleadoId;
@@ -120,6 +175,7 @@ function ConfirmarContent() {
       });
 
       reset();
+      setUltimaReservaPacienteNombre(nombrePacienteFinal || null);
       router.replace(`/${tenantSlug}/reservar/confirmar?status=success`);
       setStatus('success');
     } catch (error) {
@@ -146,7 +202,12 @@ function ConfirmarContent() {
   }
 
   if (status === 'success') {
-    return <SuccessView tenantSlug={tenantSlug} />;
+    return (
+      <SuccessView
+        tenantSlug={tenantSlug}
+        pacienteNombre={ultimaReservaPacienteNombre}
+      />
+    );
   }
 
   const fechaEfectiva = fecha || format(new Date(), 'yyyy-MM-dd');
@@ -214,6 +275,91 @@ function ConfirmarContent() {
           </div>
 
           <ClientForm nombre={nombre} telefono={telefono} onChange={handleFormChange} />
+
+          {esVeterinaria && (
+            <section aria-labelledby="booking-pet-title" className="space-y-4">
+              <h3
+                id="booking-pet-title"
+                className="text-base font-semibold tracking-tight text-foreground"
+              >
+                Datos de tu mascota
+              </h3>
+              <div className="space-y-4">
+                <Field
+                  id="paciente-nombre"
+                  label="Nombre de la mascota"
+                  error={pacienteNombreError}
+                  required
+                >
+                  <Input
+                    type="text"
+                    value={pacienteNombre}
+                    onChange={(e) => setPacienteNombre(e.target.value)}
+                    onBlur={() => setPacienteNombreTouched(true)}
+                    maxLength={MAX_NOMBRE_PACIENTE}
+                    placeholder="Ej. Firulais, Luna"
+                  />
+                </Field>
+
+                {campoEspecie && (
+                  <Field
+                    id="paciente-especie"
+                    label={campoEspecie.etiqueta}
+                    error={pacienteEspecieError}
+                    required={especieRequerida}
+                  >
+                    <Input
+                      type="text"
+                      value={pacienteEspecie}
+                      onChange={(e) => setPacienteEspecie(e.target.value)}
+                      onBlur={() => setPacienteEspecieTouched(true)}
+                      maxLength={MAX_ESPECIE_PACIENTE}
+                      placeholder="Ej. Perro, Gato"
+                    />
+                  </Field>
+                )}
+              </div>
+            </section>
+          )}
+
+          {esClinicaMedica && (
+            <section aria-labelledby="booking-patient-title" className="space-y-3">
+              <h3 id="booking-patient-title" className="sr-only">
+                Paciente
+              </h3>
+              <Switch
+                id="para-otra-persona"
+                checked={paraOtraPersona}
+                onCheckedChange={(checked) => {
+                  setParaOtraPersona(checked);
+                  if (!checked) {
+                    setPacienteNombre('');
+                    setPacienteNombreTouched(false);
+                  }
+                }}
+                label="La cita es para otra persona"
+                description="Activa esta opción si agendas para un familiar o dependiente"
+              />
+
+              {paraOtraPersona && (
+                <Field
+                  id="paciente-nombre"
+                  label="Nombre del paciente"
+                  error={pacienteNombreError}
+                  required
+                >
+                  <Input
+                    type="text"
+                    value={pacienteNombre}
+                    onChange={(e) => setPacienteNombre(e.target.value)}
+                    onBlur={() => setPacienteNombreTouched(true)}
+                    maxLength={MAX_NOMBRE_PACIENTE}
+                    placeholder="Ej. Sofía Martínez"
+                  />
+                </Field>
+              )}
+            </section>
+          )}
 
           {motivoRequerido && (
             <Field id="motivo" label="Motivo de la visita" error={motivoError} required>

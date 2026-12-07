@@ -25,6 +25,7 @@ export interface TerminologiaAtencion {
   miEspacioLabel: string;
   nadieEnEspacioLabel: string;
   cargandoMiEspacioLabel: string;
+  reglaUnSoloEnAtencion: string;
 }
 
 const TERMINOLOGIA_ATENCION_BARBERIA: TerminologiaAtencion = {
@@ -36,6 +37,7 @@ const TERMINOLOGIA_ATENCION_BARBERIA: TerminologiaAtencion = {
   miEspacioLabel: 'Mi silla',
   nadieEnEspacioLabel: 'Nadie en la silla',
   cargandoMiEspacioLabel: 'Cargando Mi silla...',
+  reglaUnSoloEnAtencion: 'Cobra o finaliza la atención en silla antes de pasar a otro cliente.',
 };
 
 const TERMINOLOGIA_ATENCION_NEUTRA: TerminologiaAtencion = {
@@ -47,6 +49,7 @@ const TERMINOLOGIA_ATENCION_NEUTRA: TerminologiaAtencion = {
   miEspacioLabel: 'Mi turno',
   nadieEnEspacioLabel: 'Sin atención en curso',
   cargandoMiEspacioLabel: 'Cargando Mi turno...',
+  reglaUnSoloEnAtencion: 'Cobra o finaliza la atención en curso antes de pasar a otro turno.',
 };
 
 export function getTerminologiaAtencion(industria: string): TerminologiaAtencion {

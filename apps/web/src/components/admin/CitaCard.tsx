@@ -175,10 +175,10 @@ export function CitaCard({
               )}
             >
               {cita.clienteNombre}
+              {cita.pacienteNombre ? ` · ${cita.pacienteNombre}` : ''}
             </div>
             <div className="text-xs text-muted-foreground truncate">
               {servicioLabel}
-              {cita.pacienteNombre ? ` (${cita.pacienteNombre})` : ''}
               {cita.empleadoNombre ? ` · ${cita.empleadoNombre}` : ''}
             </div>
           </div>
@@ -191,10 +191,10 @@ export function CitaCard({
               )}
             >
               {cita.clienteNombre}
+              {cita.pacienteNombre ? ` · ${cita.pacienteNombre}` : ''}
             </span>
             <span className="text-muted-foreground truncate">
               · {servicioLabel}
-              {cita.pacienteNombre ? ` (${cita.pacienteNombre})` : ''}
             </span>
           </div>
         )}
@@ -221,7 +221,7 @@ export function CitaCard({
       </div>
 
       {/* Popover de cambio rápido de estado */}
-      {showPopover && (
+      {puedeEditarEstado && showPopover && (
         <>
           <div
             className="fixed inset-0 z-40"

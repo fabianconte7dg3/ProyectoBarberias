@@ -1,15 +1,28 @@
 import React from 'react';
 import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import ConfirmarReservaPage from './page';
 import { TenantProvider, type TenantPublica } from '@/lib/tenant-context';
 import { useBookingStore } from '@/lib/store';
+import { fetchPublic } from '@/lib/api';
+
+const replaceMock = vi.fn();
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: vi.fn(), back: vi.fn() }),
+  useRouter: () => ({ replace: replaceMock, back: vi.fn() }),
   useParams: () => ({ tenantSlug: 'veterinaria-piloto' }),
   useSearchParams: () => new URLSearchParams(),
 }));
+
+vi.mock('@/lib/api', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
+  return {
+    ...actual,
+    fetchPublic: vi.fn(),
+  };
+});
+
+const mockedFetchPublic = vi.mocked(fetchPublic);
 
 const tenantVet: TenantPublica = {
   nombreComercial: 'Vet Piloto',
@@ -26,8 +39,43 @@ const tenantVet: TenantPublica = {
   killSwitchActivo: false,
 };
 
-describe('ConfirmarReservaPage - validación de motivo y datos', () => {
+const tenantVetConEspecie: TenantPublica = {
+  ...tenantVet,
+  configCamposPersonalizados: [
+    {
+      entidad: 'paciente',
+      clave: 'especie',
+      etiqueta: 'Especie',
+      tipo: 'texto',
+      requerido: true,
+    },
+  ],
+};
+
+const tenantClinica: TenantPublica = {
+  ...tenantVet,
+  nombreComercial: 'Clínica Central',
+  slug: 'clinica-central',
+  industria: 'clinica_medica',
+  terminologiaEmpleado: 'Doctor',
+  terminologiaServicio: 'Consulta',
+  terminologiaCliente: 'Paciente',
+};
+
+const tenantBarberia: TenantPublica = {
+  ...tenantVet,
+  nombreComercial: 'Barbería Demo',
+  slug: 'barberia-demo',
+  industria: 'barberia',
+  terminologiaEmpleado: 'Barbero',
+  terminologiaServicio: 'Servicio',
+  terminologiaCliente: 'Cliente',
+};
+
+describe('ConfirmarReservaPage - validación de motivo, mascota/paciente y envío público', () => {
   beforeEach(() => {
+    replaceMock.mockReset();
+    mockedFetchPublic.mockReset();
     useBookingStore.setState({
       servicioId: 'srv-1',
       comboId: undefined,
@@ -38,6 +86,7 @@ describe('ConfirmarReservaPage - validación de motivo y datos', () => {
       empleadoNombre: 'Dr. Vet',
       fecha: '2099-06-15',
       hora: '10:00',
+      ultimaReservaPacienteNombre: undefined,
     });
   });
 
@@ -60,5 +109,132 @@ describe('ConfirmarReservaPage - validación de motivo y datos', () => {
 
     fireEvent.change(textarea, { target: { value: 'a'.repeat(2001) } });
     expect(screen.getByText(/no puede superar los 2000 caracteres/i)).toBeTruthy();
+  });
+
+  it('veterinaria: pide nombre de mascota obligatorio y especie si está configurada, los envía en el POST y muestra nombre en éxito', async () => {
+    mockedFetchPublic
+      .mockResolvedValueOnce({ id: 'cli-1' })
+      .mockResolvedValueOnce({ id: 'cita-1', estado: 'programada' });
+
+    render(
+      <TenantProvider tenant={tenantVetConEspecie}>
+        <ConfirmarReservaPage />
+      </TenantProvider>,
+    );
+
+    const mascotaInput = screen.getByLabelText(/Nombre de la mascota/i) as HTMLInputElement;
+    const especieInput = screen.getByLabelText(/Especie/i) as HTMLInputElement;
+    expect(mascotaInput.maxLength).toBe(100);
+    expect(especieInput.maxLength).toBe(60);
+
+    fireEvent.blur(mascotaInput);
+    expect(screen.getByText(/Indica el nombre de la mascota/i)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Nombre y apellido/i), {
+      target: { value: 'Ana López' },
+    });
+    fireEvent.change(screen.getByLabelText(/WhatsApp/i), {
+      target: { value: '61234567' },
+    });
+    fireEvent.change(mascotaInput, { target: { value: '  Firulais  ' } });
+    fireEvent.change(screen.getByLabelText(/Motivo de la visita/i), {
+      target: { value: 'Vacunación anual' },
+    });
+
+    // Sin especie requerida aún no permite confirmar
+    const btnConfirmar = screen.getAllByRole('button', { name: /Confirmar reserva/i })[0] as HTMLButtonElement;
+    expect(btnConfirmar.disabled).toBe(true);
+
+    fireEvent.change(especieInput, { target: { value: 'Perro' } });
+    expect(btnConfirmar.disabled).toBe(false);
+
+    fireEvent.click(btnConfirmar);
+
+    await waitFor(() => {
+      expect(mockedFetchPublic).toHaveBeenCalledWith(
+        '/citas/publica',
+        expect.objectContaining({
+          method: 'POST',
+          body: expect.any(String),
+        }),
+      );
+    });
+
+    const citaCall = mockedFetchPublic.mock.calls.find((c) => c[0] === '/citas/publica');
+    const payload = JSON.parse(String((citaCall?.[1] as RequestInit).body));
+    expect(payload.pacienteNombre).toBe('Firulais');
+    expect(payload.pacienteEspecie).toBe('Perro');
+
+    expect(await screen.findByText(/¡Reserva confirmada!/i)).toBeTruthy();
+    expect(screen.getByText('Firulais')).toBeTruthy();
+  });
+
+  it('veterinaria sin especie en configCamposPersonalizados no muestra campo especie', () => {
+    render(
+      <TenantProvider tenant={tenantVet}>
+        <ConfirmarReservaPage />
+      </TenantProvider>,
+    );
+
+    expect(screen.getByLabelText(/Nombre de la mascota/i)).toBeTruthy();
+    expect(screen.queryByLabelText(/Especie/i)).toBeNull();
+  });
+
+  it('clínica médica ofrece switch opcional "La cita es para otra persona" con nombre y permite reservar sin activarlo', async () => {
+    mockedFetchPublic
+      .mockResolvedValueOnce({ id: 'cli-med-1' })
+      .mockResolvedValueOnce({ id: 'cita-med-1', estado: 'programada' });
+
+    render(
+      <TenantProvider tenant={tenantClinica}>
+        <ConfirmarReservaPage />
+      </TenantProvider>,
+    );
+
+    const switchEl = screen.getByRole('switch', { name: /La cita es para otra persona/i });
+    expect(screen.queryByLabelText(/Nombre del paciente/i)).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/Nombre y apellido/i), {
+      target: { value: 'Carlos Ruiz' },
+    });
+    fireEvent.change(screen.getByLabelText(/WhatsApp/i), {
+      target: { value: '61234567' },
+    });
+    fireEvent.change(screen.getByLabelText(/Motivo de la visita/i), {
+      target: { value: 'Control médico' },
+    });
+
+    const btnConfirmar = screen.getAllByRole('button', { name: /Confirmar reserva/i })[0] as HTMLButtonElement;
+    expect(btnConfirmar.disabled).toBe(false);
+
+    // Al activar el switch pide el nombre del paciente y se vuelve obligatorio
+    fireEvent.click(switchEl);
+    const pacienteInput = screen.getByLabelText(/Nombre del paciente/i);
+    expect(btnConfirmar.disabled).toBe(true);
+
+    fireEvent.change(pacienteInput, { target: { value: 'Sofía Ruiz' } });
+    expect(btnConfirmar.disabled).toBe(false);
+
+    fireEvent.click(btnConfirmar);
+
+    await waitFor(() => {
+      expect(mockedFetchPublic).toHaveBeenCalledWith('/citas/publica', expect.anything());
+    });
+    const citaCall = mockedFetchPublic.mock.calls.find((c) => c[0] === '/citas/publica');
+    const payload = JSON.parse(String((citaCall?.[1] as RequestInit).body));
+    expect(payload.pacienteNombre).toBe('Sofía Ruiz');
+  });
+
+  it('barbería no muestra campos de mascota ni de otra persona', () => {
+    render(
+      <TenantProvider tenant={tenantBarberia}>
+        <ConfirmarReservaPage />
+      </TenantProvider>,
+    );
+
+    expect(screen.queryByLabelText(/Nombre de la mascota/i)).toBeNull();
+    expect(screen.queryByLabelText(/Especie/i)).toBeNull();
+    expect(screen.queryByRole('switch', { name: /La cita es para otra persona/i })).toBeNull();
+    expect(screen.queryByLabelText(/Motivo de la visita/i)).toBeNull();
   });
 });
