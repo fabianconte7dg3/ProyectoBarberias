@@ -54,15 +54,17 @@ confirmando que ni el upgrade de Next ni la eliminación de TanStack Query rompi
 
 ## 4. Lo que queda sin resolver — y por qué es aceptable
 
+*(Actualizado 2026-12-07 tras la segunda pasada de remediación)*
+
+En **`apps/web`**, los 6 hallazgos previos (`postcss`, `@hono/node-server` y herramientas dev) quedaron resueltos (`0` vulnerabilidades) al actualizar `next` y `eslint-config-next` a `16.5.1` (misma versión mayor, ya incluye `postcss@8.5.23` y `sharp@^0.35.6`) y aplicar `npm audit fix` junto con overrides acotados (`brace-expansion@^5.0.12` y `minimatch@3 > brace-expansion@^1.1.21`).
+
+En **`apps/api`**, quedan **6 vulnerabilidades de severidad moderada** (`0` críticas, `0` altas) — todas en la cadena transitiva de `exceljs@4.4.0`:
+
 | Paquete | Por qué sigue vulnerable | Riesgo real para este proyecto |
 |---|---|---|
-| `postcss` (interno de Next 16.2.11) | Next no ha publicado su propio parche todavía; forzarlo rompe el pipeline de CSS de Next | Las 3 vulnerabilidades son sobre procesar CSS **no confiable** (XSS al convertir CSS a texto, lectura de archivos vía comentarios `sourceMappingURL`). Este proyecto solo procesa su propio CSS de Tailwind, escrito por el equipo — no hay ningún flujo donde un usuario final suba o controle CSS que el servidor procese. Exposición real: muy baja |
-| `@hono/node-server` (vía la integración MCP de `shadcn`, ahora en devDependencies) | Solo se resuelve bajando `shadcn` 3+ versiones mayores | `shadcn` es una herramienta de CLI que el equipo invoca manualmente (`npx shadcn add ...`) para copiar componentes — nunca corre como parte de la aplicación real ni en producción |
-| Resto de la cadena `eslint`/`jest`/`@redocly` que no se pudo forzar sin romper versiones | Requieren bajar `eslint` o `jest` a versiones de hace varios años | Son herramientas de desarrollo (lint/test), nunca se ejecutan en el servidor que atiende usuarios reales |
+| `glob <=14.0.5` (`7.2.3`) vía `archiver-utils`, `zip-stream`, `archiver`, `rimraf` (`2.7.1` vía `unzipper > fstream`) y `exceljs` (`4.4.0`) | `exceljs@4.4.0` es la última versión publicada (`npm audit fix --force` propone bajar a `exceljs@0.3.0`, cambio mayor incompatible). `archiver-utils` y `rimraf@2` dependen de la API de `glob@7` (callbacks), por lo que forzar `glob@^14` cruzaría 7 versiones mayores en una dependencia de producción | Muy bajo: `ParserService` e `ImportacionesService` solo procesan buffers/streams en memoria (`workbook.xlsx.load`, `workbook.csv.read`, `workbook.xlsx.writeBuffer`) y nunca pasan rutas ni patrones controlados por usuarios a `glob` ni a `rimraf` |
 
-**Ninguno de estos 6 restantes corre en el código que atiende a un cliente real reservando una cita** —
-todos son herramientas de desarrollo/build, o funcionalidad de Next.js que procesa únicamente contenido
-del propio equipo, no contenido de terceros/usuarios.
+> **Nota sobre overrides acotados:** En ambos `package.json`, `minimatch@3` conserva `brace-expansion@^1.1.21` (en lugar del override global `^5.0.12`) para evitar que `eslint` falle con `expand is not a function`, y en `apps/api` los overrides de `glob@^14.0.8` y `minimatch@^11.0.10` están acotados por paquete padre (`@nestjs/cli`, `@jest/reporters`, `jest-config`, `jest-runtime`, `test-exclude`) y con el lockfile compatible con `npm ci` en Node 20 (`npm@10`).
 
 ## 5. Otros hallazgos del stack, aplicados
 
