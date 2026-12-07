@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { AuthService } from './auth.service';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 
@@ -230,6 +231,30 @@ describe('AuthService', () => {
       expect(callArg.columns).not.toHaveProperty('password');
       expect(callArg.columns).not.toHaveProperty('tokenActivacion');
       expect(callArg.columns).not.toHaveProperty('webauthnCredentialId');
+    });
+  });
+
+  describe('getStaffForLogin', () => {
+    it('incluye roles empleado, recepcion y admin para alimentar agenda y reserva pública', async () => {
+      db.execute.mockResolvedValueOnce({
+        rows: [
+          { id: '11111111-1111-4111-8111-111111111111', estado: 'activo' },
+        ],
+      });
+      tx.execute.mockResolvedValue({ rows: [] });
+      tx.query.usuarios.findMany.mockResolvedValueOnce([
+        { id: 'admin-1', nombreCompleto: 'Dueño QA', rol: 'admin' },
+        { id: 'staff-1', nombreCompleto: 'Empleado QA', rol: 'empleado' },
+      ]);
+
+      const result = await service.getStaffForLogin('qa-test');
+      expect(result).toHaveLength(2);
+
+      const callArg = tx.query.usuarios.findMany.mock.calls[0][0];
+      const compiled = new PgDialect().sqlToQuery(callArg.where);
+      expect(compiled.params).toContain('empleado');
+      expect(compiled.params).toContain('recepcion');
+      expect(compiled.params).toContain('admin');
     });
   });
 });
