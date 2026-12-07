@@ -162,4 +162,40 @@ describe('AppController (e2e)', () => {
     expect(res.body?.message).toBe('Credenciales inválidas.');
     expect(res.headers['set-cookie']).toBeUndefined();
   });
+
+  it('POST /citas/grupo/publica rechaza más de 10 citas por @ArrayMaxSize (400)', () => {
+    const citaBase = {
+      clienteId: '11111111-1111-4111-8111-111111111111',
+      empleadoId: '22222222-2222-4222-8222-222222222222',
+      servicioId: '33333333-3333-4333-8333-333333333333',
+      inicioEstimado: new Date(Date.now() + 3600000).toISOString(),
+      origen: 'web_publica',
+    };
+    return request(app.getHttpServer())
+      .post('/citas/grupo/publica')
+      .set('x-tenant-slug', 'slug-no-existe')
+      .send({ citas: Array.from({ length: 11 }, () => ({ ...citaBase })) })
+      .expect(400);
+  });
+
+  it('POST /citas/publica, /citas/grupo/publica y /clientes/publico aplican rate limit específico por IP (429)', async () => {
+    for (const path of [
+      '/citas/publica',
+      '/citas/grupo/publica',
+      '/clientes/publico',
+    ]) {
+      let got429 = false;
+      for (let i = 0; i < 15; i++) {
+        const res = await request(app.getHttpServer())
+          .post(path)
+          .set('x-tenant-slug', 'slug-no-existe')
+          .send({});
+        if (res.status === 429) {
+          got429 = true;
+          break;
+        }
+      }
+      expect(got429).toBe(true);
+    }
+  });
 });

@@ -9,16 +9,18 @@ import * as schema from '../../database/schema';
 export class CustomThrottlerGuard extends ThrottlerGuard {
   @Inject(DRIZZLE_POOL_DB) private readonly db!: NodePgDatabase<typeof schema>;
 
+  protected async getTracker(req: Record<string, unknown>): Promise<string> {
+    // Usar exclusivamente req.ip (resuelto por Express según 'trust proxy'),
+    // nunca el header crudo X-Forwarded-For para evitar falsificaciones.
+    return super.getTracker(req);
+  }
+
   protected async throwThrottlingException(
     context: ExecutionContext,
   ): Promise<void> {
     const req = context.switchToHttp().getRequest<Request>();
     const url = req.url || '';
-    const forwardedFor = req.headers['x-forwarded-for'];
-    const forwardedIp = Array.isArray(forwardedFor)
-      ? forwardedFor[0]
-      : forwardedFor;
-    const ip = req.ip || forwardedIp || 'unknown';
+    const ip = req.ip || 'unknown';
 
     // Dos superficies valen una alerta persistida: la consola SuperAdmin y los
     // logins. El resto (429 de navegacion normal) solo devuelve el error, para no
