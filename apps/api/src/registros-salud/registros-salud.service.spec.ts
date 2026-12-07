@@ -690,6 +690,7 @@ describe('RegistrosSaludService', () => {
           color: 'Blanco',
           fechaNacimiento: '2022-04-10',
           microchip: 'MC-999',
+          tieneFoto: false,
         },
         registros: [
           {

@@ -20,6 +20,7 @@ import { CreatePacienteDto } from './dto/create-paciente.dto';
 import { UpdatePacienteDto } from './dto/update-paciente.dto';
 import { BuscarPacientesDto } from './dto/buscar-pacientes.dto';
 import { UpdateFichaPacienteDto } from './dto/update-ficha-paciente.dto';
+import { sanearJpeg } from './foto-jpeg.util';
 
 const FECHA_NACIMIENTO_MINIMA = '1900-01-01';
 
@@ -62,6 +63,7 @@ export interface PacienteBusquedaItem {
   clienteNombre: string | null;
   clienteTelefono: string;
   ultimaVisita: string | null;
+  tieneFoto: boolean;
 }
 
 export interface PacienteFichaResponse {
@@ -70,6 +72,7 @@ export interface PacienteFichaResponse {
     nombre: string;
     activo: boolean;
     tieneEnlaceCarnet: boolean;
+    tieneFoto: boolean;
     especie: string | null;
     raza: string | null;
     alergias: string | null;
@@ -257,6 +260,10 @@ export class PacientesService {
          AND c.estado = 'completada')
     )::text`;
 
+    const tieneFotoExpr = sql<boolean>`EXISTS (SELECT 1 FROM pacientes_fotos pf
+      WHERE pf.tenant_id = ${schema.pacientes.tenantId}
+        AND pf.paciente_id = ${schema.pacientes.id})`;
+
     const rows = await db
       .select({
         id: schema.pacientes.id,
@@ -266,6 +273,7 @@ export class PacientesService {
         clienteNombre: schema.clientes.nombreCompleto,
         clienteTelefono: schema.clientes.telefonoWhatsapp,
         ultimaVisita: ultimaVisitaExpr,
+        tieneFoto: tieneFotoExpr,
       })
       .from(schema.pacientes)
       .innerJoin(
@@ -296,10 +304,99 @@ export class PacientesService {
         clienteNombre: row.clienteNombre ?? null,
         clienteTelefono: row.clienteTelefono,
         ultimaVisita: row.ultimaVisita ?? null,
+        tieneFoto: Boolean(row.tieneFoto),
       };
     });
 
     return { total, items };
+  }
+
+  private async validarPacienteParaFoto(id: string, escritura: boolean) {
+    const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
+    await validarIndustriaVeterinaria(db, tenantId);
+
+    const [paciente] = await db
+      .select({ id: schema.pacientes.id, activo: schema.pacientes.activo })
+      .from(schema.pacientes)
+      .where(
+        and(
+          eq(schema.pacientes.id, id),
+          eq(schema.pacientes.tenantId, tenantId),
+        ),
+      )
+      .limit(1);
+
+    if (!paciente) {
+      throw new NotFoundException(`Paciente con ID ${id} no encontrado.`);
+    }
+    if (escritura && !paciente.activo) {
+      throw new BadRequestException(
+        'No se puede modificar la foto de una mascota inactiva.',
+      );
+    }
+    return { db, tenantId };
+  }
+
+  async guardarFoto(
+    id: string,
+    archivo: Buffer | undefined,
+    usuarioId: string,
+  ): Promise<{ tieneFoto: true }> {
+    if (!archivo || archivo.length === 0) {
+      throw new BadRequestException(
+        'Debes adjuntar una imagen JPEG en el campo "file".',
+      );
+    }
+    const { db, tenantId } = await this.validarPacienteParaFoto(id, true);
+    const limpia = sanearJpeg(archivo);
+
+    await db
+      .insert(schema.pacientesFotos)
+      .values({
+        pacienteId: id,
+        tenantId,
+        imagen: limpia,
+        subidoPor: usuarioId,
+      })
+      .onConflictDoUpdate({
+        target: schema.pacientesFotos.pacienteId,
+        set: {
+          imagen: limpia,
+          subidoPor: usuarioId,
+          actualizadoAt: new Date(),
+        },
+      });
+
+    return { tieneFoto: true };
+  }
+
+  async quitarFoto(id: string): Promise<{ tieneFoto: false }> {
+    const { db, tenantId } = await this.validarPacienteParaFoto(id, true);
+    await db
+      .delete(schema.pacientesFotos)
+      .where(
+        and(
+          eq(schema.pacientesFotos.pacienteId, id),
+          eq(schema.pacientesFotos.tenantId, tenantId),
+        ),
+      );
+    return { tieneFoto: false };
+  }
+
+  async obtenerFoto(id: string): Promise<Buffer | null> {
+    const { db, tenantId } = await this.validarPacienteParaFoto(id, false);
+    const [fila] = await db
+      .select({ imagen: schema.pacientesFotos.imagen })
+      .from(schema.pacientesFotos)
+      .where(
+        and(
+          eq(schema.pacientesFotos.pacienteId, id),
+          eq(schema.pacientesFotos.tenantId, tenantId),
+        ),
+      )
+      .limit(1);
+    return fila ? Buffer.from(fila.imagen) : null;
   }
 
   async obtenerFicha(id: string): Promise<PacienteFichaResponse> {
@@ -314,6 +411,9 @@ export class PacientesService {
         activo: schema.pacientes.activo,
         camposPersonalizados: schema.pacientes.camposPersonalizados,
         carnetToken: schema.pacientes.carnetToken,
+        tieneFoto: sql<boolean>`EXISTS (SELECT 1 FROM pacientes_fotos pf
+          WHERE pf.tenant_id = ${schema.pacientes.tenantId}
+            AND pf.paciente_id = ${schema.pacientes.id})`,
         clienteId: schema.clientes.id,
         clienteNombre: schema.clientes.nombreCompleto,
         clienteTelefono: schema.clientes.telefonoWhatsapp,
@@ -371,6 +471,7 @@ export class PacientesService {
         nombre: row.nombre,
         activo: row.activo,
         tieneEnlaceCarnet: Boolean(row.carnetToken),
+        tieneFoto: Boolean(row.tieneFoto),
         especie: extraerCampoTexto(campos, 'especie'),
         raza: extraerCampoTexto(campos, 'raza'),
         alergias: extraerCampoTexto(campos, 'alergias'),

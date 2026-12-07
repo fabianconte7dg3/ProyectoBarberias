@@ -9,8 +9,16 @@ import {
   Patch,
   Post,
   Query,
+  Put,
   Req,
+  Res,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
+import { FOTO_MAX_BYTES } from './foto-jpeg.util';
 import { PacientesService } from './pacientes.service';
 import { CreatePacienteDto } from './dto/create-paciente.dto';
 import { UpdatePacienteDto } from './dto/update-paciente.dto';
@@ -49,6 +57,44 @@ export class PacientesController {
       throw new BadRequestException('El query param clienteId es requerido.');
     }
     return this.pacientesService.findAllByCliente(clienteId);
+  }
+
+  @Roles('admin', 'recepcion', 'empleado')
+  @Put(':id/foto')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: FOTO_MAX_BYTES, files: 1, fields: 0, parts: 2 },
+    }),
+  )
+  subirFoto(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: { buffer?: Buffer } | undefined,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.pacientesService.guardarFoto(id, file?.buffer, req.user.userId);
+  }
+
+  @Roles('admin', 'recepcion', 'empleado')
+  @Delete(':id/foto')
+  quitarFoto(@Param('id', ParseUUIDPipe) id: string) {
+    return this.pacientesService.quitarFoto(id);
+  }
+
+  @Roles('admin', 'recepcion', 'empleado')
+  @Get(':id/foto')
+  async obtenerFoto(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const imagen = await this.pacientesService.obtenerFoto(id);
+    res.setHeader('Cache-Control', 'private, no-cache');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (!imagen) {
+      res.status(204);
+      return;
+    }
+    res.setHeader('Content-Type', 'image/jpeg');
+    return new StreamableFile(imagen);
   }
 
   @Roles('admin', 'recepcion', 'empleado')

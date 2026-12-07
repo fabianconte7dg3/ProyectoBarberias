@@ -60,6 +60,7 @@ export interface CarnetPublicoResponse {
     color: string | null;
     fechaNacimiento: string | null;
     microchip: string | null;
+    tieneFoto: boolean;
   };
   registros: Array<{
     tipo: TipoRegistroSalud;
@@ -388,6 +389,67 @@ export class RegistrosSaludService {
     return resultado;
   }
 
+  async obtenerFotoCarnetPublico(slug: string, token: string): Promise<Buffer> {
+    const noEncontrado = () => new NotFoundException('Carnet no encontrado.');
+    if (
+      !slug ||
+      slug.length > 255 ||
+      !token ||
+      !CARNET_TOKEN_REGEX.test(token)
+    ) {
+      throw noEncontrado();
+    }
+
+    const tenantResult = await this.db.execute<{ id: string }>(
+      sql`SELECT id FROM auth_get_tenant_by_slug(${slug})`,
+    );
+    const tenantId = tenantResult.rows[0]?.id;
+    if (!tenantId) throw noEncontrado();
+
+    return runInTenantScope(this.db, tenantId, async (tx) => {
+      const [barberia] = await tx
+        .select({
+          industria: schema.barberias.industria,
+          estado: schema.barberias.estado,
+          bloqueadoPorPlataforma: schema.barberias.bloqueadoPorPlataforma,
+        })
+        .from(schema.barberias)
+        .where(eq(schema.barberias.id, tenantId))
+        .limit(1);
+
+      if (
+        !barberia ||
+        barberia.estado !== 'activo' ||
+        barberia.bloqueadoPorPlataforma ||
+        barberia.industria !== 'veterinaria'
+      ) {
+        throw noEncontrado();
+      }
+
+      const [fila] = await tx
+        .select({ imagen: schema.pacientesFotos.imagen })
+        .from(schema.pacientes)
+        .innerJoin(
+          schema.pacientesFotos,
+          and(
+            eq(schema.pacientesFotos.pacienteId, schema.pacientes.id),
+            eq(schema.pacientesFotos.tenantId, schema.pacientes.tenantId),
+          ),
+        )
+        .where(
+          and(
+            eq(schema.pacientes.tenantId, tenantId),
+            eq(schema.pacientes.carnetToken, token),
+            eq(schema.pacientes.activo, true),
+          ),
+        )
+        .limit(1);
+
+      if (!fila) throw noEncontrado();
+      return Buffer.from(fila.imagen);
+    });
+  }
+
   async obtenerCarnetPublico(
     slug: string,
     token: string,
@@ -436,6 +498,9 @@ export class RegistrosSaludService {
           id: schema.pacientes.id,
           nombre: schema.pacientes.nombre,
           camposPersonalizados: schema.pacientes.camposPersonalizados,
+          tieneFoto: sql<boolean>`EXISTS (SELECT 1 FROM pacientes_fotos pf
+            WHERE pf.tenant_id = ${schema.pacientes.tenantId}
+              AND pf.paciente_id = ${schema.pacientes.id})`,
         })
         .from(schema.pacientes)
         .where(
@@ -500,6 +565,7 @@ export class RegistrosSaludService {
           color: extraerCampoTexto(campos, 'color'),
           fechaNacimiento: extraerCampoTexto(campos, 'fecha_nacimiento'),
           microchip: extraerCampoTexto(campos, 'microchip'),
+          tieneFoto: Boolean(paciente.tieneFoto),
         },
         registros: registros.map((r) => ({
           tipo: r.tipo as TipoRegistroSalud,

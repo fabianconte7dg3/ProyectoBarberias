@@ -14,8 +14,15 @@ import {
   unique,
   uniqueIndex,
   index,
+  customType,
 } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return 'bytea';
+  },
+});
 
 // ============================================================================
 // ENUMS
@@ -430,6 +437,24 @@ export const pacientes = pgTable(
     ),
   }),
 );
+
+// ============================================================================
+// TABLA 4.5: pacientes_fotos (foto JPEG de la mascota, solo veterinaria)
+// ============================================================================
+
+export const pacientesFotos = pgTable('pacientes_fotos', {
+  pacienteId: uuid('paciente_id')
+    .primaryKey()
+    .references(() => pacientes.id, { onDelete: 'cascade' }),
+  tenantId: uuid('tenant_id')
+    .notNull()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
+  imagen: bytea('imagen').notNull(),
+  subidoPor: uuid('subido_por').references(() => usuarios.id),
+  actualizadoAt: timestamp('actualizado_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
 
 // ============================================================================
 // TABLA 5: citas (núcleo operativo)

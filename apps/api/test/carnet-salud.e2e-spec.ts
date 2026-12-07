@@ -238,4 +238,102 @@ describe('Carnet de Salud (e2e)', () => {
       }
     }
   });
+
+  it('rutas de foto de mascota: auth, 404 uniforme público y cabeceras', async () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    await request(app.getHttpServer()).get(`/pacientes/${id}/foto`).expect(401);
+    await request(app.getHttpServer())
+      .delete(`/pacientes/${id}/foto`)
+      .expect(401);
+    await request(app.getHttpServer())
+      .put(`/pacientes/${id}/foto`)
+      .attach('file', Buffer.from([0xff, 0xd8, 0xff, 0xd9]), 'f.jpg')
+      .expect(401);
+
+    const tokenValido = 'abcdefghijklmnopqrstuvwxyzABCDEF0123456789_';
+    const resA = await request(app.getHttpServer())
+      .get(`/carnet/publico/slug-que-no-existe-e2e/${tokenValido}/foto`)
+      .expect(404);
+    const resB = await request(app.getHttpServer())
+      .get('/carnet/publico/cualquier/corto/foto')
+      .expect(404);
+    for (const r of [resA, resB]) {
+      expect(r.headers['cache-control']).toBe('no-store');
+      expect(r.headers['x-content-type-options']).toBe('nosniff');
+      expect(r.headers['x-ratelimit-limit']).toBe('30');
+    }
+    expect(resA.body?.message).toBe(resB.body?.message);
+  });
+
+  it('PUT /pacientes/:id/foto valida archivo (400/413) y permisos con negocio veterinario real', async () => {
+    const tenantsRes = await db.execute<{ id: string }>(
+      sql`SELECT id FROM get_all_tenants_summary() WHERE estado_barberia = 'activo' AND bloqueado_por_plataforma = false`,
+    );
+    for (const t of tenantsRes.rows) {
+      const info = await runInTenantScope(db, t.id, async (tx) => {
+        const [b] = await tx
+          .select({ industria: schema.barberias.industria })
+          .from(schema.barberias)
+          .where(eq(schema.barberias.id, t.id))
+          .limit(1);
+        const [admin] = await tx
+          .select({ id: schema.usuarios.id })
+          .from(schema.usuarios)
+          .where(
+            and(
+              eq(schema.usuarios.tenantId, t.id),
+              eq(schema.usuarios.rol, 'admin'),
+            ),
+          )
+          .limit(1);
+        const [p] = await tx
+          .select({ id: schema.pacientes.id })
+          .from(schema.pacientes)
+          .where(
+            and(
+              eq(schema.pacientes.tenantId, t.id),
+              eq(schema.pacientes.activo, true),
+            ),
+          )
+          .limit(1);
+        return {
+          industria: b?.industria,
+          adminId: admin?.id,
+          pacienteId: p?.id,
+        };
+      });
+      if (info.industria !== 'veterinaria' || !info.adminId || !info.pacienteId)
+        continue;
+
+      const jwt = jwtService.sign({
+        sub: info.adminId,
+        tenantId: t.id,
+        rol: 'admin',
+      });
+      const url = `/pacientes/${info.pacienteId}/foto`;
+
+      await request(app.getHttpServer())
+        .put(url)
+        .set('Cookie', [`jwt=${jwt}`])
+        .expect(400);
+      await request(app.getHttpServer())
+        .put(url)
+        .set('Cookie', [`jwt=${jwt}`])
+        .attach('file', Buffer.from('<html>no es jpeg</html>'), {
+          filename: 'x.jpg',
+          contentType: 'image/jpeg',
+        })
+        .expect(400);
+      await request(app.getHttpServer())
+        .put(url)
+        .set('Cookie', [`jwt=${jwt}`])
+        .attach('file', Buffer.alloc(310 * 1024, 0xff), {
+          filename: 'x.jpg',
+          contentType: 'image/jpeg',
+        })
+        .expect(413);
+
+      return;
+    }
+  });
 });
