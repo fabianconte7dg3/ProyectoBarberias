@@ -243,4 +243,12 @@
       animation: none;
     }
   }
+  @media print {
+    body {
+      background: #ffffff !important;
+      color: #111827 !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+  }
 }

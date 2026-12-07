@@ -164,4 +164,29 @@ describe('CitaCard (terminología por industria)', () => {
 
     expect(screen.getByText(/Firulais/)).toBeTruthy();
   });
+
+  it('muestra acceso directo a la ficha de la mascota en veterinaria cuando hay pacienteId y no en otras industrias', () => {
+    const citaConMascota: CitaAgenda = {
+      ...makeCita('completada'),
+      pacienteId: 'pac-99',
+      pacienteNombre: 'Firulais',
+    };
+
+    const { rerender } = render(
+      <TenantProvider tenant={{ ...baseTenant, slug: 'vet-norte', industria: 'veterinaria' }}>
+        <CitaCard cita={citaConMascota} onStatusChange={vi.fn()} canEdit />
+      </TenantProvider>,
+    );
+
+    const fichaLink = screen.getByRole('link', { name: 'Ver ficha de Firulais' });
+    expect(fichaLink.getAttribute('href')).toBe('/vet-norte/admin/pacientes/pac-99');
+
+    rerender(
+      <TenantProvider tenant={{ ...baseTenant, slug: 'clinica-norte', industria: 'clinica_medica' }}>
+        <CitaCard cita={citaConMascota} onStatusChange={vi.fn()} canEdit />
+      </TenantProvider>,
+    );
+
+    expect(screen.queryByRole('link', { name: 'Ver ficha de Firulais' })).toBeNull();
+  });
 });

@@ -19,13 +19,14 @@ import {
   Stethoscope,
   BarChart3,
   MoreHorizontal,
+  PawPrint,
   type LucideProps,
 } from 'lucide-react';
 import { useTenant } from '@/lib/tenant-context';
 import { buildTenantPublicUrl } from '@/lib/tenant-url';
 import { useAdminStore } from '@/lib/adminStore';
 import { fetchApi } from '@/lib/api';
-import { getTerminologiaAtencion, requierePaciente } from '@/lib/industrias';
+import { getTerminologiaAtencion, requierePaciente, tieneCarnetSalud } from '@/lib/industrias';
 import { getIndustryIconComponent } from '@/components/shared/IndustryIcon';
 import { cn } from '@/lib/utils';
 
@@ -69,6 +70,7 @@ export function AdminSidebar() {
     industria,
   } = useTenant();
   const mostrarHistorialClinico = requierePaciente(industria);
+  const mostrarCarnetSalud = tieneCarnetSalud(industria);
   const terminologiaAtencion = getTerminologiaAtencion(industria);
   const miEspacioIcon = terminologiaAtencion.esBarberia ? Armchair : Clock;
   const servicioIcon = getIndustryIconComponent(industria);
@@ -130,6 +132,15 @@ export function AdminSidebar() {
           },
         ]
       : []),
+    ...(mostrarCarnetSalud
+      ? [
+          {
+            label: 'Pacientes',
+            href: `/${tenantSlug}/admin/pacientes`,
+            icon: PawPrint,
+          },
+        ]
+      : []),
     ...(mostrarHistorialClinico
       ? [
           {
@@ -162,16 +173,32 @@ export function AdminSidebar() {
 
   // Navegación inferior en móvil: lo principal por rol + botón "Más"
   const bottomPrimaryItems: NavItem[] = isAdmin
-    ? [
-        { label: 'Agenda', href: `/${tenantSlug}/admin/agenda`, icon: Calendar },
-        { label: 'Caja', href: `/${tenantSlug}/admin/caja`, icon: Wallet },
-        { label: 'Clientes', href: `/${tenantSlug}/admin/clientes`, icon: UserCheck },
-        { label: 'Reportes', href: `/${tenantSlug}/admin/reportes`, icon: BarChart3 },
-      ]
+    ? mostrarCarnetSalud
+      ? [
+          { label: 'Agenda', href: `/${tenantSlug}/admin/agenda`, icon: Calendar },
+          { label: 'Caja', href: `/${tenantSlug}/admin/caja`, icon: Wallet },
+          { label: 'Pacientes', href: `/${tenantSlug}/admin/pacientes`, icon: PawPrint },
+          { label: 'Clientes', href: `/${tenantSlug}/admin/clientes`, icon: UserCheck },
+        ]
+      : [
+          { label: 'Agenda', href: `/${tenantSlug}/admin/agenda`, icon: Calendar },
+          { label: 'Caja', href: `/${tenantSlug}/admin/caja`, icon: Wallet },
+          { label: 'Clientes', href: `/${tenantSlug}/admin/clientes`, icon: UserCheck },
+          { label: 'Reportes', href: `/${tenantSlug}/admin/reportes`, icon: BarChart3 },
+        ]
     : isEmpleado
       ? [
           { label: terminologiaAtencion.miEspacioLabel, href: `/${tenantSlug}/admin/mi-silla`, icon: miEspacioIcon },
           { label: 'Agenda', href: `/${tenantSlug}/admin/agenda`, icon: Calendar },
+          ...(mostrarCarnetSalud
+            ? [
+                {
+                  label: 'Pacientes',
+                  href: `/${tenantSlug}/admin/pacientes`,
+                  icon: PawPrint,
+                },
+              ]
+            : []),
           ...(mostrarHistorialClinico
             ? [
                 {
@@ -184,6 +211,15 @@ export function AdminSidebar() {
         ]
       : [
           { label: 'Agenda', href: `/${tenantSlug}/admin/agenda`, icon: Calendar },
+          ...(mostrarCarnetSalud
+            ? [
+                {
+                  label: 'Pacientes',
+                  href: `/${tenantSlug}/admin/pacientes`,
+                  icon: PawPrint,
+                },
+              ]
+            : []),
           ...(mostrarHistorialClinico
             ? [
                 {

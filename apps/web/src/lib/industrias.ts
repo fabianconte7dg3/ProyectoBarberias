@@ -7,6 +7,10 @@ export function requierePaciente(industria: string): boolean {
   return INDUSTRIAS_CON_PACIENTES.has(industria);
 }
 
+export function tieneCarnetSalud(industria: string): boolean {
+  return industria === 'veterinaria';
+}
+
 // Fase 2.3: mismas industrias hoy, pero es un concepto distinto (motivo de la
 // visita vs. sujeto del servicio) — ver CitasService.INDUSTRIAS_QUE_EXIGEN_MOTIVO
 // en el backend y Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §6.

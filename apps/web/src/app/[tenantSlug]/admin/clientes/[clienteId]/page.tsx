@@ -1,12 +1,19 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { mensajeDeError } from '@/lib/errores';
 import { useParams, useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { useTenant } from '@/lib/tenant-context';
-import { requierePaciente } from '@/lib/industrias';
+import { requierePaciente, tieneCarnetSalud } from '@/lib/industrias';
+import {
+  esFechaCalendarioValida,
+  formatFechaCorta,
+  formatHabitatLabel,
+  formatSexoLabel,
+} from '@/lib/carnet-salud';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import {
   ArrowLeft,
@@ -24,7 +31,7 @@ import {
   Save,
   X,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardDescription, CardAction, CardContent } from '@/components/ui/card';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { StatCard } from '@/components/ui/stat-card';
@@ -90,6 +97,49 @@ const ESTADO_LABELS: Record<string, { label: string; variant: BadgeProps['varian
 
 type Tab = 'resumen' | 'historial' | 'pacientes' | 'notas';
 
+const ETIQUETAS_CAMPO_PACIENTE: Record<string, string> = {
+  especie: 'Especie',
+  raza: 'Raza',
+  alergias: 'Alergias',
+  sexo: 'Sexo',
+  color: 'Color',
+  fecha_nacimiento: 'Nacimiento',
+  microchip: 'Microchip',
+  habitat: 'Hábitat',
+  observaciones: 'Observaciones',
+  peso_kg: 'Peso (kg)',
+};
+
+function formatearEtiquetaCampo(
+  clave: string,
+  configCampos: Array<{ entidad: string; clave: string; etiqueta: string; tipo: string }>,
+): string {
+  const configurado = configCampos.find((c) => c.entidad === 'paciente' && c.clave === clave);
+  if (configurado?.etiqueta) return configurado.etiqueta;
+  if (ETIQUETAS_CAMPO_PACIENTE[clave]) return ETIQUETAS_CAMPO_PACIENTE[clave];
+  const limpia = clave.replace(/_/g, ' ').trim();
+  return limpia ? limpia.charAt(0).toUpperCase() + limpia.slice(1) : clave;
+}
+
+function formatearValorCampo(
+  clave: string,
+  valor: unknown,
+  configCampos: Array<{ entidad: string; clave: string; etiqueta: string; tipo: string }>,
+): string {
+  const texto = String(valor).trim();
+  const configurado = configCampos.find((c) => c.entidad === 'paciente' && c.clave === clave);
+  if (clave === 'sexo') return formatSexoLabel(texto) ?? texto;
+  if (clave === 'habitat') return formatHabitatLabel(texto) ?? texto;
+  if (
+    clave === 'fecha_nacimiento' ||
+    configurado?.tipo === 'fecha' ||
+    (/^\d{4}-\d{2}-\d{2}$/.test(texto) && esFechaCalendarioValida(texto))
+  ) {
+    return formatFechaCorta(texto);
+  }
+  return texto;
+}
+
 function PerfilClienteContent() {
   const params = useParams();
   const router = useRouter();
@@ -101,6 +151,7 @@ function PerfilClienteContent() {
   const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
   const { industria, configCamposPersonalizados, terminologiaCliente } = useTenant();
   const mostrarPacientes = requierePaciente(industria);
+  const mostrarCarnetSalud = tieneCarnetSalud(industria);
 
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [loading, setLoading] = useState(true);
@@ -124,7 +175,7 @@ function PerfilClienteContent() {
   const [loadingCitas, setLoadingCitas] = useState(false);
 
   // Ficha de Pacientes (multi-industria)
-  const [pacientesList, setPacientesList] = useState<Paciente[]>([]);
+  const [pacientesList, setPacientesList] = useState<Paciente[] | null>(null);
   const [loadingPacientes, setLoadingPacientes] = useState(false);
   const [formPacienteNombre, setFormPacienteNombre] = useState('');
   const [formPacienteCampos, setFormPacienteCampos] = useState<Record<string, string>>({});
@@ -159,13 +210,30 @@ function PerfilClienteContent() {
     }
   }
 
+  async function loadPacientes() {
+    setLoadingPacientes(true);
+    try {
+      const res = await fetchApi<Paciente[]>(`/pacientes?clienteId=${clienteId}`);
+      setPacientesList(res || []);
+    } catch (err) {
+      console.error('Error cargando pacientes:', err);
+    } finally {
+      setLoadingPacientes(false);
+    }
+  }
+
   useEffect(() => {
     if (!canRender) return;
     void (async () => {
       await loadCliente();
     })();
+    if (mostrarPacientes) {
+      void (async () => {
+        await loadPacientes();
+      })();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canRender]);
+  }, [canRender, mostrarPacientes]);
 
   const loadCitas = async () => {
     setLoadingCitas(true);
@@ -180,18 +248,6 @@ function PerfilClienteContent() {
     }
   };
 
-  const loadPacientes = async () => {
-    setLoadingPacientes(true);
-    try {
-      const res = await fetchApi<Paciente[]>(`/pacientes?clienteId=${clienteId}`);
-      setPacientesList(res || []);
-    } catch (err) {
-      console.error('Error cargando pacientes:', err);
-    } finally {
-      setLoadingPacientes(false);
-    }
-  };
-
   useEffect(() => {
     if (!canRender) return;
     if (tab === 'historial' && citasList === null) {
@@ -199,7 +255,7 @@ function PerfilClienteContent() {
         await loadCitas();
       })();
     }
-    if (tab === 'pacientes' && mostrarPacientes) {
+    if (tab === 'pacientes' && mostrarPacientes && pacientesList === null) {
       void (async () => {
         await loadPacientes();
       })();
@@ -406,7 +462,7 @@ function PerfilClienteContent() {
             key: 'pacientes' as Tab,
             label: `Ficha de ${terminologiaCliente === 'Dueño de mascota' ? 'mascotas' : 'pacientes'}`,
             icon: PawPrint,
-            badge: pacientesList.length,
+            badge: pacientesList !== null ? pacientesList.length : undefined,
           },
         ]
       : []),
@@ -740,7 +796,7 @@ function PerfilClienteContent() {
                 </CardHeader>
 
                 <CardContent className="space-y-5 pt-4">
-                  {loadingPacientes ? (
+                  {loadingPacientes || pacientesList === null ? (
                     <div className="space-y-2.5">
                       <Skeleton className="h-16 w-full rounded-xl" />
                       <Skeleton className="h-16 w-full rounded-xl" />
@@ -754,32 +810,53 @@ function PerfilClienteContent() {
                     />
                   ) : (
                     <div className="space-y-2.5">
-                      {pacientesList.map((p) => (
-                        <div key={p.id} className="bg-surface border border-border rounded-xl p-3.5 space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <span className="font-semibold text-sm text-foreground block">{p.nombre}</span>
-                              {Object.entries(p.camposPersonalizados || {}).filter(([, v]) => v).length > 0 && (
-                                <span className="text-xs text-muted-foreground">
-                                  {Object.entries(p.camposPersonalizados)
-                                    .filter(([, v]) => v)
-                                    .map(([k, v]) => `${k}: ${v}`)
-                                    .join(' · ')}
-                                </span>
+                      {pacientesList.map((p) => {
+                        const resumenCampos = Object.entries(p.camposPersonalizados || {})
+                          .filter(([k, v]) => {
+                            if (mostrarCarnetSalud && k === 'peso_kg') return false;
+                            if (v === null || v === undefined || typeof v === 'object') return false;
+                            return String(v).trim().length > 0;
+                          })
+                          .map(([k, v]) => {
+                            const etiqueta = formatearEtiquetaCampo(k, configCamposPersonalizados);
+                            const valor = formatearValorCampo(k, v, configCamposPersonalizados);
+                            return `${etiqueta}: ${valor}`;
+                          });
+
+                        return (
+                          <div key={p.id} className="bg-surface border border-border rounded-xl p-3.5 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <span className="font-semibold text-sm text-foreground block">{p.nombre}</span>
+                                {resumenCampos.length > 0 && (
+                                  <span className="text-xs text-muted-foreground">
+                                    {resumenCampos.join(' · ')}
+                                  </span>
+                                )}
+                              </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {mostrarCarnetSalud && (
+                                <Link
+                                  href={`/${tenantSlug}/admin/pacientes/${p.id}`}
+                                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                                >
+                                  <PawPrint className="size-3.5" aria-hidden="true" />
+                                  <span>Abrir ficha</span>
+                                </Link>
+                              )}
+                              {currentUser?.rol === 'admin' && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="icon-sm"
+                                  onClick={() => handleVerHistorialClinico(p.id)}
+                                  title="Ver historial clínico (metadata, sin contenido)"
+                                  aria-label={`Ver historial clínico de ${p.nombre}`}
+                                >
+                                  <FileClock />
+                                </Button>
                               )}
                             </div>
-                            {currentUser?.rol === 'admin' && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                onClick={() => handleVerHistorialClinico(p.id)}
-                                title="Ver historial clínico (metadata, sin contenido)"
-                                aria-label={`Ver historial clínico de ${p.nombre}`}
-                              >
-                                <FileClock />
-                              </Button>
-                            )}
                           </div>
 
                           {pacienteHistorialAbierto === p.id && (
@@ -807,7 +884,8 @@ function PerfilClienteContent() {
                             </div>
                           )}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
 
@@ -822,7 +900,11 @@ function PerfilClienteContent() {
                     </Field>
 
                     {configCamposPersonalizados
-                      .filter((campo) => campo.entidad === 'paciente')
+                      .filter(
+                        (campo) =>
+                          campo.entidad === 'paciente' &&
+                          !(mostrarCarnetSalud && campo.clave === 'peso_kg'),
+                      )
                       .map((campo) => (
                         <Field key={campo.clave} label={campo.etiqueta} required={campo.requerido}>
                           <Input

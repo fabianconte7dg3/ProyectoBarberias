@@ -86,4 +86,20 @@ describe('tenant-routing y proxy', () => {
       expect(proxy(req).headers.get('x-middleware-rewrite')).toBeNull();
     }
   });
+
+  it('proxy permite /carnet/[token] en subdominio de tenant sin duplicar el slug', () => {
+    const reqSubdomain = new NextRequest('http://vet-patitas.volumetrixpa.com/carnet/tok_123', {
+      headers: { host: 'vet-patitas.volumetrixpa.com' },
+    });
+    const resRewrite = proxy(reqSubdomain);
+    expect(resRewrite.headers.get('x-middleware-rewrite')).toBe(
+      'http://vet-patitas.volumetrixpa.com/vet-patitas/carnet/tok_123',
+    );
+
+    const reqWithSlug = new NextRequest(
+      'http://vet-patitas.volumetrixpa.com/vet-patitas/carnet/tok_123',
+      { headers: { host: 'vet-patitas.volumetrixpa.com' } },
+    );
+    expect(proxy(reqWithSlug).headers.get('x-middleware-rewrite')).toBeNull();
+  });
 });

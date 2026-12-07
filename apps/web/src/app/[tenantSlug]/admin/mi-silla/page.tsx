@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
+import Link from 'next/link';
 import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
 import { format, differenceInMinutes } from 'date-fns';
@@ -8,14 +9,15 @@ import { es } from 'date-fns/locale';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { useTenant } from '@/lib/tenant-context';
-import { getTerminologiaAtencion } from '@/lib/industrias';
+import { getTerminologiaAtencion, tieneCarnetSalud } from '@/lib/industrias';
 import { IndustryIcon } from '@/components/shared/IndustryIcon';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { CitaAgenda } from '@/components/admin/CitaCard';
 import { QuickWalkInModal } from '@/components/admin/QuickWalkInModal';
 import { CobrarCitaModal } from '@/components/admin/CobrarCitaModal';
 import { MiDesempenoModal } from '@/components/admin/MiDesempenoModal';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Alert } from '@/components/ui/alert';
@@ -43,6 +45,7 @@ import {
   CreditCard,
   Armchair,
   Clock,
+  PawPrint,
 } from 'lucide-react';
 
 interface MiDesempenoHoy {
@@ -56,6 +59,7 @@ export default function MiSillaPage() {
   const tenantSlug = params.tenantSlug as string;
   const { nombreComercial, terminologiaServicio, terminologiaCliente, industria } = useTenant();
   const terminologiaAtencion = getTerminologiaAtencion(industria);
+  const mostrarCarnetSalud = tieneCarnetSalud(industria);
 
   const { currentUser, isChecking, isAuthorized } = useAdminAuth({
     tenantSlug,
@@ -283,6 +287,16 @@ export default function MiSillaPage() {
                     Cobrar{precioEnSilla > 0 ? ` $${precioEnSilla.toFixed(2)}` : ''}
                   </span>
                 </Button>
+                {mostrarCarnetSalud && enSilla.pacienteId && (
+                  <Link
+                    href={`/${tenantSlug}/admin/pacientes/${enSilla.pacienteId}`}
+                    className={cn(buttonVariants({ variant: 'outline', size: 'lg' }), 'shrink-0')}
+                    aria-label={`Ver ficha de ${enSilla.pacienteNombre || 'mascota'}`}
+                  >
+                    <PawPrint aria-hidden="true" />
+                    <span>Ficha</span>
+                  </Link>
+                )}
                 {enSilla.clienteTelefono && (
                   <Button
                     type="button"
@@ -397,6 +411,17 @@ export default function MiSillaPage() {
                         <Play aria-hidden="true" />
                       </Button>
 
+                      {mostrarCarnetSalud && cita.pacienteId && (
+                        <Link
+                          href={`/${tenantSlug}/admin/pacientes/${cita.pacienteId}`}
+                          className={buttonVariants({ variant: 'outline', size: 'icon' })}
+                          aria-label={`Ver ficha de ${cita.pacienteNombre || 'mascota'}`}
+                          title="Ver ficha y carnet"
+                        >
+                          <PawPrint aria-hidden="true" />
+                        </Link>
+                      )}
+
                       <div className="relative">
                         <Button
                           type="button"
@@ -510,8 +535,21 @@ export default function MiSillaPage() {
                       {c.clienteNombre}
                     </TableCell>
                     <TableCell label={terminologiaServicio} className="text-muted-foreground">
-                      {c.comboNombre || c.servicioNombre}
-                      {c.pacienteNombre ? ` · ${c.pacienteNombre}` : ''}
+                      <div className="flex items-center gap-2">
+                        <span>
+                          {c.comboNombre || c.servicioNombre}
+                          {c.pacienteNombre ? ` · ${c.pacienteNombre}` : ''}
+                        </span>
+                        {mostrarCarnetSalud && c.pacienteId && (
+                          <Link
+                            href={`/${tenantSlug}/admin/pacientes/${c.pacienteId}`}
+                            className="text-xs font-medium text-primary hover:underline shrink-0"
+                            aria-label={`Ver ficha de ${c.pacienteNombre || 'mascota'}`}
+                          >
+                            Ver ficha
+                          </Link>
+                        )}
+                      </div>
                     </TableCell>
                     <TableCell label="Hora" className="tabular whitespace-nowrap">
                       {format(new Date(c.inicioEstimado), 'HH:mm')}

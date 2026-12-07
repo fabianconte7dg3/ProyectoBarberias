@@ -261,5 +261,34 @@ describe('AdminLayout y AdminSidebar (aislamiento entre negocios)', () => {
     );
     expect(screen.queryAllByRole('button', { name: /Mi silla/i }).length).toBeGreaterThanOrEqual(1);
     expect(container.querySelector('.lucide-armchair')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Pacientes' })).toBeNull();
+  });
+
+  it('AdminSidebar muestra Pacientes para admin, empleado y recepcion solo en veterinaria', () => {
+    for (const rol of ['admin', 'empleado', 'recepcion'] as const) {
+      useAdminStore.getState().login(
+        { id: `u-${rol}`, nombreCompleto: `Usuario ${rol}`, rol },
+        'veterinaria-piloto',
+      );
+      const { unmount } = render(
+        <TenantProvider tenant={tenantVet}>
+          <AdminSidebar />
+        </TenantProvider>,
+      );
+      // Aparece tanto en el sidebar desktop como en la barra inferior móvil
+      expect(screen.queryAllByRole('button', { name: 'Pacientes' }).length).toBe(2);
+      unmount();
+    }
+
+    useAdminStore.getState().login(
+      { id: 'u-med', nombreCompleto: 'Dra. Med', rol: 'admin' },
+      'veterinaria-piloto',
+    );
+    render(
+      <TenantProvider tenant={{ ...tenantVet, industria: 'clinica_medica' }}>
+        <AdminSidebar />
+      </TenantProvider>,
+    );
+    expect(screen.queryByRole('button', { name: 'Pacientes' })).toBeNull();
   });
 });

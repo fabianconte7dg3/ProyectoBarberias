@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { format } from 'date-fns';
 import {
   MoreVertical,
@@ -10,10 +11,11 @@ import {
   Play,
   DollarSign,
   Users,
+  PawPrint,
 } from 'lucide-react';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { useTenant } from '@/lib/tenant-context';
-import { getTerminologiaAtencion } from '@/lib/industrias';
+import { getTerminologiaAtencion, tieneCarnetSalud } from '@/lib/industrias';
 import { cn } from '@/lib/utils';
 
 export interface CitaAgenda {
@@ -90,8 +92,9 @@ export function CitaCard({
   showEmpleado = false,
 }: CitaCardProps) {
   const [showPopover, setShowPopover] = useState(false);
-  const { industria } = useTenant();
+  const { slug: tenantSlug, industria } = useTenant();
   const terminologiaAtencion = getTerminologiaAtencion(industria);
+  const mostrarFichaPaciente = Boolean(cita.pacienteId && tieneCarnetSalud(industria));
 
   const inicio = new Date(cita.inicioEstimado);
   const fin = new Date(cita.finEstimado);
@@ -200,6 +203,20 @@ export function CitaCard({
         )}
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {mostrarFichaPaciente && (
+            <Link
+              href={`/${tenantSlug}/admin/pacientes/${cita.pacienteId}`}
+              onClick={(e) => e.stopPropagation()}
+              aria-label={`Ver ficha de ${cita.pacienteNombre || 'mascota'}`}
+              title="Ver ficha y carnet"
+              className={cn(
+                'inline-flex items-center justify-center rounded-md text-primary transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30',
+                showEmpleado ? 'size-10 sm:size-7' : 'size-6',
+              )}
+            >
+              <PawPrint className="size-3.5" aria-hidden="true" />
+            </Link>
+          )}
           {cita.clienteTelefono && (
             <button
               type="button"
@@ -283,6 +300,18 @@ export function CitaCard({
                 <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
                 <span>Marcar ausente (Strike)</span>
               </button>
+            )}
+
+            {mostrarFichaPaciente && (
+              <Link
+                href={`/${tenantSlug}/admin/pacientes/${cita.pacienteId}`}
+                role="menuitem"
+                onClick={() => setShowPopover(false)}
+                className="w-full flex items-center gap-2 min-h-10 sm:min-h-8 px-2.5 py-1.5 text-xs font-medium rounded-lg text-foreground hover:bg-surface-hover transition-colors"
+              >
+                <PawPrint className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <span>Ver ficha</span>
+              </Link>
             )}
 
             <button
