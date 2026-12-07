@@ -29,9 +29,25 @@
   "overrides": {
     "js-yaml": "^5.2.2",
     "uuid": "^11.1.1",
-    "brace-expansion": "^5.0.8",
+    "brace-expansion": "^5.0.12",
     "minimatch@3": {
-      "brace-expansion": "^1.1.7"
+      "brace-expansion": "^1.1.21"
+    },
+    "@nestjs/cli": {
+      "glob": "^14.0.8"
+    },
+    "@jest/reporters": {
+      "glob": "^14.0.8"
+    },
+    "jest-config": {
+      "glob": "^14.0.8"
+    },
+    "jest-runtime": {
+      "glob": "^14.0.8"
+    },
+    "test-exclude": {
+      "glob": "^14.0.8",
+      "minimatch": "^11.0.10"
     }
   },
   "dependencies": {
