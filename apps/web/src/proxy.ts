@@ -1,35 +1,10 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-
-/**
- * Subdominios que NUNCA se interpretan como slug de tenant. `www` y el
- * dominio raiz sirven la landing/super-admin sin reescribir; `api`/`admin`
- * se excluyen como defensa en profundidad (Caddy ya los rutea a otro
- * contenedor en produccion, esto es solo por si ese ruteo cambia).
- */
-const RESERVED_SUBDOMAINS = new Set(['www', 'api', 'admin']);
-
-/**
- * Dominios raiz conocidos (sin subdominio) — dev local y produccion, mas
- * `NEXT_PUBLIC_ROOT_HOST` opcional (inlineado en build time, ver Dockerfile)
- * para entornos como staging que corren bajo un dominio propio en vez de
- * uno de tenant — sin esto, un dominio de staging sin subdominio de tenant
- * se interpretaria como slug y rompia el ruteo por path (ej. `/qa-test/...`).
- */
-const ROOT_HOSTS = new Set(
-  ['localhost', 'volumetrixpa.com', process.env.NEXT_PUBLIC_ROOT_HOST].filter(Boolean) as string[]
-);
+import { resolveTenantSubdomain } from '@/lib/tenant-routing';
 
 export function proxy(request: NextRequest) {
-  const host = request.headers.get('host') ?? '';
-  const hostname = host.split(':')[0];
-
-  if (ROOT_HOSTS.has(hostname)) {
-    return NextResponse.next();
-  }
-
-  const firstLabel = hostname.split('.')[0];
-  if (RESERVED_SUBDOMAINS.has(firstLabel)) {
+  const firstLabel = resolveTenantSubdomain(request.headers.get('host'));
+  if (!firstLabel) {
     return NextResponse.next();
   }
 

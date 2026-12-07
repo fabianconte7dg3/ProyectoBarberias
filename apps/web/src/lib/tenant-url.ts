@@ -1,12 +1,4 @@
-/**
- * Dominios raiz conocidos (sin subdominio) — debe coincidir con proxy.ts.
- * `NEXT_PUBLIC_ROOT_HOST` (staging sin DNS wildcard, ver proxy.ts) arma la
- * URL por PATH en vez de subdominio — no hay wildcard DNS que resuelva
- * `<slug>.dominio-de-staging`.
- */
-const ROOT_HOSTS = new Set(
-  ['localhost', 'volumetrixpa.com', process.env.NEXT_PUBLIC_ROOT_HOST].filter(Boolean) as string[]
-);
+import { ROOT_HOSTS } from './tenant-routing';
 
 /**
  * Arma la URL publica absoluta de un tenant (para copiar/compartir/enviar
