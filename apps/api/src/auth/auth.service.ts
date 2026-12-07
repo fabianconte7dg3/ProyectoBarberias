@@ -228,6 +228,14 @@ export class AuthService {
             eq(schema.usuarios.id, dto.userId),
             inArray(schema.usuarios.rol, ['empleado', 'recepcion']),
           ),
+          columns: {
+            id: true,
+            tenantId: true,
+            nombreCompleto: true,
+            rol: true,
+            pinAcceso: true,
+            activo: true,
+          },
         });
       },
     );

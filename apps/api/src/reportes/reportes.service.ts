@@ -21,6 +21,14 @@ import {
   format,
 } from 'date-fns';
 
+const EMPLEADO_REPORTE_COLUMNS = {
+  id: true,
+  nombreCompleto: true,
+  rol: true,
+  porcentajeComision: true,
+  porcentajeComisionProducto: true,
+} as const;
+
 @Injectable()
 export class ReportesService {
   async getDashboardMetrics(desdeStr?: string, hastaStr?: string) {
@@ -49,8 +57,9 @@ export class ReportesService {
       ),
       with: {
         cita: {
+          columns: { id: true, empleadoId: true },
           with: {
-            empleado: true,
+            empleado: { columns: EMPLEADO_REPORTE_COLUMNS },
             servicio: true,
             cliente: true,
           },
@@ -59,7 +68,7 @@ export class ReportesService {
           with: {
             servicio: true,
             producto: true,
-            empleado: true,
+            empleado: { columns: EMPLEADO_REPORTE_COLUMNS },
           },
         },
       },
@@ -202,6 +211,7 @@ export class ReportesService {
         eq(usuarios.tenantId, tenantId),
         inArray(usuarios.rol, ['empleado', 'admin']),
       ),
+      columns: EMPLEADO_REPORTE_COLUMNS,
     });
 
     const rendimientoEmpleadosMap = new Map<
@@ -438,6 +448,7 @@ export class ReportesService {
 
     const [empleado] = await db.query.usuarios.findMany({
       where: and(eq(usuarios.tenantId, tenantId), eq(usuarios.id, empleadoId)),
+      columns: EMPLEADO_REPORTE_COLUMNS,
     });
 
     if (!empleado) {
@@ -465,8 +476,9 @@ export class ReportesService {
       ),
       with: {
         cita: {
+          columns: { id: true, empleadoId: true },
           with: {
-            empleado: true,
+            empleado: { columns: EMPLEADO_REPORTE_COLUMNS },
             servicio: true,
             cliente: true,
           },
@@ -475,7 +487,7 @@ export class ReportesService {
           with: {
             servicio: true,
             producto: true,
-            empleado: true,
+            empleado: { columns: EMPLEADO_REPORTE_COLUMNS },
           },
         },
       },

@@ -223,4 +223,76 @@ describe('TransaccionesService', () => {
       expect.objectContaining({ limit: 5 }),
     );
   });
+
+  it('getHistorialTransacciones proyecta columnas explícitas en cita y empleado sin exponer hashes ni tokens', async () => {
+    const fullRow = {
+      id: 'tx-1',
+      cita: {
+        id: 'cita-1',
+        estado: 'completada',
+        tokenCliente: 'secret-client-token',
+        tokenExpiraEn: new Date('2026-12-31T00:00:00Z'),
+        empleado: {
+          id: 'emp-1',
+          nombreCompleto: 'Empleado QA',
+          rol: 'empleado',
+          password: '$2b$10$hashedpassword',
+          pinAcceso: '$2b$10$hashedpin',
+          tokenActivacion: 'secret-activation',
+          tokenExpiraEn: new Date('2026-12-31T00:00:00Z'),
+          webauthnCredentialId: 'cred-secret',
+        },
+      },
+    };
+    const project = (obj: any, cols?: Record<string, boolean>) =>
+      cols
+        ? Object.fromEntries(
+            Object.entries(obj).filter(([k]) => cols[k] === true),
+          )
+        : { ...obj };
+
+    db.query.transacciones.findMany = jest.fn(async (opts?: any) => {
+      const citaCols = opts?.with?.cita?.columns;
+      const empCols = opts?.with?.cita?.with?.empleado?.columns;
+      return [
+        {
+          id: fullRow.id,
+          cita: {
+            ...project(fullRow.cita, citaCols),
+            empleado: project(fullRow.cita.empleado, empCols),
+          },
+        },
+      ];
+    });
+
+    const result: any[] = await service.getHistorialTransacciones(10);
+
+    expect(result[0].cita).not.toHaveProperty('tokenCliente');
+    expect(result[0].cita).not.toHaveProperty('tokenExpiraEn');
+    expect(result[0].cita.empleado).not.toHaveProperty('password');
+    expect(result[0].cita.empleado).not.toHaveProperty('pinAcceso');
+    expect(result[0].cita.empleado).not.toHaveProperty('tokenActivacion');
+    expect(result[0].cita.empleado).not.toHaveProperty('tokenExpiraEn');
+    expect(result[0].cita.empleado).not.toHaveProperty('webauthnCredentialId');
+  });
+
+  it('cobrarCita solicita columnas explícitas de empleado sin credenciales', async () => {
+    db.query.transacciones.findFirst.mockResolvedValue(undefined);
+    db.query.citas.findFirst.mockResolvedValue(baseCita());
+
+    await service.cobrarCita(CITA_ID, { metodoPago: 'efectivo' } as any);
+
+    const callArg = db.query.citas.findFirst.mock.calls[0][0];
+    expect(callArg.with.empleado).toEqual({
+      columns: expect.objectContaining({
+        id: true,
+        nombreCompleto: true,
+        porcentajeComision: true,
+        porcentajeComisionProducto: true,
+      }),
+    });
+    expect(callArg.with.empleado.columns).not.toHaveProperty('password');
+    expect(callArg.with.empleado.columns).not.toHaveProperty('pinAcceso');
+    expect(callArg.with.empleado.columns).not.toHaveProperty('tokenActivacion');
+  });
 });

@@ -268,14 +268,15 @@ export class DatosService {
       ),
       with: {
         cita: {
+          columns: { id: true, empleadoId: true },
           with: {
-            empleado: true,
+            empleado: { columns: { id: true, nombreCompleto: true } },
             cliente: true,
             servicio: true,
           },
         },
         detalles: {
-          with: { empleado: true },
+          with: { empleado: { columns: { id: true, nombreCompleto: true } } },
         },
       },
     });
@@ -388,12 +389,13 @@ export class DatosService {
       ),
       with: {
         cita: {
+          columns: { id: true, empleadoId: true },
           with: {
-            empleado: true,
+            empleado: { columns: { id: true, nombreCompleto: true } },
           },
         },
         detalles: {
-          with: { empleado: true },
+          with: { empleado: { columns: { id: true, nombreCompleto: true } } },
         },
       },
     });

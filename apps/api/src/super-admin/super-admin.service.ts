@@ -184,7 +184,10 @@ export class SuperAdminService {
         totpHabilitado: true,
         activo: true,
       })
-      .returning()) as any[];
+      .returning({
+        id: schema.plataformaAdmins.id,
+        email: schema.plataformaAdmins.email,
+      })) as any[];
 
     const payload = {
       sub: nuevoAdmin.id,
@@ -248,7 +251,7 @@ FECHA: ${new Date().toISOString()}
     reqInfo?: { ip?: string; userAgent?: string },
   ) {
     const result = await this.db.execute(
-      sql`SELECT * FROM plataforma_admins WHERE email = ${email} AND activo = true`,
+      sql`SELECT id, email, password_hash FROM plataforma_admins WHERE email = ${email} AND activo = true`,
     );
     const admin = result.rows[0] as any;
 
@@ -316,7 +319,7 @@ FECHA: ${new Date().toISOString()}
     }
 
     const result = await this.db.execute(
-      sql`SELECT * FROM plataforma_admins WHERE id = ${payload.sub} AND activo = true`,
+      sql`SELECT id, email, totp_secret_cifrado FROM plataforma_admins WHERE id = ${payload.sub} AND activo = true`,
     );
     const admin = result.rows[0] as any;
 

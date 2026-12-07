@@ -250,4 +250,90 @@ describe('UsuariosService', () => {
       expect(result.message).toMatch(/activada exitosamente/);
     });
   });
+
+  describe('findAll y findOne (exclusión de credenciales)', () => {
+    const FULL_DB_ROW = {
+      id: 'user-1',
+      tenantId: TENANT_ID,
+      nombreCompleto: 'Barbero Uno',
+      email: 'barbero@test.local',
+      password: '$2b$10$hashedpassword',
+      rol: 'empleado',
+      porcentajeComision: '50.00',
+      porcentajeComisionProducto: '10.00',
+      pinAcceso: '$2b$10$hashedpin',
+      tokenActivacion: 'secret-activation-token',
+      tokenExpiraEn: new Date('2026-12-31T00:00:00Z'),
+      webauthnCredentialId: 'cred-id-secret',
+      activo: true,
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+    };
+
+    function projectColumns<T extends Record<string, any>>(
+      row: T,
+      columns?: Record<string, boolean>,
+    ) {
+      if (!columns) return { ...row };
+      return Object.fromEntries(
+        Object.entries(row).filter(([key]) => columns[key] === true),
+      );
+    }
+
+    it('findAll solicita selección explícita de columnas y omite password, pinAcceso, tokens y webauthnCredentialId', async () => {
+      txDb.query.usuarios.findMany.mockImplementation(async (opts?: any) => [
+        projectColumns(FULL_DB_ROW, opts?.columns),
+      ]);
+
+      const result = await service.findAll();
+
+      expect(txDb.query.usuarios.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          columns: expect.objectContaining({
+            id: true,
+            nombreCompleto: true,
+            rol: true,
+            activo: true,
+          }),
+        }),
+      );
+      expect(result).toHaveLength(1);
+      expect(result[0]).not.toHaveProperty('password');
+      expect(result[0]).not.toHaveProperty('pinAcceso');
+      expect(result[0]).not.toHaveProperty('tokenActivacion');
+      expect(result[0]).not.toHaveProperty('tokenExpiraEn');
+      expect(result[0]).not.toHaveProperty('webauthnCredentialId');
+      expect(result[0].nombreCompleto).toBe('Barbero Uno');
+    });
+
+    it('findOne solicita selección explícita de columnas y omite credenciales', async () => {
+      txDb.query.usuarios.findFirst.mockImplementation(async (opts?: any) =>
+        projectColumns(FULL_DB_ROW, opts?.columns),
+      );
+
+      const result = await service.findOne('user-1');
+
+      expect(txDb.query.usuarios.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          columns: expect.objectContaining({
+            id: true,
+            nombreCompleto: true,
+            rol: true,
+            activo: true,
+          }),
+        }),
+      );
+      expect(result).not.toHaveProperty('password');
+      expect(result).not.toHaveProperty('pinAcceso');
+      expect(result).not.toHaveProperty('tokenActivacion');
+      expect(result).not.toHaveProperty('tokenExpiraEn');
+      expect(result).not.toHaveProperty('webauthnCredentialId');
+    });
+
+    it('findOne lanza NotFoundException si el usuario no existe', async () => {
+      txDb.query.usuarios.findFirst.mockResolvedValue(undefined);
+      await expect(service.findOne('no-existe')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
 });

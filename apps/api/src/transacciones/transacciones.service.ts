@@ -33,6 +33,40 @@ type LineaDetalle = {
   comisionAplicada: number;
 };
 
+const EMPLEADO_COBRO_COLUMNS = {
+  id: true,
+  nombreCompleto: true,
+  porcentajeComision: true,
+  porcentajeComisionProducto: true,
+} as const;
+
+const EMPLEADO_HISTORIAL_COLUMNS = {
+  id: true,
+  nombreCompleto: true,
+  rol: true,
+} as const;
+
+const CITA_HISTORIAL_COLUMNS = {
+  id: true,
+  tenantId: true,
+  clienteId: true,
+  empleadoId: true,
+  servicioId: true,
+  comboId: true,
+  pacienteId: true,
+  grupoReservaId: true,
+  inicioEstimado: true,
+  finEstimado: true,
+  inicioReal: true,
+  finReal: true,
+  origen: true,
+  estado: true,
+  notas: true,
+  confirmada: true,
+  confirmacionSolicitadaEn: true,
+  createdAt: true,
+} as const;
+
 @Injectable()
 export class TransaccionesService {
   constructor(
@@ -126,7 +160,7 @@ export class TransaccionesService {
       cita = await db.query.citas.findFirst({
         where: eq(citas.id, citaId),
         with: {
-          empleado: true,
+          empleado: { columns: EMPLEADO_COBRO_COLUMNS },
           servicio: true,
           combo: { with: { servicios: { with: { servicio: true } } } },
         },
@@ -163,6 +197,7 @@ export class TransaccionesService {
       // Venta directa de mostrador sin cita: Obtener empleado vendedor si fue asignado
       empleado = await db.query.usuarios.findFirst({
         where: eq(usuarios.id, dto.empleadoId),
+        columns: EMPLEADO_COBRO_COLUMNS,
       });
     }
 
@@ -319,7 +354,7 @@ export class TransaccionesService {
     const citasDelGrupo = await db.query.citas.findMany({
       where: eq(citas.grupoReservaId, grupoReservaId),
       with: {
-        empleado: true,
+        empleado: { columns: EMPLEADO_COBRO_COLUMNS },
         servicio: true,
         combo: { with: { servicios: { with: { servicio: true } } } },
       },
@@ -463,8 +498,9 @@ export class TransaccionesService {
       limit,
       with: {
         cita: {
+          columns: CITA_HISTORIAL_COLUMNS,
           with: {
-            empleado: true,
+            empleado: { columns: EMPLEADO_HISTORIAL_COLUMNS },
             servicio: true,
             cliente: true,
           },

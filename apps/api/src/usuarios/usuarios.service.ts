@@ -15,6 +15,18 @@ import { ActivateStaffDto } from './dto/activate-staff.dto';
 import { TenantContext } from '../database/tenant/tenant-context';
 import { AuditService } from '../audit/audit.service';
 
+const USUARIO_PUBLIC_COLUMNS = {
+  id: true,
+  tenantId: true,
+  nombreCompleto: true,
+  email: true,
+  rol: true,
+  porcentajeComision: true,
+  porcentajeComisionProducto: true,
+  activo: true,
+  createdAt: true,
+} as const;
+
 @Injectable()
 export class UsuariosService {
   constructor(
@@ -302,7 +314,10 @@ export class UsuariosService {
     const tenantId = TenantContext.getTenantId();
 
     const [usuarioActual] = await txDb
-      .select()
+      .select({
+        porcentajeComision: schema.usuarios.porcentajeComision,
+        porcentajeComisionProducto: schema.usuarios.porcentajeComisionProducto,
+      })
       .from(schema.usuarios)
       .where(
         and(
@@ -399,15 +414,17 @@ export class UsuariosService {
 
   async findAll() {
     const db = TenantContext.getDb();
-    // Esta consulta no tiene 'where tenantId = ...'
     // El RLS a nivel de base de datos filtrará automáticamente solo los usuarios del tenant actual!
-    return db.query.usuarios.findMany();
+    return db.query.usuarios.findMany({
+      columns: USUARIO_PUBLIC_COLUMNS,
+    });
   }
 
   async findOne(id: string) {
     const db = TenantContext.getDb();
     const usuario = await db.query.usuarios.findFirst({
       where: eq(schema.usuarios.id, id),
+      columns: USUARIO_PUBLIC_COLUMNS,
     });
 
     if (!usuario) {

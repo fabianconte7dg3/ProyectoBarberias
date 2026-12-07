@@ -210,5 +210,26 @@ describe('AuthService', () => {
         ForbiddenException,
       );
     });
+
+    it('solicita columnas explícitas en loginStaff sin password ni tokens', async () => {
+      (bcrypt.compare as jest.Mock).mockResolvedValueOnce(true);
+      mockTenantAndStaff();
+      await service.loginStaff(dto);
+
+      const callArg = tx.query.usuarios.findMany.mock.calls[0][0];
+      expect(callArg.columns).toEqual(
+        expect.objectContaining({
+          id: true,
+          tenantId: true,
+          nombreCompleto: true,
+          rol: true,
+          pinAcceso: true,
+          activo: true,
+        }),
+      );
+      expect(callArg.columns).not.toHaveProperty('password');
+      expect(callArg.columns).not.toHaveProperty('tokenActivacion');
+      expect(callArg.columns).not.toHaveProperty('webauthnCredentialId');
+    });
   });
 });
