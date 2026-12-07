@@ -77,6 +77,30 @@ describe('color utilities y contraste WCAG AA', () => {
     expect(yellowVars['--sidebar-primary-foreground']).toBe(DARK_FOREGROUND);
     expect(getContrastRatio(yellowVars['--ring'], '#ffffff')).toBeGreaterThanOrEqual(3);
 
+    // Las series de gráficas derivan del color primario del negocio y son distintas entre sí
+    const customVars = getTenantThemeVars('#be123c') as Record<string, string>;
+    const charts = [
+      customVars['--chart-1'],
+      customVars['--chart-2'],
+      customVars['--chart-3'],
+      customVars['--chart-4'],
+      customVars['--chart-5'],
+    ];
+    expect(charts[0]).toBe('#be123c');
+    charts.slice(1).forEach((c) => expect(c).toContain('#be123c'));
+    expect(new Set(charts).size).toBe(5);
+
+    const darkVars = getTenantThemeVars('#111827') as Record<string, string>;
+    expect(
+      new Set([
+        darkVars['--chart-1'],
+        darkVars['--chart-2'],
+        darkVars['--chart-3'],
+        darkVars['--chart-4'],
+        darkVars['--chart-5'],
+      ]).size,
+    ).toBe(5);
+
     expect(getSoftAccentHex('#0f766e')).toMatch(/^#[0-9a-f]{6}$/);
   });
 });

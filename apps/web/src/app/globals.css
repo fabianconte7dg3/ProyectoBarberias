@@ -142,11 +142,11 @@
   --input: #d4d4d8;
   --ring: #0f766e;
 
-  --chart-1: #0f766e;
-  --chart-2: #3f3f46;
-  --chart-3: #15803d;
-  --chart-4: #b45309;
-  --chart-5: #71717a;
+  --chart-1: var(--primary);
+  --chart-2: color-mix(in srgb, var(--primary) 54%, var(--background));
+  --chart-3: color-mix(in srgb, var(--primary) 70%, var(--foreground));
+  --chart-4: color-mix(in srgb, var(--primary) 28%, var(--background));
+  --chart-5: color-mix(in srgb, var(--primary) 42%, var(--muted-foreground));
 
   --sidebar: #fafafa;
   --sidebar-foreground: #111827;
@@ -203,11 +203,11 @@
   --input: #3f3f46;
   --ring: #14b8a6;
 
-  --chart-1: #14b8a6;
-  --chart-2: #a1a1aa;
-  --chart-3: #4ade80;
-  --chart-4: #fbbf24;
-  --chart-5: #71717a;
+  --chart-1: var(--primary);
+  --chart-2: color-mix(in srgb, var(--primary) 54%, var(--background));
+  --chart-3: color-mix(in srgb, var(--primary) 70%, var(--foreground));
+  --chart-4: color-mix(in srgb, var(--primary) 28%, var(--background));
+  --chart-5: color-mix(in srgb, var(--primary) 42%, var(--muted-foreground));
 
   --sidebar: #121215;
   --sidebar-foreground: #fafafa;

@@ -13,7 +13,7 @@ import {
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export type ToastVariant = 'neutral' | 'success' | 'warning' | 'destructive';
+export type ToastVariant = 'neutral' | 'info' | 'success' | 'warning' | 'destructive';
 
 export interface ToastInput {
   title: string;
@@ -39,6 +39,7 @@ const ToastContext = createContext<ToastContextValue | null>(null);
 
 const variantClasses: Record<ToastVariant, string> = {
   neutral: 'border-border bg-card text-foreground',
+  info: 'border-primary-border bg-card text-foreground',
   success: 'border-success-border bg-card text-foreground',
   warning: 'border-warning-border bg-card text-foreground',
   destructive: 'border-destructive-border bg-card text-foreground',
@@ -46,6 +47,7 @@ const variantClasses: Record<ToastVariant, string> = {
 
 const iconClasses: Record<ToastVariant, string> = {
   neutral: 'text-muted-foreground',
+  info: 'text-primary',
   success: 'text-success',
   warning: 'text-warning',
   destructive: 'text-destructive',
@@ -53,6 +55,7 @@ const iconClasses: Record<ToastVariant, string> = {
 
 const variantIcons = {
   neutral: Info,
+  info: Info,
   success: CheckCircle2,
   warning: AlertTriangle,
   destructive: AlertCircle,
@@ -103,7 +106,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       success: (title, description) => toast({ title, description, variant: 'success' }),
       error: (title, description) => toast({ title, description, variant: 'destructive' }),
       warning: (title, description) => toast({ title, description, variant: 'warning' }),
-      info: (title, description) => toast({ title, description, variant: 'neutral' }),
+      info: (title, description) => toast({ title, description, variant: 'info' }),
     }),
     [toast, dismiss],
   );

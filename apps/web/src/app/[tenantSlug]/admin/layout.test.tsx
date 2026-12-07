@@ -173,4 +173,57 @@ describe('AdminLayout y AdminSidebar (aislamiento entre negocios)', () => {
     });
     expect(mockedFetchApi).toHaveBeenCalledTimes(2);
   });
+
+  it('AdminSidebar muestra nombre del negocio, grupos por rol, Reportes en vez de Dashboard/Finanzas y navegación móvil con Más', () => {
+    useAdminStore.getState().login(
+      { id: 'v-admin', nombreCompleto: 'Dra. Sofía', rol: 'admin' },
+      'veterinaria-piloto',
+    );
+
+    render(
+      <TenantProvider tenant={tenantVet}>
+        <AdminSidebar />
+      </TenantProvider>,
+    );
+
+    expect(screen.queryAllByText('Veterinaria Piloto').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Volumetrix')).toBeNull();
+
+    // Grupos y rutas de admin
+    expect(screen.queryByText('Hoy')).not.toBeNull();
+    expect(screen.queryByText('Negocio')).not.toBeNull();
+    expect(screen.queryByText('Administración')).not.toBeNull();
+    expect(screen.queryAllByRole('button', { name: 'Reportes' }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole('button', { name: 'Veterinarios' })).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Consultas' })).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Historial clínico' })).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dashboard' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Finanzas' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mi silla' })).toBeNull();
+
+    // Navegación inferior en móvil con "Más" que abre el menú completo
+    const moreBtn = screen.getByRole('button', { name: /Más/i });
+    expect(screen.queryByRole('dialog', { name: 'Menú completo' })).toBeNull();
+    fireEvent.click(moreBtn);
+    expect(screen.queryByRole('dialog', { name: 'Menú completo' })).not.toBeNull();
+  });
+
+  it('AdminSidebar respeta permisos de empleado: muestra Mi silla y oculta módulos exclusivos de admin', () => {
+    useAdminStore.getState().login(
+      { id: 'v-emp', nombreCompleto: 'Dr. Mateo', rol: 'empleado' },
+      'veterinaria-piloto',
+    );
+
+    render(
+      <TenantProvider tenant={tenantVet}>
+        <AdminSidebar />
+      </TenantProvider>,
+    );
+
+    expect(screen.queryAllByRole('button', { name: /Mi silla/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryAllByRole('button', { name: /^Agenda$/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole('button', { name: 'Caja' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reportes' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Configuración' })).toBeNull();
+  });
 });

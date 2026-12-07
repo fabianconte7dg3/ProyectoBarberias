@@ -140,12 +140,37 @@ export function getTenantThemeVars(colorPrimario: string | null | undefined): CS
   const primarySoft = `color-mix(in srgb, ${primary} 9%, var(--background))`;
   const primaryBorder = `color-mix(in srgb, ${primary} 28%, var(--border))`;
 
+  const luminance = getRelativeLuminance(primary);
+  const isVeryLight = luminance > 0.45;
+  const isVeryDark = luminance < 0.04;
+
+  const chart1 = primary;
+  const chart2 = isVeryLight
+    ? `color-mix(in srgb, ${primary} 62%, var(--foreground))`
+    : `color-mix(in srgb, ${primary} 54%, var(--background))`;
+  const chart3 = isVeryDark
+    ? `color-mix(in srgb, ${primary} 34%, var(--background))`
+    : isVeryLight
+      ? `color-mix(in srgb, ${primary} 38%, var(--foreground))`
+      : `color-mix(in srgb, ${primary} 70%, var(--foreground))`;
+  const chart4 = isVeryLight
+    ? `color-mix(in srgb, ${primary} 55%, var(--background))`
+    : `color-mix(in srgb, ${primary} 28%, var(--background))`;
+  const chart5 = isVeryDark
+    ? `color-mix(in srgb, ${primary} 74%, var(--background))`
+    : `color-mix(in srgb, ${primary} 42%, var(--muted-foreground))`;
+
   return {
     '--primary': primary,
     '--primary-foreground': primaryForeground,
     '--primary-soft': primarySoft,
     '--primary-border': primaryBorder,
     '--ring': ring,
+    '--chart-1': chart1,
+    '--chart-2': chart2,
+    '--chart-3': chart3,
+    '--chart-4': chart4,
+    '--chart-5': chart5,
     '--sidebar-primary': primary,
     '--sidebar-primary-foreground': primaryForeground,
     '--sidebar-ring': ring,

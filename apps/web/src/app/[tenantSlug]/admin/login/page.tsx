@@ -1,4 +1,5 @@
 'use client';
+
 import { useEffect, useState } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useParams, useRouter } from 'next/navigation';
@@ -6,13 +7,28 @@ import { ProfileSelector } from '@/components/admin/ProfileSelector';
 import { NumpadLogin } from '@/components/admin/NumpadLogin';
 import { fetchApi } from '@/lib/api';
 import { useAdminStore, AdminUser } from '@/lib/adminStore';
+import { useTenant } from '@/lib/tenant-context';
 import { isForbiddenError, isUnauthorizedError, type AuthMeResponse } from '@/hooks/useAdminAuth';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Alert } from '@/components/ui/alert';
 import { Lock, Mail, Key, Shield, ArrowLeft } from 'lucide-react';
+
+function getBusinessInitials(name?: string): string {
+  if (!name) return 'N';
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'N';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
 
 export default function AdminLoginPage() {
   const params = useParams();
   const router = useRouter();
   const tenantSlug = params.tenantSlug as string;
+  const { nombreComercial, logoUrl } = useTenant();
 
   const login = useAdminStore((state) => state.login);
   const logout = useAdminStore((state) => state.logout);
@@ -21,7 +37,7 @@ export default function AdminLoginPage() {
 
   const [staffList, setStaffList] = useState<AdminUser[]>([]);
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
-  
+
   const [pin, setPin] = useState('');
   const [isAdminMode, setIsAdminMode] = useState(false);
   const [adminEmail, setAdminEmail] = useState('');
@@ -31,6 +47,7 @@ export default function AdminLoginPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
+  const [logoError, setLogoError] = useState(false);
 
   // 1. Validar sesión existente contra el servidor (fuente de verdad) y cargar perfiles.
   //    Si la sesión pertenece a OTRO negocio, NO se muestra ni se cierra: simplemente
@@ -114,18 +131,18 @@ export default function AdminLoginPage() {
   const handleSubmitPin = async (pinToSubmit?: string) => {
     const pinFinal = pinToSubmit || pin;
     if (!selectedUser || pinFinal.length !== 4) return;
-    
+
     setIsLoading(true);
     setIsError(false);
     setErrorMessage('');
 
     try {
-      const response = await fetchApi<{ message: string, usuario: AdminUser }>('/auth/login/staff', {
+      const response = await fetchApi<{ message: string; usuario: AdminUser }>('/auth/login/staff', {
         method: 'POST',
         body: JSON.stringify({
           slug: tenantSlug,
           userId: selectedUser.id,
-          pin: pinFinal
+          pin: pinFinal,
         }),
       });
 
@@ -198,136 +215,167 @@ export default function AdminLoginPage() {
   };
 
   if (pageLoading) {
-    return <div className="min-h-screen flex items-center justify-center text-sm font-semibold">Cargando perfiles...</div>;
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background text-sm font-medium text-muted-foreground">
+        Cargando perfiles...
+      </div>
+    );
   }
 
   const hasStaff = staffList.length > 0;
   const showingAdminLogin = isAdminMode || !hasStaff;
 
   return (
-    <div className="min-h-screen flex flex-col justify-center items-center p-4 bg-background transition-all duration-300">
-      
+    <div className="min-h-screen flex flex-col justify-center items-center px-4 py-8 bg-background">
+      {/* Identidad del negocio */}
+      <div className="flex items-center gap-2.5 mb-8">
+        <div className="size-9 rounded-lg bg-primary text-primary-foreground flex items-center justify-center text-xs font-semibold shrink-0 overflow-hidden">
+          {logoUrl && !logoError ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={logoUrl}
+              alt={nombreComercial}
+              className="size-full object-cover"
+              onError={() => setLogoError(true)}
+            />
+          ) : (
+            <span>{getBusinessInitials(nombreComercial)}</span>
+          )}
+        </div>
+        <div className="min-w-0">
+          <p className="text-sm font-semibold tracking-tight text-foreground truncate">
+            {nombreComercial}
+          </p>
+          <p className="text-xs text-muted-foreground">Acceso de equipo</p>
+        </div>
+      </div>
+
       {/* Banner de sesión activa — solo si pertenece a ESTE negocio */}
       {activeSessionUser && (
-        <div className="w-full max-w-sm mx-auto mb-6 animate-in fade-in slide-in-from-top-2 duration-300">
-          <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400 truncate">
-                Sesión activa: {activeSessionUser.nombreCompleto}
-              </p>
-              {hasStaff && (
-                <p className="text-[11px] text-muted-foreground">
-                  También puedes entrar con tu PIN de staff abajo.
+        <div className="w-full max-w-md mx-auto mb-6">
+          <Card className="border-primary-border bg-primary-soft">
+            <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground truncate">
+                  Sesión activa: {activeSessionUser.nombreCompleto}
                 </p>
-              )}
-            </div>
-            <div className="flex gap-2 shrink-0">
-              <button
-                onClick={() => router.push(`/${tenantSlug}/admin/${activeSessionUser.rol === 'empleado' ? 'mi-silla' : 'agenda'}`)}
-                className="px-3 py-1.5 bg-emerald-600 text-white text-[11px] font-bold rounded-lg hover:bg-emerald-700 transition-colors"
-              >
-                {activeSessionUser.rol === 'empleado' ? 'Mi Silla' : 'Mi Agenda'}
-              </button>
-              <button
-                onClick={handleLogout}
-                className="px-3 py-1.5 bg-secondary text-secondary-foreground text-[11px] font-semibold rounded-lg hover:bg-destructive hover:text-destructive-foreground transition-colors"
-              >
-                Salir
-              </button>
-            </div>
-          </div>
+                {hasStaff && (
+                  <p className="text-xs text-muted-foreground">
+                    También puedes entrar con tu PIN de staff abajo.
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() =>
+                    router.push(
+                      `/${tenantSlug}/admin/${activeSessionUser.rol === 'empleado' ? 'mi-silla' : 'agenda'}`,
+                    )
+                  }
+                >
+                  {activeSessionUser.rol === 'empleado' ? 'Mi Silla' : 'Mi Agenda'}
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={handleLogout}>
+                  Salir
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         </div>
       )}
 
       {/* Estado 1: Modo Login de Administrador (Email / Password) */}
       {showingAdminLogin && (
-        <div className="animate-in fade-in zoom-in-95 duration-300 w-full max-w-md mx-auto bg-card border border-border p-6 rounded-2xl shadow-xl space-y-6">
-          <div className="flex items-center justify-between border-b border-border pb-4">
-            <div className="flex items-center gap-2 font-bold text-lg">
-              <Shield size={20} className="text-emerald-500" />
-              <span>Acceso Administrador (Dueño)</span>
+        <Card className="w-full max-w-md mx-auto shadow-xs">
+          <CardHeader className="border-b border-border pb-4">
+            <div className="flex items-center justify-between gap-3 w-full">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="size-9 rounded-lg bg-primary-soft border border-primary-border text-primary flex items-center justify-center shrink-0">
+                  <Shield size={18} aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <CardTitle>Acceso Administrador (Dueño)</CardTitle>
+                  <CardDescription>Ingresa con tu correo y contraseña</CardDescription>
+                </div>
+              </div>
+              {hasStaff && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setIsAdminMode(false);
+                    setIsError(false);
+                  }}
+                >
+                  <ArrowLeft size={16} aria-hidden="true" />
+                  <span>PIN Staff</span>
+                </Button>
+              )}
             </div>
-            {hasStaff && (
-              <button
-                type="button"
-                onClick={() => { setIsAdminMode(false); setIsError(false); }}
-                className="p-1.5 rounded-lg hover:bg-secondary text-muted-foreground hover:text-secondary-foreground transition-colors text-xs flex items-center gap-1"
-              >
-                <ArrowLeft size={16} />
-                <span>PIN Staff</span>
-              </button>
+          </CardHeader>
+
+          <CardContent className="pt-5 space-y-4">
+            {isError && (
+              <Alert variant="destructive">
+                {errorMessage || 'Credenciales inválidas'}
+              </Alert>
             )}
-          </div>
 
-          {isError && (
-            <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-xl text-destructive text-xs font-semibold">
-              {errorMessage || 'Credenciales inválidas'}
-            </div>
-          )}
+            <form onSubmit={handleAdminSubmit} className="space-y-4">
+              <Field label="Correo Electrónico del Administrador" required>
+                <Input
+                  type="email"
+                  required
+                  placeholder="admin@negocio.com"
+                  value={adminEmail}
+                  onChange={(e) => setAdminEmail(e.target.value)}
+                  leadingIcon={<Mail />}
+                />
+              </Field>
 
-          <form onSubmit={handleAdminSubmit} className="space-y-4">
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5 mb-1.5">
-                <Mail size={14} />
-                <span>Correo Electrónico del Administrador</span>
-              </label>
-              <input
-                type="email"
-                required
-                placeholder="admin@negocio.com"
-                value={adminEmail}
-                onChange={(e) => setAdminEmail(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-secondary/30 border border-border rounded-xl text-sm font-medium focus:border-emerald-500 focus:outline-hidden"
-              />
-            </div>
+              <Field label="Contraseña" required>
+                <Input
+                  type="password"
+                  required
+                  placeholder="••••••••"
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  leadingIcon={<Key />}
+                />
+              </Field>
 
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5 mb-1.5">
-                <Key size={14} />
-                <span>Contraseña</span>
-              </label>
-              <input
-                type="password"
-                required
-                placeholder="••••••••"
-                value={adminPassword}
-                onChange={(e) => setAdminPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-secondary/30 border border-border rounded-xl text-sm font-medium focus:border-emerald-500 focus:outline-hidden"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-sm shadow-md transition-all active:scale-95 disabled:opacity-50"
-            >
-              {isLoading ? 'Iniciando Sesión...' : 'Ingresar como Administrador'}
-            </button>
-          </form>
-        </div>
+              <Button type="submit" size="lg" loading={isLoading} className="w-full mt-1">
+                {isLoading ? 'Iniciando Sesión...' : 'Ingresar como Administrador'}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
       )}
 
       {/* Estado 2: Seleccionar Perfil (Staff PIN) */}
       {!selectedUser && !showingAdminLogin && (
-        <div className="animate-in fade-in zoom-in-95 duration-500 w-full flex flex-col items-center gap-6">
-          <ProfileSelector 
-            staff={staffList} 
-            onSelect={(user) => setSelectedUser(user)} 
-          />
+        <div className="w-full flex flex-col items-center gap-6">
+          <ProfileSelector staff={staffList} onSelect={(user) => setSelectedUser(user)} />
 
-          <button
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
             onClick={() => setIsAdminMode(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-secondary/60 hover:bg-secondary border border-border text-xs font-semibold rounded-xl transition-all hover:scale-105 text-foreground hover:text-secondary-foreground shadow-xs"
+            className="w-full max-w-md h-auto min-h-12 py-2.5 px-4 whitespace-normal text-center leading-snug"
           >
-            <Lock size={14} className="text-emerald-500" />
+            <Lock size={16} className="text-primary shrink-0" aria-hidden="true" />
             <span>Iniciar Sesión como Administrador (Email / Contraseña)</span>
-          </button>
+          </Button>
         </div>
       )}
 
       {/* Estado 3: Ingresar PIN (Staff) */}
       {selectedUser && !showingAdminLogin && (
-        <div className="animate-in fade-in slide-in-from-right-4 duration-300 w-full">
+        <div className="w-full">
           <NumpadLogin
             userName={selectedUser.nombreCompleto}
             pin={pin}
@@ -346,7 +394,6 @@ export default function AdminLoginPage() {
           />
         </div>
       )}
-
     </div>
   );
 }

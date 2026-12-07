@@ -1,6 +1,10 @@
+'use client';
+
 import React from 'react';
-import { UserCircle2 } from 'lucide-react';
 import { useTenant } from '@/lib/tenant-context';
+import { Avatar } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 
 interface StaffMember {
   id: string;
@@ -24,33 +28,43 @@ export function ProfileSelector({ staff, onSelect }: ProfileSelectorProps) {
     return 'Administrador';
   }
 
+  const gridClass =
+    staff.length === 1
+      ? 'grid-cols-1 max-w-xs mx-auto'
+      : staff.length === 2
+        ? 'grid-cols-1 sm:grid-cols-2 max-w-md mx-auto'
+        : 'grid-cols-2 sm:grid-cols-3';
+
   return (
     <div className="w-full max-w-xl mx-auto space-y-6">
-      <div className="text-center space-y-1">
-        <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+      <div className="text-center space-y-1.5">
+        <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
           ¿Quién está ingresando?
         </h2>
-        <p className="text-xs sm:text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Selecciona tu usuario de turno para ingresar con tu PIN de 4 dígitos
         </p>
       </div>
-      
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+
+      <div className={cn('grid gap-3 sm:gap-4 w-full', gridClass)}>
         {staff.map((member) => (
           <button
             key={member.id}
+            type="button"
             onClick={() => onSelect(member)}
-            className="group flex flex-col items-center p-4 sm:p-5 rounded-2xl border border-border bg-card hover:border-primary hover:bg-primary/5 transition-all duration-300 shadow-xs hover:shadow-md"
+            className="group flex flex-col items-center justify-center min-h-[144px] p-5 rounded-xl border border-border bg-card hover:border-primary hover:bg-primary-soft/60 transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 cursor-pointer"
           >
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-secondary flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
-              <UserCircle2 size={36} className="text-secondary-foreground group-hover:text-primary transition-colors" />
-            </div>
-            <span className="font-bold text-sm sm:text-base text-card-foreground group-hover:text-primary text-center line-clamp-1">
+            <Avatar
+              name={member.nombreCompleto}
+              size="lg"
+              className="mb-3 size-14 text-base border-border bg-surface text-foreground group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors"
+            />
+            <span className="font-semibold text-base text-foreground group-hover:text-primary text-center line-clamp-1">
               {member.nombreCompleto}
             </span>
-            <span className="text-[11px] uppercase font-bold text-secondary-foreground mt-1 px-2 py-0.5 rounded bg-secondary">
+            <Badge variant="neutral" className="mt-2">
               {etiquetaRol(member.rol)}
-            </span>
+            </Badge>
           </button>
         ))}
       </div>

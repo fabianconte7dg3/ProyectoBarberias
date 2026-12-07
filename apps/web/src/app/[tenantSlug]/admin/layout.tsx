@@ -6,6 +6,10 @@ import { useAdminStore } from '@/lib/adminStore';
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
 import { ImpersonationBanner } from '@/components/admin/ImpersonationBanner';
 import { AdminAuthContext, useAdminAuth } from '@/hooks/useAdminAuth';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Alert } from '@/components/ui/alert';
+import { cn } from '@/lib/utils';
 
 function ProtectedAdminShell({ children }: { children: ReactNode }) {
   const params = useParams();
@@ -35,28 +39,23 @@ function ProtectedAdminShell({ children }: { children: ReactNode }) {
   if (isError) {
     return (
       <div className="min-h-screen w-full bg-background text-foreground font-sans flex items-center justify-center p-4">
-        <div className="max-w-sm w-full bg-card border border-border rounded-2xl p-6 text-center space-y-4 shadow-sm">
-          <p className="text-sm font-bold text-foreground">
-            No se pudo verificar la sesión
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {authError || 'Error de conexión con el servidor. Intenta nuevamente.'}
-          </p>
-          <button
-            type="button"
-            onClick={retry}
-            className="px-4 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-xl hover:opacity-90 transition-opacity"
-          >
-            Reintentar
-          </button>
-        </div>
+        <Card className="max-w-sm w-full shadow-xs">
+          <CardContent className="p-6 text-center space-y-4">
+            <Alert variant="destructive" title="No se pudo verificar la sesión" className="text-left">
+              {authError || 'Error de conexión con el servidor. Intenta nuevamente.'}
+            </Alert>
+            <Button type="button" onClick={retry} className="w-full">
+              Reintentar
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
   if (isChecking || !isAuthorized) {
     return (
-      <div className="min-h-screen w-full bg-background text-foreground font-sans flex items-center justify-center p-4 text-sm font-semibold text-muted-foreground">
+      <div className="min-h-screen w-full bg-background text-foreground font-sans flex items-center justify-center p-4 text-sm font-medium text-muted-foreground">
         Verificando sesión...
       </div>
     );
@@ -68,7 +67,10 @@ function ProtectedAdminShell({ children }: { children: ReactNode }) {
         <ImpersonationBanner />
         <AdminSidebar />
         <div
-          className={`md:ml-64 min-w-0 flex flex-col min-h-screen ${isImpersonating ? 'pt-10' : ''}`}
+          className={cn(
+            'md:ml-64 min-w-0 flex flex-col min-h-screen pb-20 md:pb-0',
+            isImpersonating && 'pt-10',
+          )}
         >
           {children}
         </div>

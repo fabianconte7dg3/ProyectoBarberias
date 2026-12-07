@@ -4,12 +4,19 @@ import React, { useState, use } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
-import { ShieldCheck, Lock, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
+import { useTenant } from '@/lib/tenant-context';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Alert } from '@/components/ui/alert';
+import { ShieldCheck, Lock, CheckCircle2, ArrowRight } from 'lucide-react';
 
 export default function ActivarAdminPage({ params }: { params: Promise<{ tenantSlug: string }> }) {
   const { tenantSlug } = use(params);
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { nombreComercial } = useTenant();
   const token = searchParams.get('token') || '';
 
   const [password, setPassword] = useState('');
@@ -51,94 +58,86 @@ export default function ActivarAdminPage({ params }: { params: Promise<{ tenantS
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4">
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-900/20 via-slate-950 to-slate-950 pointer-events-none" />
-
-      <div className="relative w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-8 shadow-2xl backdrop-blur-xl space-y-6">
-        <div className="text-center space-y-2">
-          <div className="w-14 h-14 bg-blue-600/10 border border-blue-500/30 text-blue-400 rounded-2xl flex items-center justify-center mx-auto shadow-inner">
-            <ShieldCheck size={30} />
-          </div>
-          <h1 className="text-2xl font-black tracking-tight text-white">Activa tu Cuenta de Administrador</h1>
-          <p className="text-xs text-slate-400 font-medium">
-            Establece tu contraseña privada para acceder al panel de control de tu negocio ({tenantSlug}).
-          </p>
-        </div>
-
-        {error && (
-          <div className="p-4 bg-red-500/10 border border-red-500/20 rounded-2xl text-red-400 text-xs font-medium flex items-center gap-3">
-            <AlertTriangle size={18} className="shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {exito ? (
-          <div className="text-center space-y-4 py-4 animate-in fade-in">
-            <div className="w-12 h-12 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-full flex items-center justify-center mx-auto">
-              <CheckCircle2 size={24} />
+    <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-4">
+      <Card className="w-full max-w-md shadow-xs">
+        <CardContent className="p-6 sm:p-7 space-y-6">
+          <div className="text-center space-y-2">
+            <div className="size-12 bg-primary-soft border border-primary-border text-primary rounded-xl flex items-center justify-center mx-auto">
+              <ShieldCheck size={24} aria-hidden="true" />
             </div>
-            <div className="space-y-1">
-              <h3 className="text-lg font-bold text-white">¡Cuenta Activada con Éxito!</h3>
-              <p className="text-xs text-slate-400">
-                Tu contraseña ha sido guardada de forma segura. Ya puedes ingresar a tu administración.
-              </p>
-            </div>
-
-            <button
-              onClick={() => router.push(`/${tenantSlug}/admin/login`)}
-              className="w-full py-3.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold rounded-xl transition-all shadow-lg flex items-center justify-center gap-2"
-            >
-              <span>Ir al Login de Administración</span>
-              <ArrowRight size={16} />
-            </button>
+            <p className="text-xs font-medium text-muted-foreground">{nombreComercial}</p>
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
+              Activa tu Cuenta de Administrador
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Establece tu contraseña privada para acceder al panel de {nombreComercial}.
+            </p>
           </div>
-        ) : (
-          <form onSubmit={handleActivar} className="space-y-4">
-            <div>
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
-                Nueva Contraseña Privada
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3.5 top-3.5 text-slate-500" size={18} />
-                <input
+
+          {error && <Alert variant="destructive">{error}</Alert>}
+
+          {exito ? (
+            <div className="text-center space-y-5 py-2">
+              <div className="size-12 bg-success-soft border border-success-border text-success rounded-full flex items-center justify-center mx-auto">
+                <CheckCircle2 size={24} aria-hidden="true" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="text-lg font-semibold text-foreground">
+                  ¡Cuenta Activada con Éxito!
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  Tu contraseña ha sido guardada de forma segura. Ya puedes ingresar a tu administración.
+                </p>
+              </div>
+
+              <Button
+                type="button"
+                size="lg"
+                className="w-full"
+                onClick={() => router.push(`/${tenantSlug}/admin/login`)}
+              >
+                <span>Ir al Login de Administración</span>
+                <ArrowRight size={16} aria-hidden="true" />
+              </Button>
+            </div>
+          ) : (
+            <form onSubmit={handleActivar} className="space-y-4">
+              <Field label="Nueva Contraseña Privada" hint="Mínimo 8 caracteres" required>
+                <Input
                   type="password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-4 py-3 bg-slate-950/60 border border-slate-800 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 text-white"
+                  leadingIcon={<Lock />}
                   placeholder="Mínimo 8 caracteres"
                 />
-              </div>
-            </div>
+              </Field>
 
-            <div>
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
-                Confirmar Contraseña
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3.5 top-3.5 text-slate-500" size={18} />
-                <input
+              <Field label="Confirmar Contraseña" required>
+                <Input
                   type="password"
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full pl-10 pr-4 py-3 bg-slate-950/60 border border-slate-800 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/50 text-white"
+                  leadingIcon={<Lock />}
                   placeholder="Repite tu contraseña"
                 />
-              </div>
-            </div>
+              </Field>
 
-            <button
-              type="submit"
-              disabled={loading || !password || password !== confirmPassword}
-              className="w-full py-3.5 bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white text-xs font-extrabold rounded-xl transition-all shadow-lg shadow-blue-600/20 disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              <span>{loading ? 'Guardando y Activando...' : 'Establecer Contraseña y Activar'}</span>
-              <ShieldCheck size={16} />
-            </button>
-          </form>
-        )}
-      </div>
+              <Button
+                type="submit"
+                size="lg"
+                loading={loading}
+                disabled={!password || password !== confirmPassword}
+                className="w-full"
+              >
+                <span>{loading ? 'Guardando y Activando...' : 'Establecer Contraseña y Activar'}</span>
+                <ShieldCheck size={16} aria-hidden="true" />
+              </Button>
+            </form>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -95,4 +95,169 @@ describe('MiSillaPage (sin layout)', () => {
     expect(mockedFetchApi).toHaveBeenCalledWith('/auth/me');
     expect(screen.queryByText(/Mi Silla/i)).toBeNull();
   });
+
+  it('muestra primero al cliente en silla con Cobrar, luego siguientes turnos, cifras abajo y tabla responsiva', async () => {
+    useAdminStore.getState().login(
+      { id: 'v-emp', nombreCompleto: 'Dr. Mateo', rol: 'empleado' },
+      'veterinaria-piloto',
+    );
+
+    const now = Date.now();
+    const iso = (offsetMin: number) => new Date(now + offsetMin * 60_000).toISOString();
+
+    mockedFetchApi.mockImplementation(async (path: string) => {
+      if (path === '/auth/me') {
+        return {
+          userId: 'v-emp',
+          tenantId: 't-vet',
+          tenantSlug: 'veterinaria-piloto',
+          rol: 'empleado',
+          nombreCompleto: 'Dr. Mateo',
+        };
+      }
+      if (path.startsWith('/citas')) {
+        return [
+          {
+            id: 'c-1',
+            inicioEstimado: iso(-10),
+            finEstimado: iso(20),
+            estado: 'en_curso',
+            origen: 'manual',
+            empleadoId: 'v-emp',
+            empleadoNombre: 'Dr. Mateo',
+            clienteId: 'cli-1',
+            clienteNombre: 'Carlos Mendoza',
+            clienteTelefono: '60000001',
+            servicioId: 's-1',
+            servicioNombre: 'Consulta general',
+            servicioPrecio: 35,
+            servicioDuracion: 30,
+          },
+          {
+            id: 'c-2',
+            inicioEstimado: iso(30),
+            finEstimado: iso(60),
+            estado: 'programada',
+            origen: 'web_cliente',
+            empleadoId: 'v-emp',
+            empleadoNombre: 'Dr. Mateo',
+            clienteId: 'cli-2',
+            clienteNombre: 'Andrés Paredes',
+            clienteTelefono: '60000002',
+            servicioId: 's-2',
+            servicioNombre: 'Vacunación',
+            servicioPrecio: 22,
+            servicioDuracion: 30,
+          },
+          {
+            id: 'c-3',
+            inicioEstimado: iso(-90),
+            finEstimado: iso(-60),
+            estado: 'completada',
+            origen: 'manual',
+            empleadoId: 'v-emp',
+            empleadoNombre: 'Dr. Mateo',
+            clienteId: 'cli-3',
+            clienteNombre: 'Laura Gómez',
+            clienteTelefono: '60000003',
+            servicioId: 's-1',
+            servicioNombre: 'Consulta general',
+            servicioPrecio: 30,
+            servicioDuracion: 30,
+          },
+        ];
+      }
+      if (path.startsWith('/reportes/mi-desempeno')) {
+        return { totalCitas: 1, comisionTotal: 15, propinaTotal: 5 };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    const { container } = render(
+      <TenantProvider tenant={tenantVet}>
+        <MiSillaPage />
+      </TenantProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText('Carlos Mendoza')).not.toBeNull();
+    });
+
+    const cobrarBtn = screen.getByRole('button', { name: /Cobrar \$35\.00/i });
+    const siguientesHeading = screen.getByText('Siguientes turnos');
+    const resumenHeading = screen.getByText('Resumen del día');
+
+    // Orden en DOM: cliente en silla + Cobrar -> siguientes turnos -> resumen del día
+    expect(
+      Boolean(cobrarBtn.compareDocumentPosition(siguientesHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+    expect(
+      Boolean(siguientesHeading.compareDocumentPosition(resumenHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+
+    // Tabla de completados en modo mobileCards (block md:table)
+    const table = container.querySelector('table[data-slot="table"]');
+    expect(table?.className).toContain('block');
+    expect(table?.className).toContain('md:table');
+    expect(screen.queryByText('Laura Gómez')).not.toBeNull();
+  });
+
+  it('muestra arriba el estado vacío "Nadie en la silla" y las cifras del día al final cuando no hay cliente en silla', async () => {
+    useAdminStore.getState().login(
+      { id: 'v-emp', nombreCompleto: 'Dr. Mateo', rol: 'empleado' },
+      'veterinaria-piloto',
+    );
+
+    const now = Date.now();
+    const iso = (offsetMin: number) => new Date(now + offsetMin * 60_000).toISOString();
+
+    mockedFetchApi.mockImplementation(async (path: string) => {
+      if (path === '/auth/me') {
+        return {
+          userId: 'v-emp',
+          tenantId: 't-vet',
+          tenantSlug: 'veterinaria-piloto',
+          rol: 'empleado',
+          nombreCompleto: 'Dr. Mateo',
+        };
+      }
+      if (path.startsWith('/citas')) {
+        return [
+          {
+            id: 'c-done',
+            inicioEstimado: iso(-90),
+            finEstimado: iso(-60),
+            estado: 'completada',
+            origen: 'manual',
+            empleadoId: 'v-emp',
+            empleadoNombre: 'Dr. Mateo',
+            clienteId: 'cli-3',
+            clienteNombre: 'Laura Gómez',
+            clienteTelefono: '60000003',
+            servicioId: 's-1',
+            servicioNombre: 'Consulta general',
+            servicioPrecio: 30,
+            servicioDuracion: 30,
+          },
+        ];
+      }
+      if (path.startsWith('/reportes/mi-desempeno')) {
+        return { totalCitas: 1, comisionTotal: 15, propinaTotal: 5 };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    render(
+      <TenantProvider tenant={tenantVet}>
+        <MiSillaPage />
+      </TenantProvider>,
+    );
+
+    const emptyHeading = await screen.findByText('Nadie en la silla');
+    const resumenHeading = screen.getByText('Resumen del día');
+
+    expect(
+      Boolean(emptyHeading.compareDocumentPosition(resumenHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true);
+  });
 });
