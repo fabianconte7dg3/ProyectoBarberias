@@ -1,10 +1,27 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
 import { mensajeDeError } from '@/lib/errores';
-import { X, UserPlus, Phone, Calendar, Clock, PawPrint, Users, Trash2, AlertTriangle } from 'lucide-react';
+import { UserPlus, Phone, PawPrint, Users, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { fetchApi } from '@/lib/api';
 import { useTenant } from '@/lib/tenant-context';
 import { requierePaciente, requiereMotivo } from '@/lib/industrias';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
+import { Alert } from '@/components/ui/alert';
 
 interface Empleado {
   id: string;
@@ -54,7 +71,7 @@ export function QuickWalkInModal({
   empleados,
   initialDate,
 }: QuickWalkInModalProps) {
-  const { industria, terminologiaCliente } = useTenant();
+  const { industria, terminologiaCliente, terminologiaEmpleado } = useTenant();
   const mostrarPaciente = requierePaciente(industria);
   const mostrarMotivo = requiereMotivo(industria);
 
@@ -101,18 +118,24 @@ export function QuickWalkInModal({
         console.error('Error cargando servicios:', err);
       }
     })();
-    return () => { cancelado = true; };
+    return () => {
+      cancelado = true;
+    };
   }, []);
 
   const handleTelefonoBlur = async () => {
     if (!telefonoWhatsapp.trim()) return;
     try {
-      const resultados = await fetchApi<ClienteEncontrado[]>(`/clientes?q=${encodeURIComponent(telefonoWhatsapp.trim())}`);
+      const resultados = await fetchApi<ClienteEncontrado[]>(
+        `/clientes?q=${encodeURIComponent(telefonoWhatsapp.trim())}`,
+      );
       if (resultados.length > 0) {
         setClienteEncontrado(resultados[0]);
         if (!mostrarPaciente) return;
         setClienteExistenteId(resultados[0].id);
-        const pacientes = await fetchApi<Paciente[]>(`/pacientes?clienteId=${resultados[0].id}`);
+        const pacientes = await fetchApi<Paciente[]>(
+          `/pacientes?clienteId=${resultados[0].id}`,
+        );
         setPacientesDelCliente(pacientes || []);
       } else {
         setClienteEncontrado(null);
@@ -168,7 +191,9 @@ export function QuickWalkInModal({
         clienteId = nuevoCliente.id;
       } catch (err) {
         // Si el cliente ya existe (409 Conflict), buscar por teléfono
-        const resultados = await fetchApi<{ id: string }[]>(`/clientes?q=${encodeURIComponent(telefonoWhatsapp)}`);
+        const resultados = await fetchApi<{ id: string }[]>(
+          `/clientes?q=${encodeURIComponent(telefonoWhatsapp)}`,
+        );
         if (resultados.length > 0) {
           clienteId = resultados[0].id;
         } else {
@@ -231,302 +256,277 @@ export function QuickWalkInModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-card text-card-foreground border border-border w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 flex flex-col max-h-[90vh]">
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !isLoading) onClose();
+      }}
+      disablePointerDismissal={isLoading}
+    >
+      <DialogContent size="md" className="overflow-hidden">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <UserPlus className="size-4 text-primary shrink-0" aria-hidden="true" />
+            <span>Nueva cita</span>
+          </DialogTitle>
+          <DialogDescription>
+            Registra una cita manual o walk-in para atención presencial.
+          </DialogDescription>
+        </DialogHeader>
 
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-secondary/30">
-          <div className="flex items-center gap-2 font-bold text-lg">
-            <UserPlus size={20} className="text-primary" />
-            <span>Nueva Cita (Manual / Walk-in)</span>
-          </div>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-secondary text-muted-foreground hover:text-secondary-foreground">
-            <X size={20} />
-          </button>
-        </div>
+        <form onSubmit={handleSubmit} className="flex flex-1 min-h-0 flex-col">
+          <DialogBody className="space-y-4">
+            {error && <Alert variant="destructive">{error}</Alert>}
 
-        {/* Form Content */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
-          {error && (
-            <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-xl text-destructive text-sm">
-              {error}
-            </div>
-          )}
-
-          {/* Nombre Cliente */}
-          <div>
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
-              Nombre del Cliente
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="Ej: Pedro Gómez"
-              value={nombreCompleto}
-              onChange={(e) => setNombreCompleto(e.target.value)}
-              className="w-full px-4 py-2.5 bg-secondary/50 border border-border rounded-xl focus:border-primary focus:outline-hidden text-sm"
-            />
-          </div>
-
-          {/* Teléfono WhatsApp */}
-          <div>
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
-              Teléfono WhatsApp
-            </label>
-            <div className="relative">
-              <Phone size={16} className="absolute left-3 top-3 text-muted-foreground" />
-              <input
-                type="tel"
+            <Field label={`Nombre del ${terminologiaCliente.toLowerCase()}`} required>
+              <Input
+                type="text"
                 required
-                placeholder="61234567"
-                value={telefonoWhatsapp}
-                onChange={(e) => setTelefonoWhatsapp(e.target.value)}
-                onBlur={handleTelefonoBlur}
-                className="w-full pl-10 pr-4 py-2.5 bg-secondary/50 border border-border rounded-xl focus:border-primary focus:outline-hidden text-sm"
+                placeholder="Ej. Pedro Gómez"
+                value={nombreCompleto}
+                onChange={(e) => setNombreCompleto(e.target.value)}
               />
+            </Field>
+
+            <div className="space-y-2">
+              <Field label="Teléfono WhatsApp" required>
+                <Input
+                  type="tel"
+                  required
+                  leadingIcon={<Phone />}
+                  placeholder="61234567"
+                  value={telefonoWhatsapp}
+                  onChange={(e) => setTelefonoWhatsapp(e.target.value)}
+                  onBlur={handleTelefonoBlur}
+                />
+              </Field>
+
+              {/* Alerta de inasistencias/bloqueo — no bloquea automático, solo informa al
+                  staff (ver Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §3) */}
+              {clienteEncontrado &&
+                (clienteEncontrado.ausenciasStrikes > 0 || clienteEncontrado.bloqueado) && (
+                  <Alert variant="warning">
+                    {clienteEncontrado.bloqueado && 'Este cliente está bloqueado. '}
+                    {clienteEncontrado.ausenciasStrikes > 0 &&
+                      `${clienteEncontrado.ausenciasStrikes} ${
+                        clienteEncontrado.ausenciasStrikes === 1
+                          ? 'inasistencia registrada'
+                          : 'inasistencias registradas'
+                      }.`}
+                  </Alert>
+                )}
             </div>
-            {/* Alerta de inasistencias/bloqueo — no bloquea automático, solo informa al
-                staff (ver Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §3) */}
-            {clienteEncontrado && (clienteEncontrado.ausenciasStrikes > 0 || clienteEncontrado.bloqueado) && (
-              <div className="mt-2 flex items-start gap-2 p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-700 dark:text-amber-400">
-                <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-                <p className="text-[11px] font-medium leading-snug">
-                  {clienteEncontrado.bloqueado && 'Este cliente está bloqueado. '}
-                  {clienteEncontrado.ausenciasStrikes > 0 &&
-                    `${clienteEncontrado.ausenciasStrikes} ${clienteEncontrado.ausenciasStrikes === 1 ? 'inasistencia registrada' : 'inasistencias registradas'}.`}
-                </p>
+
+            {/* Selección de Paciente (mascota) — solo industrias que lo requieren */}
+            {mostrarPaciente && (
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+                  <PawPrint className="size-3.5 text-outline" aria-hidden="true" />
+                  <span>Paciente</span>
+                </div>
+                {clienteExistenteId ? (
+                  pacientesDelCliente.length > 0 ? (
+                    <Select
+                      aria-label="Paciente"
+                      value={pacienteId}
+                      onChange={(e) => setPacienteId(e.target.value)}
+                    >
+                      <option value="">Sin especificar</option>
+                      {pacientesDelCliente.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nombre}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Este {terminologiaCliente.toLowerCase()} no tiene pacientes registrados todavía — agrégalo desde Clientes.
+                    </p>
+                  )
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Escribe el teléfono para buscar al {terminologiaCliente.toLowerCase()} y sus pacientes registrados.
+                  </p>
+                )}
               </div>
             )}
-          </div>
 
-          {/* Selección de Paciente (mascota) — solo industrias que lo requieren */}
-          {mostrarPaciente && (
-            <div>
-              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5 mb-1">
-                <PawPrint size={13} />
-                <span>Paciente</span>
-              </label>
-              {clienteExistenteId ? (
-                pacientesDelCliente.length > 0 ? (
-                  <select
-                    value={pacienteId}
-                    onChange={(e) => setPacienteId(e.target.value)}
-                    className="w-full px-4 py-2.5 bg-secondary/50 border border-border rounded-xl focus:border-primary focus:outline-hidden text-sm"
-                  >
-                    <option value="">Sin especificar</option>
-                    {pacientesDelCliente.map((p) => (
-                      <option key={p.id} value={p.id}>{p.nombre}</option>
-                    ))}
-                  </select>
-                ) : (
-                  <p className="text-[11px] text-muted-foreground italic">
-                    Este {terminologiaCliente.toLowerCase()} no tiene pacientes registrados todavía — agrégalo desde Clientes.
-                  </p>
-                )
-              ) : (
-                <p className="text-[11px] text-muted-foreground italic">
-                  Escribe el teléfono para buscar al {terminologiaCliente.toLowerCase()} y sus pacientes registrados.
+            <Field label={`${terminologiaEmpleado} asignado`} required>
+              <Select value={empleadoId} onChange={(e) => setEmpleadoId(e.target.value)}>
+                {empleados.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.nombreCompleto}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            <Field label="Servicio" required>
+              <Select value={servicioId} onChange={(e) => setServicioId(e.target.value)}>
+                {servicios.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nombre} (${s.precioBase} · {s.duracionMinutos} min)
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            {mostrarMotivo && (
+              <Field label="Motivo de la visita" required>
+                <Textarea
+                  value={notas}
+                  onChange={(e) => setNotas(e.target.value)}
+                  placeholder="Ej. Chequeo de rutina, vacunación..."
+                  rows={2}
+                  className="min-h-16"
+                />
+              </Field>
+            )}
+
+            {/* Acompañantes (citas grupales) */}
+            <div className="space-y-2 border-t border-border pt-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+                  <Users className="size-3.5 text-outline" aria-hidden="true" />
+                  <span>Acompañantes</span>
+                </span>
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  onClick={handleAddAcompanante}
+                  className="h-auto min-h-0 px-0 py-1 text-xs"
+                >
+                  + Agregar acompañante
+                </Button>
+              </div>
+
+              {acompanantes.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  ¿Vino acompañado? Agrega otra persona para atenderla en la misma visita.
                 </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {acompanantes.map((a, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl border border-border bg-surface p-3 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-foreground">
+                          Acompañante {idx + 1}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => handleRemoveAcompanante(idx)}
+                          aria-label={`Quitar acompañante ${idx + 1}`}
+                          className="text-muted-foreground hover:text-destructive"
+                        >
+                          <Trash2 className="size-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+
+                      {mostrarPaciente &&
+                        (pacientesDelCliente.length > 0 ? (
+                          <Select
+                            aria-label={`Paciente del acompañante ${idx + 1}`}
+                            value={a.pacienteId}
+                            onChange={(e) =>
+                              handleAcompananteChange(idx, 'pacienteId', e.target.value)
+                            }
+                          >
+                            <option value="">Sin especificar paciente</option>
+                            {pacientesDelCliente.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.nombre}
+                              </option>
+                            ))}
+                          </Select>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">
+                            Escribe el teléfono arriba para elegir el paciente del acompañante.
+                          </p>
+                        ))}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <Select
+                          aria-label={`Servicio del acompañante ${idx + 1}`}
+                          value={a.servicioId}
+                          onChange={(e) =>
+                            handleAcompananteChange(idx, 'servicioId', e.target.value)
+                          }
+                        >
+                          {servicios.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.nombre}
+                            </option>
+                          ))}
+                        </Select>
+                        <Select
+                          aria-label={`${terminologiaEmpleado} del acompañante ${idx + 1}`}
+                          value={a.empleadoId}
+                          onChange={(e) =>
+                            handleAcompananteChange(idx, 'empleadoId', e.target.value)
+                          }
+                        >
+                          {empleados.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.nombreCompleto}
+                            </option>
+                          ))}
+                        </Select>
+                        {mostrarMotivo && (
+                          <Textarea
+                            value={a.notas}
+                            onChange={(e) =>
+                              handleAcompananteChange(idx, 'notas', e.target.value)
+                            }
+                            placeholder="Motivo de la visita"
+                            rows={2}
+                            className="sm:col-span-2 min-h-16"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
-          )}
 
-          {/* Selección Empleado */}
-          <div>
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
-              Empleado Asignado
-            </label>
-            <select
-              value={empleadoId}
-              onChange={(e) => setEmpleadoId(e.target.value)}
-              className="w-full px-4 py-2.5 bg-secondary/50 border border-border rounded-xl focus:border-primary focus:outline-hidden text-sm"
-            >
-              {empleados.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.nombreCompleto}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Selección Servicio */}
-          <div>
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
-              Servicio
-            </label>
-            <select
-              value={servicioId}
-              onChange={(e) => setServicioId(e.target.value)}
-              className="w-full px-4 py-2.5 bg-secondary/50 border border-border rounded-xl focus:border-primary focus:outline-hidden text-sm"
-            >
-              {servicios.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.nombre} (${s.precioBase} - {s.duracionMinutos} min)
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Motivo de la visita — solo industrias que lo requieren (veterinaria/clínica) */}
-          {mostrarMotivo && (
-            <div>
-              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
-                Motivo de la visita
-              </label>
-              <textarea
-                value={notas}
-                onChange={(e) => setNotas(e.target.value)}
-                placeholder="Ej: Chequeo de rutina, vacunación..."
-                rows={2}
-                className="w-full px-4 py-2.5 bg-secondary/50 border border-border rounded-xl focus:border-primary focus:outline-hidden text-sm resize-none"
-              />
-            </div>
-          )}
-
-          {/* Acompañantes (citas grupales) */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <Users size={13} />
-                <span>Acompañantes</span>
-              </label>
-              <button
-                type="button"
-                onClick={handleAddAcompanante}
-                className="text-[11px] font-semibold text-primary hover:underline"
-              >
-                + Agregar acompañante
-              </button>
-            </div>
-
-            {acompanantes.length === 0 ? (
-              <p className="text-[11px] text-muted-foreground italic">
-                ¿Vino acompañado? Agrega otra persona para atenderla en la misma visita.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {acompanantes.map((a, idx) => (
-                  <div key={idx} className="p-2.5 bg-secondary/30 border border-border rounded-xl space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-muted-foreground">Acompañante {idx + 1}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveAcompanante(idx)}
-                        className="p-1 text-muted-foreground hover:text-destructive rounded-md"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-
-                    {mostrarPaciente && (
-                      pacientesDelCliente.length > 0 ? (
-                        <select
-                          value={a.pacienteId}
-                          onChange={(e) => handleAcompananteChange(idx, 'pacienteId', e.target.value)}
-                          className="w-full px-3 py-2 bg-background border border-border rounded-lg text-xs"
-                        >
-                          <option value="">Sin especificar paciente</option>
-                          {pacientesDelCliente.map((p) => (
-                            <option key={p.id} value={p.id}>{p.nombre}</option>
-                          ))}
-                        </select>
-                      ) : (
-                        <p className="text-[11px] text-muted-foreground italic">
-                          Escribe el teléfono arriba para elegir el paciente del acompañante.
-                        </p>
-                      )
-                    )}
-
-                    <div className="grid grid-cols-2 gap-2">
-                      <select
-                        value={a.servicioId}
-                        onChange={(e) => handleAcompananteChange(idx, 'servicioId', e.target.value)}
-                        className="px-3 py-2 bg-background border border-border rounded-lg text-xs"
-                      >
-                        {servicios.map((s) => (
-                          <option key={s.id} value={s.id}>{s.nombre}</option>
-                        ))}
-                      </select>
-                      <select
-                        value={a.empleadoId}
-                        onChange={(e) => handleAcompananteChange(idx, 'empleadoId', e.target.value)}
-                        className="px-3 py-2 bg-background border border-border rounded-lg text-xs"
-                      >
-                        {empleados.map((b) => (
-                          <option key={b.id} value={b.id}>{b.nombreCompleto}</option>
-                        ))}
-                      </select>
-                      {mostrarMotivo && (
-                        <textarea
-                          value={a.notas}
-                          onChange={(e) => handleAcompananteChange(idx, 'notas', e.target.value)}
-                          placeholder="Motivo de la visita"
-                          rows={2}
-                          className="col-span-2 px-3 py-2 bg-background border border-border rounded-lg text-xs resize-none"
-                        />
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Fecha y Hora de Inicio */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
-                Fecha
-              </label>
-              <div className="relative">
-                <Calendar size={16} className="absolute left-3 top-3 text-muted-foreground" />
-                <input
+            {/* Fecha y Hora de inicio */}
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Fecha" required>
+                <Input
                   type="date"
                   required
                   value={fecha}
                   onChange={(e) => setFecha(e.target.value)}
-                  className="w-full pl-10 pr-3 py-2.5 bg-secondary/50 border border-border rounded-xl focus:border-primary focus:outline-hidden text-sm"
                 />
-              </div>
-            </div>
+              </Field>
 
-            <div>
-              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
-                Hora de Inicio
-              </label>
-              <div className="relative">
-                <Clock size={16} className="absolute left-3 top-3 text-muted-foreground" />
-                <input
+              <Field label="Hora de inicio" required>
+                <Input
                   type="time"
                   required
                   value={inicioHora}
                   onChange={(e) => setInicioHora(e.target.value)}
-                  className="w-full pl-10 pr-3 py-2.5 bg-secondary/50 border border-border rounded-xl focus:border-primary focus:outline-hidden text-sm"
                 />
-              </div>
+              </Field>
             </div>
-          </div>
+          </DialogBody>
 
-          {/* Botones de Acción */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-sm font-medium hover:bg-secondary hover:text-secondary-foreground rounded-xl transition-colors"
-            >
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
               Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="flex items-center gap-2 px-5 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-xl hover:opacity-90 transition-all shadow-md disabled:opacity-50"
-            >
-              {isLoading ? 'Agendando...' : 'Confirmar Cita'}
-            </button>
-          </div>
+            </Button>
+            <Button type="submit" loading={isLoading}>
+              {isLoading ? 'Agendando...' : 'Confirmar cita'}
+            </Button>
+          </DialogFooter>
         </form>
-
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

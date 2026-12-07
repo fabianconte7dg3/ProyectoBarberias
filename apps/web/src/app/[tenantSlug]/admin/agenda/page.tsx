@@ -1,12 +1,11 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useSyncExternalStore } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
 import { format } from 'date-fns';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
-import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { DateNavigator } from '@/components/admin/DateNavigator';
 import { TimelineGrid } from '@/components/admin/TimelineGrid';
 import { ListaTurnosView } from '@/components/admin/ListaTurnosView';
@@ -15,7 +14,12 @@ import { QuickWalkInModal } from '@/components/admin/QuickWalkInModal';
 import { CobrarCitaModal } from '@/components/admin/CobrarCitaModal';
 import { MiDesempenoModal } from '@/components/admin/MiDesempenoModal';
 import { VentaMostradorModal } from '@/components/admin/VentaMostradorModal';
-import { User, Users, Filter, LayoutGrid, List, Plus, Award, ShoppingBag } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ToastProvider, useToast } from '@/components/ui/toast';
+import { cn } from '@/lib/utils';
+import { LayoutGrid, List, Plus, Award, ShoppingBag } from 'lucide-react';
 
 interface Empleado {
   id: string;
@@ -23,12 +27,28 @@ interface Empleado {
   rol: string;
 }
 
-export default function AdminAgendaPage() {
+const subscribeViewport = (callback: () => void) => {
+  const mq = window.matchMedia('(max-width: 767px)');
+  mq.addEventListener('change', callback);
+  return () => mq.removeEventListener('change', callback);
+};
+
+const getIsMobileViewport = () => window.matchMedia('(max-width: 767px)').matches;
+const getServerIsMobile = () => false;
+
+function AdminAgendaContent() {
   const params = useParams();
   const tenantSlug = params.tenantSlug as string;
+  const toast = useToast();
 
   const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug });
   const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
+
+  const isMobile = useSyncExternalStore(
+    subscribeViewport,
+    getIsMobileViewport,
+    getServerIsMobile,
+  );
 
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
@@ -40,29 +60,23 @@ export default function AdminAgendaPage() {
   const [isVentaMostradorOpen, setIsVentaMostradorOpen] = useState(false);
 
   // Filtros de visualización para la agenda
-  const [soloMisCitas, setSoloMisCitas] = useState(false);
-  const [tipoVistaGrid, setTipoVistaGrid] = useState<'parrilla' | 'lista'>('parrilla');
+  const [empleadoFiltroId, setEmpleadoFiltroId] = useState<string>('todos');
+  const [vistaManual, setVistaManual] = useState<'parrilla' | 'lista' | null>(null);
 
   // Detección de Solo-preneur (1 solo profesional activo con rol admin/empleado)
   const activeBarbers = empleados.filter((b) => b.rol === 'empleado' || b.rol === 'admin');
   const isSoloPreneur = activeBarbers.length === 1;
 
-  // 1. Verificar sesión activa contra el backend — delegado al hook compartido
-  //    useAdminAuth (valida tenantSlug contra /auth/me antes de cargar datos).
+  // Móvil y solo-preneur muestran lista cronológica por defecto; escritorio muestra parrilla
+  const tipoVistaGrid = vistaManual ?? (isMobile || isSoloPreneur ? 'lista' : 'parrilla');
 
-  // 2. Cargar lista de empleados
+  // 1. Cargar lista de empleados
   useEffect(() => {
     if (!canRender) return;
     async function loadEmpleados() {
       try {
         const data = await fetchApi<Empleado[]>(`/auth/staff/${tenantSlug}`);
         setEmpleados(data || []);
-        
-        // Si es solo-preneur, iniciar por defecto en la vista limpia de Lista de Turnos
-        const staffBarbers = (data || []).filter((b) => b.rol === 'empleado' || b.rol === 'admin');
-        if (staffBarbers.length === 1) {
-          setTipoVistaGrid('lista');
-        }
       } catch (err) {
         console.error('Error cargando empleados:', err);
       }
@@ -70,7 +84,7 @@ export default function AdminAgendaPage() {
     loadEmpleados();
   }, [canRender, tenantSlug]);
 
-  // 3. Cargar citas con soporte de Polling de 30s + Page Visibility API
+  // 2. Cargar citas con soporte de Polling de 30s + Page Visibility API
   const loadCitas = useCallback(async () => {
     try {
       const fechaStr = format(selectedDate, 'yyyy-MM-dd');
@@ -85,7 +99,9 @@ export default function AdminAgendaPage() {
 
   useEffect(() => {
     if (!canRender) return;
-    void (async () => { await loadCitas(); })();
+    void (async () => {
+      await loadCitas();
+    })();
 
     // Auto-polling cada 30s sólo si la pestaña está visible (Page Visibility API)
     const interval = setInterval(() => {
@@ -108,14 +124,13 @@ export default function AdminAgendaPage() {
     };
   }, [canRender, loadCitas]);
 
-  // 4. Cambiar estado de cita con Optimistic UI + Rollback
+  // 3. Cambiar estado de cita con Optimistic UI + Rollback
   const handleStatusChange = async (citaId: string, nuevoEstado: CitaAgenda['estado']) => {
     const estadoAnterior = citas.find((c) => c.id === citaId)?.estado;
     if (!estadoAnterior) return;
 
-    // Actualización optimista
     setCitas((prev) =>
-      prev.map((c) => (c.id === citaId ? { ...c, estado: nuevoEstado } : c))
+      prev.map((c) => (c.id === citaId ? { ...c, estado: nuevoEstado } : c)),
     );
 
     try {
@@ -125,167 +140,229 @@ export default function AdminAgendaPage() {
       });
     } catch (err) {
       console.error('Error al cambiar estado de cita:', err);
-      alert(mensajeDeError(err) || 'Error al cambiar estado');
-      
+      toast.error(
+        'No se pudo actualizar la cita',
+        mensajeDeError(err) || 'Inténtalo nuevamente.',
+      );
+
       // Rollback visual si el backend falla o rechaza la acción
       setCitas((prev) =>
-        prev.map((c) => (c.id === citaId ? { ...c, estado: estadoAnterior } : c))
+        prev.map((c) => (c.id === citaId ? { ...c, estado: estadoAnterior } : c)),
       );
     }
   };
 
   if (!canRender || !currentUser || loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background text-muted-foreground">
-        Cargando Agenda Operativa...
+      <div className="min-h-screen flex flex-col bg-background text-foreground p-4 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+          <div className="space-y-2">
+            <Skeleton className="h-6 w-28" />
+            <Skeleton className="h-4 w-44" />
+          </div>
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-9 w-40" />
+            <Skeleton className="h-9 w-32" />
+            <Skeleton className="h-9 w-28" />
+          </div>
+        </div>
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="flex-1 min-h-[420px] w-full rounded-xl" />
       </div>
     );
   }
 
-  // Filtrar columnas de empleados
-  const empleadosFiltrados = (currentUser.rol === 'empleado' && soloMisCitas)
-    ? empleados.filter((b) => b.id === currentUser.id)
-    : empleados;
+  // Filtrar columnas y citas por profesional seleccionado (si no es solo-preneur)
+  const empleadoActivoExiste =
+    empleadoFiltroId !== 'todos' && empleados.some((e) => e.id === empleadoFiltroId);
+  const filtroEfectivo = !isSoloPreneur && empleadoActivoExiste ? empleadoFiltroId : 'todos';
 
-  // Filtrar citas si está en "Solo Mis Citas"
-  const citasFiltradas = (currentUser.rol === 'empleado' && soloMisCitas)
-    ? citas.filter((c) => c.empleadoId === currentUser.id)
-    : citas;
+  const empleadosFiltrados =
+    filtroEfectivo === 'todos'
+      ? empleados
+      : empleados.filter((b) => b.id === filtroEfectivo);
 
-  // Encontrar próxima cita pendiente/en curso del día
+  const citasFiltradas =
+    filtroEfectivo === 'todos'
+      ? citas
+      : citas.filter((c) => c.empleadoId === filtroEfectivo);
+
+  // Totales del día para la cabecera
+  const totalEstimado = citasFiltradas
+    .filter((c) => c.estado !== 'cancelada' && c.estado !== 'ausente_strike')
+    .reduce((acc, c) => acc + Number(c.comboPrecio ?? c.servicioPrecio ?? 0), 0);
+
   const proximaCita = [...citasFiltradas]
     .filter((c) => c.estado === 'programada' || c.estado === 'en_curso')
     .sort((a, b) => new Date(a.inicioEstimado).getTime() - new Date(b.inicioEstimado).getTime())[0];
 
-  const primerNombre = currentUser.nombreCompleto.split(' ')[0];
-  const horaProximaFormateada = proximaCita ? format(new Date(proximaCita.inicioEstimado), 'hh:mm a') : '';
+  const horaProximaFormateada = proximaCita
+    ? format(new Date(proximaCita.inicioEstimado), 'HH:mm')
+    : '';
 
   return (
     <div className="min-h-screen min-w-0 flex flex-col bg-background text-foreground">
-      <AdminPageHeader title="Agenda" description="Vista operativa de citas del día">
-        <DateNavigator selectedDate={selectedDate} onDateChange={setSelectedDate} />
-        <button
-          onClick={() => setIsMiDesempenoOpen(true)}
-          className="flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 text-xs font-extrabold rounded-xl transition-colors shadow-xs"
-          title="Ver mis comisiones e ingresos"
-        >
-          <Award size={15} />
-          <span>Mi Desempeño</span>
-        </button>
-        <button
-          onClick={() => setIsVentaMostradorOpen(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-colors"
-          title="Venta rápida de productos de mostrador"
-        >
-          <ShoppingBag size={15} />
-          <span>Venta Mostrador</span>
-        </button>
-        <button
-          onClick={() => setIsWalkInOpen(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground font-bold text-xs rounded-xl shadow-xs hover:opacity-90 transition-opacity"
-        >
-          <Plus size={15} />
-          <span>Nueva Cita</span>
-        </button>
-      </AdminPageHeader>
-
-      {/* Banner de Bienvenida Personalizado (Solo-preneur / Personalizado) */}
-      <div className="bg-gradient-to-r from-primary/10 via-card to-background border-b border-border px-4 py-3 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-primary text-primary-foreground font-extrabold text-base flex items-center justify-center shadow-xs border border-primary-foreground/20 shrink-0">
-            {primerNombre.charAt(0)}
-          </div>
-          <div>
-            <h2 className="text-sm sm:text-base font-extrabold text-foreground flex items-center gap-1.5">
-              <span>¡Buen día, {primerNombre}!</span>
-              <span className="text-base">👋</span>
-            </h2>
-            <p className="text-xs text-muted-foreground font-medium">
+      {/* Cabecera principal limpia y sobria */}
+      <header className="border-b border-border bg-background px-4 py-3.5 sm:px-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-center justify-between gap-3 min-w-0">
+          <div className="min-w-0 flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
+            <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-foreground">
+              Agenda
+            </h1>
+            <p className="text-[13px] text-muted-foreground tabular truncate">
               {citasFiltradas.length === 0 ? (
-                <span>No tienes citas agendadas para esta fecha.</span>
+                'Sin citas para esta fecha'
               ) : (
                 <>
-                  Tienes <strong className="text-primary font-bold">{citasFiltradas.length} {citasFiltradas.length === 1 ? 'cita agendada' : 'citas agendadas'}</strong>.
+                  {citasFiltradas.length}{' '}
+                  {citasFiltradas.length === 1 ? 'cita' : 'citas'} · $
+                  {totalEstimado.toFixed(2)} estimados
                   {proximaCita && (
-                    <span className="ml-1 hidden sm:inline text-foreground font-semibold">
-                      • Próxima: <strong className="text-primary">{horaProximaFormateada}</strong> ({proximaCita.clienteNombre})
+                    <span className="hidden xl:inline">
+                      {' '}
+                      · Próxima {horaProximaFormateada} ({proximaCita.clienteNombre})
                     </span>
                   )}
                 </>
               )}
             </p>
           </div>
-        </div>
-      </div>
 
-      {/* Sub-header de Filtros y Alternador de Vista */}
-      <div className="bg-card/40 border-b border-border px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-        
-        {/* Filtro Equipo (Solo se muestra si hay MÁS de 1 profesional en el local) */}
-        {!isSoloPreneur && currentUser.rol === 'empleado' ? (
-          <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border">
+          {/* CTA principal visible arriba en móvil */}
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            onClick={() => setIsWalkInOpen(true)}
+            className="lg:hidden shrink-0"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            <span>Nueva cita</span>
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <DateNavigator selectedDate={selectedDate} onDateChange={setSelectedDate} />
+
+          <Tabs
+            value={tipoVistaGrid}
+            onValueChange={(value) => setVistaManual(value as 'parrilla' | 'lista')}
+            className="gap-0"
+          >
+            <TabsList variant="segmented" aria-label="Tipo de vista">
+              <TabsTrigger value="parrilla">
+                <LayoutGrid className="size-3.5" aria-hidden="true" />
+                <span>Parrilla</span>
+              </TabsTrigger>
+              <TabsTrigger value="lista">
+                <List className="size-3.5" aria-hidden="true" />
+                <span>Lista</span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsMiDesempenoOpen(true)}
+            title="Ver mis comisiones e ingresos"
+          >
+            <Award className="size-4 text-outline" aria-hidden="true" />
+            <span>Mi desempeño</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setIsVentaMostradorOpen(true)}
+            title="Venta rápida de productos de mostrador"
+          >
+            <ShoppingBag className="size-4 text-outline" aria-hidden="true" />
+            <span>Venta mostrador</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            onClick={() => setIsWalkInOpen(true)}
+            className="hidden lg:inline-flex"
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            <span>Nueva cita</span>
+          </Button>
+        </div>
+      </header>
+
+      {/* Barra secundaria: filtro de equipo y leyenda de estados */}
+      <div className="border-b border-border bg-background px-4 py-2 sm:px-6 flex flex-wrap items-center justify-between gap-2.5">
+        {!isSoloPreneur && empleados.length > 0 ? (
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0"
+            role="group"
+            aria-label="Filtrar por profesional"
+          >
             <button
-              onClick={() => setSoloMisCitas(true)}
-              className={`flex items-center gap-1 px-3 py-1 rounded-lg font-bold transition-all ${
-                soloMisCitas
-                  ? 'bg-primary text-primary-foreground shadow-xs'
-                  : 'text-secondary-foreground/80 hover:text-secondary-foreground'
-              }`}
+              type="button"
+              onClick={() => setEmpleadoFiltroId('todos')}
+              aria-pressed={filtroEfectivo === 'todos'}
+              className={cn(
+                'min-h-9 sm:min-h-7 px-3 rounded-full border text-xs font-medium whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30',
+                filtroEfectivo === 'todos'
+                  ? 'border-foreground bg-foreground text-background'
+                  : 'border-border bg-card text-muted-foreground hover:bg-surface-hover hover:text-foreground',
+              )}
             >
-              <User size={14} />
-              <span>Solo Mis Citas</span>
+              Todo el equipo ({empleados.length})
             </button>
-            <button
-              onClick={() => setSoloMisCitas(false)}
-              className={`flex items-center gap-1 px-3 py-1 rounded-lg font-bold transition-all ${
-                !soloMisCitas
-                  ? 'bg-primary text-primary-foreground shadow-xs'
-                  : 'text-secondary-foreground/80 hover:text-secondary-foreground'
-              }`}
-            >
-              <Users size={14} />
-              <span>Ver Todo el Equipo</span>
-            </button>
+            {empleados.map((emp) => {
+              const active = filtroEfectivo === emp.id;
+              return (
+                <button
+                  key={emp.id}
+                  type="button"
+                  onClick={() => setEmpleadoFiltroId(emp.id)}
+                  aria-pressed={active}
+                  className={cn(
+                    'min-h-9 sm:min-h-7 px-3 rounded-full border text-xs font-medium whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30',
+                    active
+                      ? 'border-foreground bg-foreground text-background'
+                      : 'border-border bg-card text-muted-foreground hover:bg-surface-hover hover:text-foreground',
+                  )}
+                >
+                  {emp.nombreCompleto}
+                  {emp.id === currentUser.id ? ' (Tú)' : ''}
+                </button>
+              );
+            })}
           </div>
         ) : (
-          <div className="flex items-center gap-2 text-muted-foreground font-semibold">
-            <Filter size={14} className="text-primary" />
-            <span>{isSoloPreneur ? 'Mi Agenda Personal' : 'Vista Operativa de Citas'}</span>
-          </div>
+          <span className="text-xs font-medium text-muted-foreground">Mi agenda</span>
         )}
 
-        {/* Alternador Parrilla vs Lista Compacta */}
-        <div className="flex items-center gap-1 bg-secondary/80 p-1 rounded-xl border border-border">
-          <button
-            onClick={() => setTipoVistaGrid('parrilla')}
-            className={`flex items-center gap-1 px-3 py-1 rounded-lg font-bold transition-all ${
-              tipoVistaGrid === 'parrilla'
-                ? 'bg-card text-foreground font-bold shadow-xs'
-                : 'text-secondary-foreground/80 hover:text-secondary-foreground'
-            }`}
-            title="Vista de parrilla por horas"
-          >
-            <LayoutGrid size={14} />
-            <span className="hidden sm:inline">Parrilla Horaria</span>
-          </button>
-
-          <button
-            onClick={() => setTipoVistaGrid('lista')}
-            className={`flex items-center gap-1 px-3 py-1 rounded-lg font-bold transition-all ${
-              tipoVistaGrid === 'lista'
-                ? 'bg-card text-foreground font-bold shadow-xs'
-                : 'text-secondary-foreground/80 hover:text-secondary-foreground'
-            }`}
-            title="Vista de lista secuencial de turnos"
-          >
-            <List size={14} />
-            <span>Lista de Turnos</span>
-          </button>
+        <div className="hidden md:flex items-center gap-4 text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="size-2 rounded-full bg-primary" />
+            En silla
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="size-2 rounded-full bg-success" />
+            Completada
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="size-2 rounded-full bg-warning" />
+            En espera
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" className="size-2 rounded-full bg-destructive" />
+            Ausente
+          </span>
         </div>
-
       </div>
 
-      {/* Main Content View (Parrilla o Lista) */}
+      {/* Vista principal (Parrilla por columnas o Lista cronológica) */}
       <main className="flex-1 min-w-0 flex flex-col">
         {tipoVistaGrid === 'parrilla' ? (
           <TimelineGrid
@@ -309,12 +386,14 @@ export default function AdminAgendaPage() {
       </main>
 
       {/* Modal de Registro Rápido Walk-in */}
-      {isWalkInOpen && <QuickWalkInModal
-        onClose={() => setIsWalkInOpen(false)}
-        onSuccess={loadCitas}
-        empleados={empleados}
-        initialDate={selectedDate}
-      />}
+      {isWalkInOpen && (
+        <QuickWalkInModal
+          onClose={() => setIsWalkInOpen(false)}
+          onSuccess={loadCitas}
+          empleados={empleados}
+          initialDate={selectedDate}
+        />
+      )}
 
       {/* Modal de Cobro de Citas */}
       <CobrarCitaModal
@@ -342,5 +421,13 @@ export default function AdminAgendaPage() {
         onSuccess={loadCitas}
       />
     </div>
+  );
+}
+
+export default function AdminAgendaPage() {
+  return (
+    <ToastProvider>
+      <AdminAgendaContent />
+    </ToastProvider>
   );
 }

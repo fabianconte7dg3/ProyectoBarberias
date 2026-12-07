@@ -1,7 +1,12 @@
+'use client';
+
 import React, { useEffect, useState, useRef } from 'react';
-import { isSameDay } from 'date-fns';
+import { format, isSameDay } from 'date-fns';
+import { Calendar } from 'lucide-react';
 import { CitaAgenda, CitaCard } from './CitaCard';
-import { User } from 'lucide-react';
+import { Avatar } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
 
 interface EmpleadoColumn {
   id: string;
@@ -19,9 +24,10 @@ interface TimelineGridProps {
   onCobrarClick?: (cita: CitaAgenda) => void;
 }
 
-const START_HOUR = 8; // 08:00 AM
-const END_HOUR = 20;  // 08:00 PM
+const START_HOUR = 8; // 08:00
+const END_HOUR = 20;  // 20:00
 const TOTAL_HOURS = END_HOUR - START_HOUR;
+const HOUR_HEIGHT = 120; // 120px por hora -> 30 min = 60px, evita solapamiento en turnos consecutivos
 
 export function TimelineGrid({
   empleados,
@@ -32,7 +38,7 @@ export function TimelineGrid({
   onStatusChange,
   onCobrarClick,
 }: TimelineGridProps) {
-  const [nowPercent, setNowPercent] = useState<number | null>(null);
+  const [nowInfo, setNowInfo] = useState<{ percent: number; label: string } | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll a la primera cita del día o a la hora actual
@@ -43,7 +49,7 @@ export function TimelineGrid({
 
     if (citas && citas.length > 0) {
       const earliestTime = Math.min(
-        ...citas.map((c) => new Date(c.inicioEstimado).getHours())
+        ...citas.map((c) => new Date(c.inicioEstimado).getHours()),
       );
       if (earliestTime >= START_HOUR && earliestTime <= END_HOUR) {
         targetHour = earliestTime;
@@ -55,110 +61,169 @@ export function TimelineGrid({
       }
     }
 
-    const hourOffsetPixels = (targetHour - START_HOUR) * 120; // 120px por franja horaria
-    scrollContainerRef.current.scrollTop = Math.max(0, hourOffsetPixels - 20);
+    const hourOffsetPixels = (targetHour - START_HOUR) * HOUR_HEIGHT;
+    scrollContainerRef.current.scrollTop = Math.max(0, hourOffsetPixels - 24);
   }, [citas, selectedDate]);
 
-  // Calcular la posición de la barra "NOW"
+  // Calcular la posición de la línea de hora actual
   useEffect(() => {
     function calculateNow() {
       const now = new Date();
       if (!isSameDay(now, selectedDate)) {
-        setNowPercent(null);
+        setNowInfo(null);
         return;
       }
 
       const hours = now.getHours() + now.getMinutes() / 60;
       if (hours < START_HOUR || hours > END_HOUR) {
-        setNowPercent(null);
+        setNowInfo(null);
         return;
       }
 
-      const percent = ((hours - START_HOUR) / TOTAL_HOURS) * 100;
-      setNowPercent(percent);
+      setNowInfo({
+        percent: ((hours - START_HOUR) / TOTAL_HOURS) * 100,
+        label: format(now, 'HH:mm'),
+      });
     }
 
     calculateNow();
-    const interval = setInterval(calculateNow, 60000); // actualizar cada minuto
+    const interval = setInterval(calculateNow, 60000);
     return () => clearInterval(interval);
   }, [selectedDate]);
 
-  const hoursArray = Array.from({ length: TOTAL_HOURS + 1 }, (_, i) => START_HOUR + i);
+  if (empleados.length === 0) {
+    return (
+      <div className="flex-1 px-4 py-6 sm:px-6">
+        <EmptyState
+          icon={<Calendar />}
+          title="Sin profesionales para mostrar"
+          description="No hay profesionales activos asignados a esta vista."
+        />
+      </div>
+    );
+  }
+
+  const hoursArray = Array.from({ length: TOTAL_HOURS }, (_, i) => START_HOUR + i);
+  const gridHeight = TOTAL_HOURS * HOUR_HEIGHT;
 
   return (
-    <div ref={scrollContainerRef} className="w-full flex-1 overflow-x-auto overflow-y-auto bg-background p-4">
-      <div className={`${empleados.length === 1 ? 'w-full max-w-3xl mx-auto' : 'min-w-[768px]'} flex flex-col border border-border rounded-2xl bg-card shadow-sm overflow-hidden`}>
-        
-        {/* Header con Nombres de Empleados */}
-        <div className="flex border-b border-border bg-secondary/40 sticky top-0 z-20">
-          {/* Columna de Horas Vacía */}
-          <div className="w-16 sm:w-20 shrink-0 border-r border-border p-3 flex items-center justify-center font-semibold text-xs text-muted-foreground">
+    <div
+      ref={scrollContainerRef}
+      className="w-full flex-1 overflow-x-auto overflow-y-auto bg-background px-4 py-3 sm:px-6 sm:py-4"
+    >
+      <div
+        className={`${
+          empleados.length === 1 ? 'w-full max-w-3xl mx-auto' : 'min-w-[720px]'
+        } flex flex-col rounded-xl border border-border bg-card overflow-hidden`}
+      >
+        {/* Cabecera de columnas por profesional */}
+        <div className="flex border-b border-border bg-surface sticky top-0 z-20">
+          <div className="w-[72px] shrink-0 border-r border-border px-2 py-3 flex items-center justify-center text-xs font-medium text-muted-foreground">
             Hora
           </div>
 
-          {/* Empleados Columns Headers */}
           <div className="flex-1 grid grid-flow-col auto-cols-fr divide-x divide-border">
-            {empleados.map((empleado) => (
-              <div key={empleado.id} className="p-3 flex items-center gap-2 justify-center">
-                <div className="w-7 h-7 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
-                  <User size={14} />
-                </div>
-                <span className="font-semibold text-sm truncate">{empleado.nombreCompleto}</span>
-                {empleado.id === currentUserId && (
-                  <span className="text-[10px] bg-primary text-primary-foreground font-bold px-1.5 py-0.5 rounded-full">
-                    Tú
+            {empleados.map((empleado) => {
+              const citasEmpleado = citas.filter((c) => c.empleadoId === empleado.id);
+              const totalEmpleado = citasEmpleado
+                .filter((c) => c.estado !== 'cancelada' && c.estado !== 'ausente_strike')
+                .reduce((acc, c) => acc + Number(c.comboPrecio ?? c.servicioPrecio ?? 0), 0);
+
+              return (
+                <div
+                  key={empleado.id}
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-2 min-w-0"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Avatar
+                      name={empleado.nombreCompleto}
+                      size="sm"
+                      selected={empleado.id === currentUserId}
+                    />
+                    <span className="text-[13px] font-semibold text-foreground truncate">
+                      {empleado.nombreCompleto}
+                    </span>
+                    {empleado.id === currentUserId && (
+                      <Badge variant="primary" className="px-1.5 py-0 text-[10px] leading-4">
+                        Tú
+                      </Badge>
+                    )}
+                  </div>
+                  <span className="text-xs text-muted-foreground tabular whitespace-nowrap shrink-0">
+                    {citasEmpleado.length} {citasEmpleado.length === 1 ? 'cita' : 'citas'} · $
+                    {totalEmpleado.toFixed(2)}
                   </span>
-                )}
-              </div>
-            ))}
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        {/* Cuerpo de la Grilla de Tiempo */}
-        <div className="relative flex-1 flex">
-          
-          {/* Columna Lateral con las Horas */}
-          <div className="w-16 sm:w-20 shrink-0 border-r border-border divide-y divide-border bg-secondary/10">
-            {hoursArray.slice(0, TOTAL_HOURS).map((hour) => (
+        {/* Cuerpo de la grilla horaria */}
+        <div className="relative flex-1 flex" style={{ height: `${gridHeight}px` }}>
+          {/* Columna lateral de horas */}
+          <div className="w-[72px] shrink-0 border-r border-border bg-surface relative">
+            {hoursArray.map((hour) => (
               <div
                 key={hour}
-                className="h-28 text-[11px] font-mono font-semibold text-muted-foreground p-2 flex items-start justify-center"
+                style={{ height: `${HOUR_HEIGHT}px` }}
+                className="border-b border-border/60 last:border-b-0 pr-2.5 pt-1.5 text-right text-xs font-medium text-muted-foreground tabular"
               >
                 {hour.toString().padStart(2, '0')}:00
               </div>
             ))}
+
+            {/* Píldora con hora actual sobre el gutter */}
+            {nowInfo && (
+              <div
+                aria-hidden="true"
+                className="absolute right-1.5 -translate-y-1/2 z-30 pointer-events-none"
+                style={{ top: `${nowInfo.percent}%` }}
+              >
+                <span className="inline-flex items-center rounded-full bg-destructive px-1.5 py-0.5 text-[11px] font-semibold text-destructive-foreground tabular leading-none shadow-2xs">
+                  {nowInfo.label}
+                </span>
+              </div>
+            )}
           </div>
 
-          {/* Columnas de los Empleados (Donde caen las Citas) */}
+          {/* Columnas de citas */}
           <div className="flex-1 grid grid-flow-col auto-cols-fr divide-x divide-border relative">
-            
-            {/* Fondo de líneas horizontales para las horas */}
-            <div className="absolute inset-0 flex flex-col pointer-events-none divide-y divide-border/50">
-              {hoursArray.slice(0, TOTAL_HOURS).map((hour) => (
-                <div key={hour} className="h-28 w-full" />
+            {/* Líneas horizontales de horas y medias horas */}
+            <div className="absolute inset-0 flex flex-col pointer-events-none">
+              {hoursArray.map((hour) => (
+                <div
+                  key={hour}
+                  style={{ height: `${HOUR_HEIGHT}px` }}
+                  className="w-full border-b border-border last:border-b-0 flex flex-col"
+                >
+                  <div className="flex-1 border-b border-border/40" />
+                  <div className="flex-1" />
+                </div>
               ))}
             </div>
 
-            {/* Indicador de la hora actual "NOW Line" */}
-            {nowPercent !== null && (
+            {/* Línea de hora actual */}
+            {nowInfo && (
               <div
-                className="absolute left-0 right-0 z-10 flex items-center pointer-events-none"
-                style={{ top: `${nowPercent}%` }}
+                aria-label={`Hora actual ${nowInfo.label}`}
+                className="absolute left-0 right-0 z-20 -translate-y-1/2 flex items-center pointer-events-none"
+                style={{ top: `${nowInfo.percent}%` }}
               >
-                <div className="w-3 h-3 rounded-full bg-rose-500 border-2 border-background -ml-1.5 shadow-xs" />
-                <div className="w-full h-0.5 bg-rose-500" />
+                <div className="size-2 rounded-full bg-destructive -ml-1 shrink-0" />
+                <div className="w-full h-[1.5px] bg-destructive" />
               </div>
             )}
 
-            {/* Columnas por Empleado */}
+            {/* Citas por profesional */}
             {empleados.map((empleado) => {
               const citasEmpleado = citas.filter((c) => c.empleadoId === empleado.id);
               const esMiCita = empleado.id === currentUserId;
-              const canEdit = currentUserRole === 'admin' || currentUserRole === 'recepcion' || esMiCita;
-              const HOUR_HEIGHT = 112; // 112px por cada bloque de 1 hora (h-28)
+              const canEdit =
+                currentUserRole === 'admin' || currentUserRole === 'recepcion' || esMiCita;
 
               return (
-                <div key={empleado.id} className="relative h-[1344px] p-1">
+                <div key={empleado.id} className="relative h-full">
                   {citasEmpleado.map((cita) => {
                     const inicioDate = new Date(cita.inicioEstimado);
                     const finDate = new Date(cita.finEstimado);
@@ -167,14 +232,15 @@ export function TimelineGrid({
                     const finHoras = finDate.getHours() + finDate.getMinutes() / 60;
 
                     const topPx = Math.max(0, (inicioHoras - START_HOUR) * HOUR_HEIGHT);
-                    const heightPx = Math.max(78, (finHoras - inicioHoras) * HOUR_HEIGHT);
+                    const rawHeight = (finHoras - inicioHoras) * HOUR_HEIGHT;
+                    const heightPx = Math.max(56, rawHeight - 2);
 
                     return (
                       <div
                         key={cita.id}
-                        className="absolute left-1 right-1 z-10"
+                        className="absolute left-1.5 right-1.5 z-10 hover:z-30"
                         style={{
-                          top: `${topPx}px`,
+                          top: `${topPx + 1}px`,
                           height: `${heightPx}px`,
                         }}
                       >
@@ -191,9 +257,7 @@ export function TimelineGrid({
               );
             })}
           </div>
-
         </div>
-
       </div>
     </div>
   );

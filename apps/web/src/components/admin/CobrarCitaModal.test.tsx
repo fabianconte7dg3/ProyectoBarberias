@@ -81,4 +81,44 @@ describe('CobrarCitaModal', () => {
     fireEvent.change(inputPropina, { target: { value: '-2' } });
     expect(inputPropina.value).toBe('0');
   });
+
+  it('renderiza dentro de Dialog con hoja inferior móvil, inputs blancos y botón de cobro en footer fijo', async () => {
+    mockedFetchApi.mockResolvedValueOnce([
+      { id: 'prod-1', nombre: 'Shampoo Medicado', precioVenta: 12.5, stockActual: 4, activo: true },
+    ]);
+
+    render(
+      <TenantProvider tenant={tenantDemo}>
+        <CobrarCitaModal
+          cita={citaDemo}
+          isOpen={true}
+          onClose={() => {}}
+          onSuccess={() => {}}
+        />
+      </TenantProvider>,
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.className).toContain('rounded-t-2xl');
+    expect(dialog.className).toContain('overflow-hidden');
+
+    const body = dialog.querySelector('[data-slot="dialog-body"]');
+    const footer = dialog.querySelector('[data-slot="dialog-footer"]');
+    expect(body?.className).toContain('overflow-y-auto');
+    expect(footer?.className).toContain('shrink-0');
+
+    const inputEfectivo = screen.getByPlaceholderText('Ej. 10.00') as HTMLInputElement;
+    expect(inputEfectivo.className).toContain('bg-card');
+
+    // Añadir un producto actualiza el total en el botón principal del footer
+    const selectProducto = await screen.findByLabelText('Añadir producto adicional');
+    fireEvent.change(selectProducto, { target: { value: 'prod-1' } });
+
+    expect(screen.getByRole('button', { name: 'Confirmar cobro ($22.50)' })).toBeTruthy();
+
+    // Si intenta cobrar en efectivo con monto insuficiente muestra Alert inline (sin alert nativo)
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cobro ($22.50)' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('El efectivo ingresado es menor al total del cobro');
+  });
 });

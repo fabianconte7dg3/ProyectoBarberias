@@ -1,6 +1,18 @@
+'use client';
+
 import React, { useState } from 'react';
 import { format } from 'date-fns';
-import { Clock, MoreVertical, Phone, Scissors, User, AlertTriangle, XCircle, Play, DollarSign, Users } from 'lucide-react';
+import {
+  MoreVertical,
+  Phone,
+  AlertTriangle,
+  XCircle,
+  Play,
+  DollarSign,
+  Users,
+} from 'lucide-react';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 
 export interface CitaAgenda {
   id: string;
@@ -30,42 +42,60 @@ interface CitaCardProps {
   onStatusChange: (citaId: string, nuevoEstado: CitaAgenda['estado']) => void;
   onCobrarClick?: (cita: CitaAgenda) => void;
   canEdit: boolean;
+  showEmpleado?: boolean;
 }
 
-const ESTADOS_CONFIG = {
+const ESTADOS_CONFIG: Record<
+  CitaAgenda['estado'],
+  {
+    label: string;
+    badgeVariant: NonNullable<BadgeProps['variant']>;
+    cardClass: string;
+  }
+> = {
   programada: {
-    label: 'Pendiente',
-    bg: 'bg-amber-500/15 border-amber-500/30 text-amber-600 dark:text-amber-400',
-    dot: 'bg-amber-500',
+    label: 'En espera',
+    badgeVariant: 'warning',
+    cardClass: 'bg-card border-border border-l-[3px] border-l-warning',
   },
   en_curso: {
-    label: 'En Sillón',
-    bg: 'bg-emerald-500/15 border-emerald-500/30 text-emerald-600 dark:text-emerald-400 animate-pulse',
-    dot: 'bg-emerald-500',
+    label: 'En silla',
+    badgeVariant: 'primary',
+    cardClass: 'bg-primary-soft border-primary-border border-l-[3px] border-l-primary',
   },
   completada: {
     label: 'Completada',
-    bg: 'bg-blue-500/15 border-blue-500/30 text-blue-600 dark:text-blue-400',
-    dot: 'bg-blue-500',
+    badgeVariant: 'success',
+    cardClass: 'bg-card border-border border-l-[3px] border-l-success',
   },
   cancelada: {
     label: 'Cancelada',
-    bg: 'bg-muted border-border text-muted-foreground line-through opacity-60',
-    dot: 'bg-zinc-400',
+    badgeVariant: 'neutral',
+    cardClass: 'bg-surface border-border border-l-[3px] border-l-border-strong opacity-65',
   },
   ausente_strike: {
-    label: 'Ausente (Strike)',
-    bg: 'bg-rose-500/15 border-rose-500/30 text-rose-600 dark:text-rose-400',
-    dot: 'bg-rose-500',
+    label: 'Ausente',
+    badgeVariant: 'destructive',
+    cardClass: 'bg-destructive-soft/60 border-destructive-border border-l-[3px] border-l-destructive',
   },
 };
 
-export function CitaCard({ cita, onStatusChange, onCobrarClick, canEdit }: CitaCardProps) {
+export function CitaCard({
+  cita,
+  onStatusChange,
+  onCobrarClick,
+  canEdit,
+  showEmpleado = false,
+}: CitaCardProps) {
   const [showPopover, setShowPopover] = useState(false);
 
   const inicio = new Date(cita.inicioEstimado);
   const fin = new Date(cita.finEstimado);
   const config = ESTADOS_CONFIG[cita.estado] || ESTADOS_CONFIG.programada;
+  const precio = Number(cita.comboPrecio ?? cita.servicioPrecio ?? 0);
+  const servicioLabel = cita.comboNombre || cita.servicioNombre || 'Servicio';
+  const puedeEditarEstado =
+    canEdit && cita.estado !== 'completada' && cita.estado !== 'cancelada';
 
   const handleWhatsappClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -76,132 +106,191 @@ export function CitaCard({ cita, onStatusChange, onCobrarClick, canEdit }: CitaC
 
   return (
     <div
-      className={`relative w-full h-full rounded-xl border p-2.5 shadow-xs transition-all duration-200 hover:shadow-md ${config.bg} flex flex-col justify-between`}
+      className={cn(
+        'relative w-full h-full rounded-lg border px-2.5 py-1.5 shadow-2xs transition-shadow hover:shadow-sm flex flex-col justify-between gap-1',
+        config.cardClass,
+        showPopover && 'z-40',
+      )}
     >
-      {/* Top row: Hora + Status Badge */}
-      <div className="flex items-center justify-between gap-2 mb-1">
-        <div className="flex items-center gap-1.5 font-mono text-xs font-bold">
-          <Clock size={12} className="opacity-70" />
-          <span>
-            {format(inicio, 'HH:mm')} - {format(fin, 'HH:mm')}
+      {/* Fila superior: Horario + Estado + Acciones */}
+      <div className="flex items-center justify-between gap-1.5 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 text-[11.5px] font-medium text-muted-foreground tabular">
+          <span className="truncate">
+            {format(inicio, 'HH:mm')} – {format(fin, 'HH:mm')}
           </span>
           {cita.grupoReservaId && (
             <span
               title="Parte de una visita grupal (cliente + acompañante)"
-              className="flex items-center gap-0.5 px-1 py-0.5 rounded-md bg-violet-500/15 text-violet-600 dark:text-violet-400"
+              className="inline-flex items-center rounded bg-surface-hover px-1 py-0.5 text-muted-foreground shrink-0"
             >
-              <Users size={10} />
+              <Users className="size-3" aria-hidden="true" />
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1">
-          <span className={`w-2 h-2 rounded-full ${config.dot}`} />
-          <span className="text-[10px] font-bold uppercase tracking-wider">{config.label}</span>
-          
-          {canEdit && cita.estado !== 'completada' && cita.estado !== 'cancelada' && (
+        <div className="flex items-center gap-1 shrink-0">
+          <Badge
+            variant={config.badgeVariant}
+            dot={cita.estado !== 'cancelada'}
+            className="px-2 py-0 text-[11px] leading-4"
+          >
+            {config.label}
+          </Badge>
+
+          {puedeEditarEstado && (
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setShowPopover(!showPopover);
+                setShowPopover((prev) => !prev);
               }}
-              className="ml-1 p-1 hover:bg-background/60 rounded-md text-foreground transition-colors relative z-20"
+              aria-label="Opciones de cita"
+              aria-expanded={showPopover}
               title="Opciones"
+              className={cn(
+                'inline-flex items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 cursor-pointer relative z-20',
+                showEmpleado ? 'size-10 sm:size-7' : 'size-6',
+              )}
             >
-              <MoreVertical size={14} />
+              <MoreVertical className="size-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
       </div>
 
-      {/* Main Content: Cliente y Servicio */}
-      <div className="space-y-0.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 font-bold text-xs text-foreground truncate">
-            <User size={13} className="opacity-70 shrink-0" />
-            <span className="truncate">{cita.clienteNombre}</span>
+      {/* Fila inferior: Cliente · Servicio (+ profesional en vista lista) y Precio */}
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        {showEmpleado ? (
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div
+              className={cn(
+                'font-semibold text-[13px] text-foreground truncate',
+                cita.estado === 'cancelada' && 'line-through',
+              )}
+            >
+              {cita.clienteNombre}
+            </div>
+            <div className="text-xs text-muted-foreground truncate">
+              {servicioLabel}
+              {cita.pacienteNombre ? ` (${cita.pacienteNombre})` : ''}
+              {cita.empleadoNombre ? ` · ${cita.empleadoNombre}` : ''}
+            </div>
           </div>
+        ) : (
+          <div className="min-w-0 flex-1 flex items-baseline gap-1.5 text-xs">
+            <span
+              className={cn(
+                'font-semibold text-[13px] text-foreground truncate',
+                cita.estado === 'cancelada' && 'line-through',
+              )}
+            >
+              {cita.clienteNombre}
+            </span>
+            <span className="text-muted-foreground truncate">
+              · {servicioLabel}
+              {cita.pacienteNombre ? ` (${cita.pacienteNombre})` : ''}
+            </span>
+          </div>
+        )}
 
+        <div className="flex items-center gap-1.5 shrink-0">
           {cita.clienteTelefono && (
             <button
+              type="button"
               onClick={handleWhatsappClick}
-              className="p-1 rounded-md bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/30 transition-colors shrink-0"
+              aria-label={`Abrir WhatsApp de ${cita.clienteNombre}`}
               title="Abrir WhatsApp"
+              className={cn(
+                'inline-flex items-center justify-center rounded-md text-success transition-colors hover:bg-success-soft focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 cursor-pointer',
+                showEmpleado ? 'size-10 sm:size-7' : 'size-6',
+              )}
             >
-              <Phone size={12} />
+              <Phone className="size-3.5" aria-hidden="true" />
             </button>
           )}
-        </div>
-
-        <div className="flex items-center justify-between text-[11px] text-muted-foreground font-medium">
-          <div className="flex items-center gap-1 truncate">
-            <Scissors size={11} className="opacity-70 shrink-0" />
-            <span className="truncate">{cita.comboNombre || cita.servicioNombre}</span>
-          </div>
-          <span className="font-extrabold text-foreground shrink-0 ml-1">${cita.comboPrecio ?? cita.servicioPrecio}</span>
+          <span className="text-[12.5px] font-semibold text-foreground tabular">
+            ${precio.toFixed(2)}
+          </span>
         </div>
       </div>
 
-      {/* Popover de Cambio Rápido de Estado con Backdrop Flotante */}
+      {/* Popover de cambio rápido de estado */}
       {showPopover && (
         <>
-          {/* Overlay transparente para cerrar el popover al hacer clic fuera */}
           <div
-            className="fixed inset-0 z-40 bg-black/5"
+            className="fixed inset-0 z-40"
             onClick={(e) => {
               e.stopPropagation();
               setShowPopover(false);
             }}
           />
 
-          {/* Menú Popover sobrepuesto */}
           <div
-            className="absolute right-2 top-7 z-50 bg-popover text-popover-foreground border border-border rounded-xl shadow-2xl p-1.5 w-52 animate-in fade-in zoom-in-95"
+            role="menu"
+            className="absolute right-1.5 top-8 z-50 w-52 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg animate-in fade-in zoom-in-95"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="text-[10px] uppercase font-extrabold text-muted-foreground px-2 py-1 border-b border-border mb-1">
+            <div className="px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground border-b border-border mb-1">
               Cambiar estado
             </div>
-            
+
             {cita.estado !== 'en_curso' && (
               <button
-                onClick={() => { onStatusChange(cita.id, 'en_curso'); setShowPopover(false); }}
-                className="w-full flex items-center gap-2 px-2 py-1.5 text-xs font-semibold rounded-lg text-emerald-600 hover:bg-emerald-500/10 transition-colors"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onStatusChange(cita.id, 'en_curso');
+                  setShowPopover(false);
+                }}
+                className="w-full flex items-center gap-2 min-h-10 sm:min-h-8 px-2.5 py-1.5 text-xs font-medium rounded-lg text-primary hover:bg-primary-soft transition-colors cursor-pointer"
               >
-                <Play size={14} />
-                <span>Pasar a Sillón</span>
+                <Play className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>Pasar a silla</span>
               </button>
             )}
 
-            {onCobrarClick && cita.estado !== 'completada' && cita.estado !== 'cancelada' && (
+            {onCobrarClick && (
               <button
-                onClick={() => { onCobrarClick(cita); setShowPopover(false); }}
-                className="w-full flex items-center gap-2 px-2 py-1.5 text-xs font-extrabold rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 transition-colors"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onCobrarClick(cita);
+                  setShowPopover(false);
+                }}
+                className="w-full flex items-center gap-2 min-h-10 sm:min-h-8 px-2.5 py-1.5 text-xs font-semibold rounded-lg text-success hover:bg-success-soft transition-colors cursor-pointer"
               >
-                <DollarSign size={14} />
-                <span>Cobrar Cita</span>
+                <DollarSign className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>Cobrar cita</span>
               </button>
             )}
 
             {cita.estado !== 'ausente_strike' && (
               <button
-                onClick={() => { onStatusChange(cita.id, 'ausente_strike'); setShowPopover(false); }}
-                className="w-full flex items-center gap-2 px-2 py-1.5 text-xs font-semibold rounded-lg text-rose-600 hover:bg-rose-500/10 transition-colors"
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  onStatusChange(cita.id, 'ausente_strike');
+                  setShowPopover(false);
+                }}
+                className="w-full flex items-center gap-2 min-h-10 sm:min-h-8 px-2.5 py-1.5 text-xs font-medium rounded-lg text-destructive hover:bg-destructive-soft transition-colors cursor-pointer"
               >
-                <AlertTriangle size={14} />
-                <span>Marcar Ausente (Strike)</span>
+                <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>Marcar ausente (Strike)</span>
               </button>
             )}
 
-            {cita.estado !== 'cancelada' && (
-              <button
-                onClick={() => { onStatusChange(cita.id, 'cancelada'); setShowPopover(false); }}
-                className="w-full flex items-center gap-2 px-2 py-1.5 text-xs font-semibold rounded-lg text-zinc-500 hover:bg-zinc-500/10 transition-colors"
-              >
-                <XCircle size={14} />
-                <span>Cancelar Cita</span>
-              </button>
-            )}
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onStatusChange(cita.id, 'cancelada');
+                setShowPopover(false);
+              }}
+              className="w-full flex items-center gap-2 min-h-10 sm:min-h-8 px-2.5 py-1.5 text-xs font-medium rounded-lg text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors cursor-pointer"
+            >
+              <XCircle className="size-3.5 shrink-0" aria-hidden="true" />
+              <span>Cancelar cita</span>
+            </button>
           </div>
         </>
       )}

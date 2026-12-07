@@ -1,3 +1,5 @@
+'use client';
+
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 import { format, addDays, subDays, isToday } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -11,34 +13,40 @@ export function DateNavigator({ selectedDate, onDateChange }: DateNavigatorProps
   const isSelectedToday = isToday(selectedDate);
 
   return (
-    <div className="flex items-center justify-center gap-1 bg-background border border-border rounded-xl p-1 shadow-inner text-xs sm:text-sm">
+    <div className="inline-flex items-center rounded-lg border border-border bg-card overflow-hidden">
       <button
+        type="button"
         onClick={() => onDateChange(subDays(selectedDate, 1))}
-        className="p-1.5 sm:p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-secondary-foreground transition-colors"
+        className="inline-flex size-11 sm:size-9 items-center justify-center text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 cursor-pointer"
         title="Día anterior"
+        aria-label="Día anterior"
       >
-        <ChevronLeft size={16} />
+        <ChevronLeft className="size-4" aria-hidden="true" />
       </button>
 
-      <div className="flex items-center gap-1.5 px-2 sm:px-3">
-        <CalendarIcon size={14} className="text-primary shrink-0" />
-        <span className="text-xs sm:text-sm font-bold capitalize whitespace-nowrap">
-          {format(selectedDate, "EEE d 'de' MMM", { locale: es })}
+      <div className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 border-x border-border px-3 text-[13px] font-medium text-foreground whitespace-nowrap">
+        <CalendarIcon className="size-3.5 text-outline shrink-0" aria-hidden="true" />
+        <span className="capitalize tabular">
+          {isSelectedToday ? 'Hoy · ' : ''}
+          {format(selectedDate, isSelectedToday ? 'EEE d MMM' : "EEE d 'de' MMM", { locale: es })}
         </span>
       </div>
 
       <button
+        type="button"
         onClick={() => onDateChange(addDays(selectedDate, 1))}
-        className="p-1.5 sm:p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-secondary-foreground transition-colors"
+        className="inline-flex size-11 sm:size-9 items-center justify-center text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 cursor-pointer"
         title="Día siguiente"
+        aria-label="Día siguiente"
       >
-        <ChevronRight size={16} />
+        <ChevronRight className="size-4" aria-hidden="true" />
       </button>
 
       {!isSelectedToday && (
         <button
+          type="button"
           onClick={() => onDateChange(new Date())}
-          className="text-[11px] font-bold px-2 py-1 rounded-md bg-primary/10 text-primary hover:bg-primary/20 transition-colors ml-0.5"
+          className="min-h-11 sm:min-h-9 border-l border-border px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 cursor-pointer"
         >
           Hoy
         </button>

@@ -1,7 +1,24 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
 import { mensajeDeError } from '@/lib/errores';
-import { X, DollarSign, QrCode, ShoppingBag, Plus, Minus } from 'lucide-react';
+import { DollarSign, QrCode, ShoppingBag, Plus, Minus } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
+import { cn } from '@/lib/utils';
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Button } from '@/components/ui/button';
+import { Alert } from '@/components/ui/alert';
 
 interface VentaMostradorModalProps {
   isOpen: boolean;
@@ -36,24 +53,41 @@ export function VentaMostradorModal({ isOpen, onClose, onSuccess }: VentaMostrad
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
-
-  async function loadProductos() {
-    try {
-      const res = await fetchApi<ProductoCatalog[]>('/productos');
-      setCatalogProductos(res.filter(p => p.activo && p.stockActual > 0));
-    } catch (err) {
-      console.error('Error cargando catálogo de productos:', err);
-    }
-  }
   useEffect(() => {
-    if (isOpen) {
-      void (async () => { await loadProductos(); })();
-    }
+    if (!isOpen) return;
+    let cancelado = false;
+    (async () => {
+      try {
+        const res = await fetchApi<ProductoCatalog[]>('/productos');
+        if (!cancelado) setCatalogProductos(res.filter((p) => p.activo && p.stockActual > 0));
+      } catch (err) {
+        console.error('Error cargando catálogo de productos:', err);
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
   }, [isOpen]);
+
+  const resetForm = () => {
+    setMetodoPago('efectivo');
+    setMontoEfectivo('');
+    setProductosSeleccionados([]);
+    setError('');
+  };
+
+  const handleClose = () => {
+    if (isLoading) return;
+    resetForm();
+    onClose();
+  };
 
   if (!isOpen) return null;
 
-  const totalVenta = productosSeleccionados.reduce((acc, p) => acc + (p.precioVenta * p.cantidad), 0);
+  const totalVenta = productosSeleccionados.reduce(
+    (acc, p) => acc + p.precioVenta * p.cantidad,
+    0,
+  );
 
   const efectivoCentavos = Math.round((parseFloat(montoEfectivo) || 0) * 100);
   const totalCentavos = Math.round(totalVenta * 100);
@@ -61,26 +95,39 @@ export function VentaMostradorModal({ isOpen, onClose, onSuccess }: VentaMostrad
   const vuelto = (vueltoCentavos / 100).toFixed(2);
 
   const handleAddProducto = (prodId: string) => {
-    const p = catalogProductos.find(item => item.id === prodId);
+    const p = catalogProductos.find((item) => item.id === prodId);
     if (!p) return;
 
-    setProductosSeleccionados(prev => {
-      const exist = prev.find(item => item.productoId === prodId);
+    setProductosSeleccionados((prev) => {
+      const exist = prev.find((item) => item.productoId === prodId);
       if (exist) {
         if (exist.cantidad >= p.stockActual) return prev;
-        return prev.map(item => item.productoId === prodId ? { ...item, cantidad: item.cantidad + 1 } : item);
+        return prev.map((item) =>
+          item.productoId === prodId ? { ...item, cantidad: item.cantidad + 1 } : item,
+        );
       }
-      return [...prev, { productoId: p.id, nombre: p.nombre, precioVenta: p.precioVenta, cantidad: 1, stockActual: p.stockActual }];
+      return [
+        ...prev,
+        {
+          productoId: p.id,
+          nombre: p.nombre,
+          precioVenta: p.precioVenta,
+          cantidad: 1,
+          stockActual: p.stockActual,
+        },
+      ];
     });
   };
 
   const handleRemoveProducto = (prodId: string) => {
-    setProductosSeleccionados(prev => {
-      const exist = prev.find(item => item.productoId === prodId);
+    setProductosSeleccionados((prev) => {
+      const exist = prev.find((item) => item.productoId === prodId);
       if (exist && exist.cantidad > 1) {
-        return prev.map(item => item.productoId === prodId ? { ...item, cantidad: item.cantidad - 1 } : item);
+        return prev.map((item) =>
+          item.productoId === prodId ? { ...item, cantidad: item.cantidad - 1 } : item,
+        );
       }
-      return prev.filter(item => item.productoId !== prodId);
+      return prev.filter((item) => item.productoId !== prodId);
     });
   };
 
@@ -116,13 +163,14 @@ export function VentaMostradorModal({ isOpen, onClose, onSuccess }: VentaMostrad
           idempotencyKey,
           metodoPago,
           montoEfectivoIngresado: metodoPago === 'efectivo' ? parseFloat(montoEfectivo) : undefined,
-          productosAdicionales: productosSeleccionados.map(p => ({
+          productosAdicionales: productosSeleccionados.map((p) => ({
             productoId: p.productoId,
             cantidad: p.cantidad,
           })),
         }),
       });
 
+      resetForm();
       onSuccess();
       onClose();
     } catch (err) {
@@ -134,172 +182,176 @@ export function VentaMostradorModal({ isOpen, onClose, onSuccess }: VentaMostrad
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-card text-card-foreground border border-border w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 flex flex-col max-h-[90vh]">
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) handleClose();
+      }}
+      disablePointerDismissal={isLoading}
+    >
+      <DialogContent size="md" className="overflow-hidden">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <ShoppingBag className="size-4 text-primary shrink-0" aria-hidden="true" />
+            <span>Venta directa de mostrador</span>
+          </DialogTitle>
+          <DialogDescription>
+            Registra una venta rápida de productos sin cita asociada.
+          </DialogDescription>
+        </DialogHeader>
 
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-secondary/30">
-          <div className="flex items-center gap-2 font-bold text-lg">
-            <ShoppingBag size={20} className="text-primary" />
-            <span>Venta Directa de Mostrador</span>
-          </div>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-secondary text-muted-foreground hover:text-secondary-foreground">
-            <X size={20} />
-          </button>
-        </div>
+        <form onSubmit={handleSubmit} className="flex flex-1 min-h-0 flex-col">
+          <DialogBody className="space-y-4">
+            {error && <Alert variant="destructive">{error}</Alert>}
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
-          {error && (
-            <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-xl text-destructive text-sm font-medium">
-              {error}
-            </div>
-          )}
+            <Field label="Seleccionar productos a vender">
+              {catalogProductos.length > 0 ? (
+                <Select
+                  defaultValue=""
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      handleAddProducto(e.target.value);
+                      e.target.value = '';
+                    }
+                  }}
+                >
+                  <option value="">+ Seleccionar producto del catálogo...</option>
+                  {catalogProductos.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.nombre} (${p.precioVenta.toFixed(2)}) · Disponibles: {p.stockActual}
+                    </option>
+                  ))}
+                </Select>
+              ) : (
+                <p className="text-xs text-muted-foreground">No hay productos en inventario.</p>
+              )}
+            </Field>
 
-          {/* Selector de Producto */}
-          <div>
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-2">
-              Seleccionar Productos a Vender
-            </label>
-
-            {catalogProductos.length > 0 ? (
-              <select
-                onChange={(e) => {
-                  if (e.target.value) {
-                    handleAddProducto(e.target.value);
-                    e.target.value = '';
-                  }
-                }}
-                className="w-full px-3 py-2 bg-secondary text-secondary-foreground border border-border rounded-xl text-xs font-semibold"
-              >
-                <option value="">+ Seleccionar producto del catálogo...</option>
-                {catalogProductos.map(p => (
-                  <option key={p.id} value={p.id}>
-                    {p.nombre} (${p.precioVenta.toFixed(2)}) - Disponibles: {p.stockActual}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <p className="text-xs text-muted-foreground italic">No hay productos en inventario.</p>
-            )}
-          </div>
-
-          {/* Carrito de Productos Seleccionados */}
-          {productosSeleccionados.length > 0 && (
-            <div className="space-y-1.5 bg-secondary/20 p-3 rounded-xl border border-border">
-              {productosSeleccionados.map(p => (
-                <div key={p.productoId} className="flex items-center justify-between text-xs py-1">
-                  <span className="font-semibold text-foreground">{p.nombre}</span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveProducto(p.productoId)}
-                      className="p-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded"
-                    >
-                      <Minus size={12} />
-                    </button>
-                    <span className="font-mono font-bold">{p.cantidad}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleAddProducto(p.productoId)}
-                      className="p-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded"
-                    >
-                      <Plus size={12} />
-                    </button>
-                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 w-14 text-right">
-                      ${(p.precioVenta * p.cantidad).toFixed(2)}
+            {productosSeleccionados.length > 0 && (
+              <div className="rounded-xl border border-border bg-surface p-3 space-y-2">
+                {productosSeleccionados.map((p) => (
+                  <div
+                    key={p.productoId}
+                    className="flex items-center justify-between gap-2 text-xs"
+                  >
+                    <span className="font-medium text-foreground truncate min-w-0">
+                      {p.nombre}
                     </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        onClick={() => handleRemoveProducto(p.productoId)}
+                        aria-label={`Disminuir ${p.nombre}`}
+                      >
+                        <Minus className="size-3" aria-hidden="true" />
+                      </Button>
+                      <span className="w-6 text-center font-semibold tabular">{p.cantidad}</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        onClick={() => handleAddProducto(p.productoId)}
+                        aria-label={`Aumentar ${p.nombre}`}
+                      >
+                        <Plus className="size-3" aria-hidden="true" />
+                      </Button>
+                      <span className="w-16 text-right font-semibold text-foreground tabular">
+                        ${(p.precioVenta * p.cantidad).toFixed(2)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Total venta */}
+            <div className="rounded-xl border border-primary-border bg-primary-soft px-4 py-3 flex items-center justify-between gap-3">
+              <span className="text-sm font-semibold text-foreground">Total venta</span>
+              <span className="text-xl font-semibold text-primary tabular">
+                ${totalVenta.toFixed(2)}
+              </span>
+            </div>
+
+            {/* Método de pago */}
+            <div className="space-y-2">
+              <span className="text-[13px] font-medium text-foreground block">Método de pago</span>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setMetodoPago('efectivo')}
+                  aria-pressed={metodoPago === 'efectivo'}
+                  className={cn(
+                    'min-h-14 rounded-xl border px-3 py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30',
+                    metodoPago === 'efectivo'
+                      ? 'border-primary bg-primary-soft text-primary font-semibold'
+                      : 'border-border bg-card text-muted-foreground hover:bg-surface-hover hover:text-foreground',
+                  )}
+                >
+                  <DollarSign className="size-4" aria-hidden="true" />
+                  <span>Efectivo</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMetodoPago('yappy')}
+                  aria-pressed={metodoPago === 'yappy'}
+                  className={cn(
+                    'min-h-14 rounded-xl border px-3 py-2.5 flex flex-col items-center justify-center gap-1 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30',
+                    metodoPago === 'yappy'
+                      ? 'border-primary bg-primary-soft text-primary font-semibold'
+                      : 'border-border bg-card text-muted-foreground hover:bg-surface-hover hover:text-foreground',
+                  )}
+                >
+                  <QrCode className="size-4" aria-hidden="true" />
+                  <span>Yappy</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Pago en efectivo */}
+            {metodoPago === 'efectivo' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-border bg-surface p-3.5">
+                <Field label="Efectivo recibido">
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder={`Ej. ${totalVenta.toFixed(2)}`}
+                    value={montoEfectivo}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '' || Number(val) >= 0) setMontoEfectivo(val);
+                    }}
+                    className="tabular font-semibold"
+                  />
+                </Field>
+
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[13px] font-medium text-foreground">Vuelto / Cambio</span>
+                  <div className="min-h-11 h-11 rounded-lg border border-border bg-card px-3.5 flex items-center text-sm font-semibold text-success tabular">
+                    ${vuelto}
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-
-          {/* Gran Total Venta */}
-          <div className="bg-primary/5 p-4 rounded-xl border border-primary/20 flex justify-between items-center font-extrabold text-base">
-            <span>Total Venta:</span>
-            <span className="text-emerald-600 dark:text-emerald-400 text-xl font-mono">${totalVenta.toFixed(2)}</span>
-          </div>
-
-          {/* Selección de Método de Pago */}
-          <div>
-            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground block mb-2">
-              Método de Pago
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setMetodoPago('efectivo')}
-                className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-xs font-semibold ${
-                  metodoPago === 'efectivo'
-                    ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                    : 'border-border hover:bg-secondary text-muted-foreground hover:text-secondary-foreground'
-                }`}
-              >
-                <DollarSign size={20} />
-                <span>Efectivo</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMetodoPago('yappy')}
-                className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-xs font-semibold ${
-                  metodoPago === 'yappy'
-                    ? 'border-indigo-500 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
-                    : 'border-border hover:bg-secondary text-muted-foreground hover:text-secondary-foreground'
-                }`}
-              >
-                <QrCode size={20} />
-                <span>Yappy</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Pago en Efectivo */}
-          {metodoPago === 'efectivo' && (
-            <div className="grid grid-cols-2 gap-4 bg-emerald-500/5 p-4 rounded-xl border border-emerald-500/20">
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Efectivo Recibido</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder={`Ej. ${totalVenta.toFixed(2)}`}
-                  value={montoEfectivo}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val === '' || Number(val) >= 0) setMontoEfectivo(val);
-                  }}
-                  className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm font-mono font-bold placeholder:font-normal placeholder:text-muted-foreground/60"
-                />
               </div>
+            )}
+          </DialogBody>
 
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Vuelto / Cambio</label>
-                <div className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                  ${vuelto}
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="flex gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 py-2.5 bg-secondary text-secondary-foreground font-semibold rounded-xl text-xs"
-            >
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={handleClose} disabled={isLoading}>
               Cancelar
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              disabled={isLoading || productosSeleccionados.length === 0}
-              className="flex-1 py-2.5 bg-emerald-600 text-white font-bold rounded-xl text-xs hover:bg-emerald-700 transition-colors"
+              loading={isLoading}
+              disabled={productosSeleccionados.length === 0}
             >
               {isLoading ? 'Procesando...' : `Cobrar ($${totalVenta.toFixed(2)})`}
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
