@@ -8,6 +8,8 @@ import { es } from 'date-fns/locale';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { useTenant } from '@/lib/tenant-context';
+import { getTerminologiaAtencion } from '@/lib/industrias';
+import { IndustryIcon } from '@/components/shared/IndustryIcon';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { CitaAgenda } from '@/components/admin/CitaCard';
 import { QuickWalkInModal } from '@/components/admin/QuickWalkInModal';
@@ -28,7 +30,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  Scissors,
   DollarSign,
   HandCoins,
   Timer,
@@ -41,6 +42,7 @@ import {
   Award,
   CreditCard,
   Armchair,
+  Clock,
 } from 'lucide-react';
 
 interface MiDesempenoHoy {
@@ -52,7 +54,8 @@ interface MiDesempenoHoy {
 export default function MiSillaPage() {
   const params = useParams();
   const tenantSlug = params.tenantSlug as string;
-  const { nombreComercial, terminologiaServicio, terminologiaCliente } = useTenant();
+  const { nombreComercial, terminologiaServicio, terminologiaCliente, industria } = useTenant();
+  const terminologiaAtencion = getTerminologiaAtencion(industria);
 
   const { currentUser, isChecking, isAuthorized } = useAdminAuth({
     tenantSlug,
@@ -144,7 +147,7 @@ export default function MiSillaPage() {
   if (loading) {
     return (
       <div className="flex-1 flex items-center justify-center bg-background text-muted-foreground text-sm font-medium p-6">
-        Cargando Mi silla...
+        {terminologiaAtencion.cargandoMiEspacioLabel}
       </div>
     );
   }
@@ -197,7 +200,7 @@ export default function MiSillaPage() {
             </span>
           </>
         }
-        title="Mi silla"
+        title={terminologiaAtencion.miEspacioLabel}
         description="Tu cola de trabajo de hoy"
       >
         <Button
@@ -225,11 +228,11 @@ export default function MiSillaPage() {
 
         {/* 1. Primero: cliente actualmente en la silla con botón Cobrar */}
         {enSilla ? (
-          <section aria-label="Cliente en silla">
+          <section aria-label={terminologiaAtencion.enCursoAriaLabel}>
             <Card className="border-primary-border p-4 sm:p-5 space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <Badge variant="primary" dot>
-                  En la silla
+                  {terminologiaAtencion.enCursoBadgeLabel}
                 </Badge>
                 <span className="text-xs text-muted-foreground tabular">
                   {format(new Date(enSilla.inicioEstimado), 'HH:mm')} –{' '}
@@ -290,10 +293,10 @@ export default function MiSillaPage() {
             </Card>
           </section>
         ) : (
-          <section aria-label="Nadie en la silla">
+          <section aria-label={terminologiaAtencion.nadieEnEspacioLabel}>
             <EmptyState
-              icon={<Armchair />}
-              title="Nadie en la silla"
+              icon={terminologiaAtencion.esBarberia ? <Armchair /> : <Clock />}
+              title={terminologiaAtencion.nadieEnEspacioLabel}
               description={
                 pendientes.length > 0
                   ? `Siguiente: ${pendientes[0].clienteNombre} · ${format(new Date(pendientes[0].inicioEstimado), 'HH:mm')}`
@@ -309,7 +312,7 @@ export default function MiSillaPage() {
                     onClick={() => handleStatusChange(pendientes[0].id, 'en_curso')}
                   >
                     <Play aria-hidden="true" />
-                    <span>Pasar a silla</span>
+                    <span>{terminologiaAtencion.iniciarAtencionLabel}</span>
                   </Button>
                 ) : (
                   <Button type="button" size="sm" onClick={() => setIsWalkInOpen(true)}>
@@ -373,8 +376,8 @@ export default function MiSillaPage() {
                           variant="outline"
                           size="icon"
                           onClick={() => handleStatusChange(cita.id, 'en_curso')}
-                          aria-label="Pasar a silla"
-                          title="Pasar a silla"
+                          aria-label={terminologiaAtencion.iniciarAtencionLabel}
+                          title={terminologiaAtencion.iniciarAtencionLabel}
                         >
                           <Play aria-hidden="true" />
                         </Button>
@@ -444,7 +447,7 @@ export default function MiSillaPage() {
               label="Atendidos"
               value={desempeno?.totalCitas ?? 0}
               hint={`de ${citasActivas.length} citas`}
-              icon={<Scissors />}
+              icon={<IndustryIcon />}
             />
             <StatCard
               label="Comisión"

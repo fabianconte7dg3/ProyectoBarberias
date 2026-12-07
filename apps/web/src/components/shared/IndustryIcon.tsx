@@ -1,5 +1,6 @@
 'use client';
 
+import type { ComponentType } from 'react';
 import {
   Briefcase,
   Building2,
@@ -11,6 +12,26 @@ import {
   type LucideProps,
 } from 'lucide-react';
 import { useTenant } from '@/lib/tenant-context';
+
+export function getIndustryIconComponent(industria: string): ComponentType<LucideProps> {
+  switch (industria) {
+    case 'barberia':
+      return Scissors;
+    case 'salon_belleza':
+    case 'spa_masajes':
+      return Sparkles;
+    case 'veterinaria':
+      return PawPrint;
+    case 'clinica_medica':
+      return Stethoscope;
+    case 'taller_mecanico':
+      return Wrench;
+    case 'espacio_alquiler':
+      return Building2;
+    default:
+      return Briefcase;
+  }
+}
 
 /**
  * Ícono representativo del vertical del negocio según `useTenant().industria`.

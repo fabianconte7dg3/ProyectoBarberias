@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { Award, RefreshCw, Calendar } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
+import { useTenant } from '@/lib/tenant-context';
 import {
   Dialog,
   DialogBody,
@@ -55,6 +56,7 @@ interface MiDesempenoModalProps {
 }
 
 export function MiDesempenoModal({ isOpen, onClose }: MiDesempenoModalProps) {
+  const { terminologiaServicio } = useTenant();
   const [data, setData] = useState<MiDesempenoData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -101,7 +103,7 @@ export function MiDesempenoModal({ isOpen, onClose }: MiDesempenoModalProps) {
             <span>Mi Desempeño &amp; Comisiones Ganadas</span>
           </DialogTitle>
           <DialogDescription>
-            Resumen acumulado de tus servicios, comisiones y propinas en los últimos 30 días.
+            Resumen acumulado de tus {terminologiaServicio.toLowerCase()}s, comisiones y propinas en los últimos 30 días.
           </DialogDescription>
         </DialogHeader>
 
@@ -130,7 +132,7 @@ export function MiDesempenoModal({ isOpen, onClose }: MiDesempenoModalProps) {
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <Badge variant="primary" className="tabular">
                     {data.porcentajeComision > 0
-                      ? `${data.porcentajeComision}% Serv.`
+                      ? `${data.porcentajeComision}% ${terminologiaServicio}`
                       : '100% Ingresos Directos'}
                   </Badge>
                   {data.porcentajeComisionProducto > 0 && (

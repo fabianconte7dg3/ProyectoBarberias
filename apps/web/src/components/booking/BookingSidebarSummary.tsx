@@ -6,7 +6,7 @@ import { es } from 'date-fns/locale';
 import { useTenant } from '@/lib/tenant-context';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { IndustryIcon } from '@/components/booking/IndustryIcon';
+import { IndustryIcon } from '@/components/shared/IndustryIcon';
 
 interface Props {
   servicioNombre?: string;

@@ -6,6 +6,8 @@ import { useParams } from 'next/navigation';
 import { format } from 'date-fns';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
+import { useTenant } from '@/lib/tenant-context';
+import { getTerminologiaAtencion } from '@/lib/industrias';
 import { DateNavigator } from '@/components/admin/DateNavigator';
 import { TimelineGrid } from '@/components/admin/TimelineGrid';
 import { ListaTurnosView } from '@/components/admin/ListaTurnosView';
@@ -42,6 +44,8 @@ function AdminAgendaContent() {
   const toast = useToast();
 
   const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug });
+  const { industria } = useTenant();
+  const terminologiaAtencion = getTerminologiaAtencion(industria);
   const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
   const isMobile = useSyncExternalStore(
@@ -345,7 +349,7 @@ function AdminAgendaContent() {
         <div className="hidden md:flex items-center gap-4 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <span aria-hidden="true" className="size-2 rounded-full bg-primary" />
-            En silla
+            {terminologiaAtencion.enCursoLabel}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span aria-hidden="true" className="size-2 rounded-full bg-success" />

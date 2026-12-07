@@ -12,6 +12,8 @@ import {
   Users,
 } from 'lucide-react';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
+import { useTenant } from '@/lib/tenant-context';
+import { getTerminologiaAtencion } from '@/lib/industrias';
 import { cn } from '@/lib/utils';
 
 export interface CitaAgenda {
@@ -88,10 +90,14 @@ export function CitaCard({
   showEmpleado = false,
 }: CitaCardProps) {
   const [showPopover, setShowPopover] = useState(false);
+  const { industria } = useTenant();
+  const terminologiaAtencion = getTerminologiaAtencion(industria);
 
   const inicio = new Date(cita.inicioEstimado);
   const fin = new Date(cita.finEstimado);
   const config = ESTADOS_CONFIG[cita.estado] || ESTADOS_CONFIG.programada;
+  const estadoLabel =
+    cita.estado === 'en_curso' ? terminologiaAtencion.enCursoLabel : config.label;
   const precio = Number(cita.comboPrecio ?? cita.servicioPrecio ?? 0);
   const servicioLabel = cita.comboNombre || cita.servicioNombre || 'Servicio';
   const puedeEditarEstado =
@@ -134,7 +140,7 @@ export function CitaCard({
             dot={cita.estado !== 'cancelada'}
             className="px-2 py-0 text-[11px] leading-4"
           >
-            {config.label}
+            {estadoLabel}
           </Badge>
 
           {puedeEditarEstado && (
@@ -245,7 +251,7 @@ export function CitaCard({
                 className="w-full flex items-center gap-2 min-h-10 sm:min-h-8 px-2.5 py-1.5 text-xs font-medium rounded-lg text-primary hover:bg-primary-soft transition-colors cursor-pointer"
               >
                 <Play className="size-3.5 shrink-0" aria-hidden="true" />
-                <span>Pasar a silla</span>
+                <span>{terminologiaAtencion.iniciarAtencionLabel}</span>
               </button>
             )}
 

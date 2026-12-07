@@ -200,6 +200,37 @@ describe('AdminReportesPage y redirecciones', () => {
     expect(screen.getByText('2 strikes')).toBeTruthy();
   });
 
+  it('usa el ícono de la industria en widgets, pestaña y tarjetas sin mostrar tijeras en clínica/veterinaria', async () => {
+    const tenantClinica: TenantPublica = {
+      ...tenantDemo,
+      nombreComercial: 'Clínica Norte',
+      industria: 'clinica_medica',
+      terminologiaEmpleado: 'Doctor',
+      terminologiaServicio: 'Consulta',
+      terminologiaCliente: 'Paciente',
+    };
+    mockFetchApi.mockResolvedValueOnce({
+      ...sampleReportData,
+      topServicios: [],
+    });
+
+    const { container } = render(
+      <TenantProvider tenant={tenantClinica}>
+        <AdminReportesPage />
+      </TenantProvider>,
+    );
+
+    expect(await screen.findByText('Top Consultas')).toBeTruthy();
+    expect(container.querySelector('.lucide-scissors')).toBeNull();
+    expect(container.querySelectorAll('.lucide-stethoscope').length).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(screen.getByRole('tab', { name: /Consultas y Productos/i }));
+    expect(await screen.findByText('Consultas con mayor demanda')).toBeTruthy();
+    expect(screen.getByText('Sin consultas registrados')).toBeTruthy();
+    expect(container.querySelector('.lucide-scissors')).toBeNull();
+    expect(container.querySelectorAll('.lucide-stethoscope').length).toBeGreaterThanOrEqual(3);
+  });
+
   it('redirecciona /dashboard y /finanzas hacia /reportes respetando tab', () => {
     render(<AdminDashboardRedirectPage />);
     expect(mockReplace).toHaveBeenCalledWith('/qa-test/admin/reportes');

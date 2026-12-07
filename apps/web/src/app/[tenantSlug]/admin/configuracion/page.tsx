@@ -75,6 +75,13 @@ interface IdentidadNegocio {
   logoUrl: string | null;
 }
 
+const LABEL_TIPO_BLOQUEO: Record<string, string> = {
+  vacaciones: 'Vacaciones',
+  permiso_personal: 'Permiso Personal',
+  emergencia: 'Emergencia / Médico',
+  mantenimiento: 'Capacitación / Evento',
+};
+
 type ConfigTab = 'operacion' | 'identidad' | 'ausencias' | 'auditoria';
 
 export default function AdminConfiguracionPage() {
@@ -582,8 +589,8 @@ export default function AdminConfiguracionPage() {
                                   {b.empleado?.nombreCompleto || `${terminologiaEmpleado} Staff`}
                                 </TableCell>
                                 <TableCell label="Tipo permiso">
-                                  <Badge variant="primary" className="uppercase font-mono text-[11px]">
-                                    {b.tipo}
+                                  <Badge variant="primary" className="uppercase text-[11px]">
+                                    {LABEL_TIPO_BLOQUEO[b.tipo] ?? b.tipo}
                                   </Badge>
                                 </TableCell>
                                 <TableCell

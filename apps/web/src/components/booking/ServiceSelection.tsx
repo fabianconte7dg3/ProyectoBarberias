@@ -4,7 +4,7 @@ import { Servicio, ComboPublico } from '@/lib/types';
 import { useTenant } from '@/lib/tenant-context';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
-import { IndustryIcon } from '@/components/booking/IndustryIcon';
+import { IndustryIcon } from '@/components/shared/IndustryIcon';
 import { cn } from '@/lib/utils';
 import { Check, Layers } from 'lucide-react';
 

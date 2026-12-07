@@ -1,0 +1,116 @@
+import React from 'react';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { CitaCard, type CitaAgenda } from './CitaCard';
+import { TenantProvider, type TenantPublica } from '@/lib/tenant-context';
+
+const baseTenant: TenantPublica = {
+  nombreComercial: 'Clínica Norte',
+  slug: 'clinica-norte',
+  telefonoNegocio: null,
+  colorPrimario: null,
+  logoUrl: null,
+  industria: 'clinica_medica',
+  terminologiaEmpleado: 'Doctor',
+  terminologiaServicio: 'Consulta',
+  terminologiaCliente: 'Paciente',
+  configCamposPersonalizados: [],
+  configWidgetsDestacados: [],
+  killSwitchActivo: false,
+};
+
+function makeCita(estado: CitaAgenda['estado']): CitaAgenda {
+  const base = new Date('2026-12-07T10:00:00.000Z');
+  const fin = new Date('2026-12-07T10:30:00.000Z');
+  return {
+    id: `cita-${estado}`,
+    inicioEstimado: base.toISOString(),
+    finEstimado: fin.toISOString(),
+    estado,
+    origen: 'manual',
+    empleadoId: 'emp-1',
+    empleadoNombre: 'Dr. Méndez',
+    clienteId: 'cli-1',
+    clienteNombre: 'Ana López',
+    clienteTelefono: '60000001',
+    servicioId: 'srv-1',
+    servicioNombre: 'Consulta general',
+    servicioPrecio: 35,
+    servicioDuracion: 30,
+  };
+}
+
+describe('CitaCard (terminología por industria)', () => {
+  afterEach(() => cleanup());
+
+  it('usa "En atención" e "Iniciar atención" en negocios que no son barbería', () => {
+    const onStatusChange = vi.fn();
+
+    const { rerender } = render(
+      <TenantProvider tenant={baseTenant}>
+        <CitaCard
+          cita={makeCita('en_curso')}
+          onStatusChange={onStatusChange}
+          canEdit
+        />
+      </TenantProvider>,
+    );
+
+    expect(screen.getByText('En atención')).toBeTruthy();
+    expect(screen.queryByText(/En silla/i)).toBeNull();
+
+    rerender(
+      <TenantProvider tenant={baseTenant}>
+        <CitaCard
+          cita={makeCita('programada')}
+          onStatusChange={onStatusChange}
+          canEdit
+        />
+      </TenantProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Opciones de cita' }));
+    const iniciarBtn = screen.getByRole('menuitem', { name: 'Iniciar atención' });
+    expect(iniciarBtn).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /Pasar a silla/i })).toBeNull();
+
+    fireEvent.click(iniciarBtn);
+    expect(onStatusChange).toHaveBeenCalledWith('cita-programada', 'en_curso');
+  });
+
+  it('mantiene "En silla" y "Pasar a silla" en barbería', () => {
+    const tenantBarberia: TenantPublica = {
+      ...baseTenant,
+      nombreComercial: 'Barbería Central',
+      industria: 'barberia',
+      terminologiaEmpleado: 'Barbero',
+      terminologiaServicio: 'Servicio',
+      terminologiaCliente: 'Cliente',
+    };
+
+    const { rerender } = render(
+      <TenantProvider tenant={tenantBarberia}>
+        <CitaCard
+          cita={makeCita('en_curso')}
+          onStatusChange={vi.fn()}
+          canEdit
+        />
+      </TenantProvider>,
+    );
+
+    expect(screen.getByText('En silla')).toBeTruthy();
+
+    rerender(
+      <TenantProvider tenant={tenantBarberia}>
+        <CitaCard
+          cita={makeCita('programada')}
+          onStatusChange={vi.fn()}
+          canEdit
+        />
+      </TenantProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Opciones de cita' }));
+    expect(screen.getByRole('menuitem', { name: 'Pasar a silla' })).toBeTruthy();
+  });
+});

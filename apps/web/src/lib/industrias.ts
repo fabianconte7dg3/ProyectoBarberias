@@ -15,3 +15,42 @@ const INDUSTRIAS_QUE_EXIGEN_MOTIVO = new Set(['veterinaria', 'clinica_medica']);
 export function requiereMotivo(industria: string): boolean {
   return INDUSTRIAS_QUE_EXIGEN_MOTIVO.has(industria);
 }
+
+export interface TerminologiaAtencion {
+  esBarberia: boolean;
+  enCursoLabel: string;
+  enCursoBadgeLabel: string;
+  enCursoAriaLabel: string;
+  iniciarAtencionLabel: string;
+  miEspacioLabel: string;
+  nadieEnEspacioLabel: string;
+  cargandoMiEspacioLabel: string;
+}
+
+const TERMINOLOGIA_ATENCION_BARBERIA: TerminologiaAtencion = {
+  esBarberia: true,
+  enCursoLabel: 'En silla',
+  enCursoBadgeLabel: 'En la silla',
+  enCursoAriaLabel: 'Cliente en silla',
+  iniciarAtencionLabel: 'Pasar a silla',
+  miEspacioLabel: 'Mi silla',
+  nadieEnEspacioLabel: 'Nadie en la silla',
+  cargandoMiEspacioLabel: 'Cargando Mi silla...',
+};
+
+const TERMINOLOGIA_ATENCION_NEUTRA: TerminologiaAtencion = {
+  esBarberia: false,
+  enCursoLabel: 'En atención',
+  enCursoBadgeLabel: 'En atención',
+  enCursoAriaLabel: 'Atención en curso',
+  iniciarAtencionLabel: 'Iniciar atención',
+  miEspacioLabel: 'Mi turno',
+  nadieEnEspacioLabel: 'Sin atención en curso',
+  cargandoMiEspacioLabel: 'Cargando Mi turno...',
+};
+
+export function getTerminologiaAtencion(industria: string): TerminologiaAtencion {
+  return industria === 'barberia'
+    ? TERMINOLOGIA_ATENCION_BARBERIA
+    : TERMINOLOGIA_ATENCION_NEUTRA;
+}

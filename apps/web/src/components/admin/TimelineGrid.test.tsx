@@ -67,4 +67,38 @@ describe('TimelineGrid', () => {
 
     expect(screen.queryByText(/3 citas · \$30\.00/)).not.toBeNull();
   });
+
+  it('con 4 empleados mantiene cabecera apilada con ancho mínimo por columna y badge Tú sin solaparse', () => {
+    const { container } = render(
+      <TenantProvider tenant={tenantDemo}>
+        <TimelineGrid
+          empleados={[
+            { id: 'emp-1', nombreCompleto: 'Dra. Ana Sofía Morales', rol: 'admin' },
+            { id: 'emp-2', nombreCompleto: 'Dr. Carlos Mendoza', rol: 'empleado' },
+            { id: 'emp-3', nombreCompleto: 'Dra. Valeria Ruiz', rol: 'empleado' },
+            { id: 'emp-4', nombreCompleto: 'Dr. Mateo Herrera', rol: 'empleado' },
+          ]}
+          citas={[]}
+          selectedDate={new Date()}
+          currentUserId="emp-1"
+          currentUserRole="admin"
+          onStatusChange={() => {}}
+        />
+      </TenantProvider>,
+    );
+
+    const gridWrapper = container.querySelector('[style*="min-width"]') as HTMLElement | null;
+    expect(gridWrapper).not.toBeNull();
+    expect(parseInt(gridWrapper!.style.minWidth, 10)).toBeGreaterThanOrEqual(912);
+
+    const nombre = screen.getByText('Dra. Ana Sofía Morales');
+    const badgeTu = screen.getByText('Tú');
+    expect(badgeTu.className).toContain('shrink-0');
+    expect(nombre.className).toContain('truncate');
+    expect(nombre.parentElement?.className).toContain('min-w-0');
+    // El contador de citas vive fuera del row de Avatar+Nombre+Tú
+    const contadores = screen.getAllByText('0 citas · $0.00');
+    expect(contadores).toHaveLength(4);
+    expect(nombre.parentElement?.contains(contadores[0])).toBe(false);
+  });
 });

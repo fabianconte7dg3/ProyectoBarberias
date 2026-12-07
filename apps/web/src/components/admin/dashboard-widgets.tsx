@@ -1,5 +1,8 @@
+'use client';
+
 import React from 'react';
-import { Award, Scissors, PawPrint, CalendarClock, ShieldAlert, Package } from 'lucide-react';
+import { Award, PawPrint, CalendarClock, ShieldAlert, Package } from 'lucide-react';
+import { IndustryIcon } from '@/components/shared/IndustryIcon';
 import { Card } from '@/components/ui/card';
 import { StatCard } from '@/components/ui/stat-card';
 
@@ -85,7 +88,7 @@ function TopServiciosWidget({ data, terminologiaServicio }: WidgetProps) {
   const top = [...data.topServicios].slice(0, 3);
   const maxRecaudado = Math.max(...top.map((s) => s.totalRecaudado), 1);
   return (
-    <ListWidgetCard icon={<Scissors />} titulo={`Top ${terminologiaServicio}s`}>
+    <ListWidgetCard icon={<IndustryIcon />} titulo={`Top ${terminologiaServicio}s`}>
       {top.length === 0 ? (
         <p className="text-xs text-muted-foreground">Sin datos en este período.</p>
       ) : (

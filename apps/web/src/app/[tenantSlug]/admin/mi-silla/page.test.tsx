@@ -93,10 +93,10 @@ describe('MiSillaPage (sin layout)', () => {
 
     expect(mockedFetchApi).toHaveBeenCalledTimes(1);
     expect(mockedFetchApi).toHaveBeenCalledWith('/auth/me');
-    expect(screen.queryByText(/Mi Silla/i)).toBeNull();
+    expect(screen.queryByText(/Mi Silla|Mi turno/i)).toBeNull();
   });
 
-  it('muestra primero al cliente en silla con Cobrar, luego siguientes turnos, cifras abajo y tabla responsiva', async () => {
+  it('muestra primero al cliente en atención con Cobrar, luego siguientes turnos, cifras abajo y tabla responsiva (sin tijeras ni silla en veterinaria)', async () => {
     useAdminStore.getState().login(
       { id: 'v-emp', nombreCompleto: 'Dr. Mateo', rol: 'empleado' },
       'veterinaria-piloto',
@@ -187,6 +187,12 @@ describe('MiSillaPage (sin layout)', () => {
     const siguientesHeading = screen.getByText('Siguientes turnos');
     const resumenHeading = screen.getByText('Resumen del día');
 
+    expect(screen.getByRole('heading', { name: 'Mi turno' })).toBeTruthy();
+    expect(screen.getByText('En atención')).toBeTruthy();
+    expect(screen.queryByText(/silla/i)).toBeNull();
+    expect(container.querySelector('.lucide-scissors')).toBeNull();
+    expect(container.querySelector('.lucide-paw-print')).not.toBeNull();
+
     // Orden en DOM: cliente en silla + Cobrar -> siguientes turnos -> resumen del día
     expect(
       Boolean(cobrarBtn.compareDocumentPosition(siguientesHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
@@ -202,7 +208,7 @@ describe('MiSillaPage (sin layout)', () => {
     expect(screen.queryByText('Laura Gómez')).not.toBeNull();
   });
 
-  it('muestra arriba el estado vacío "Nadie en la silla" y las cifras del día al final cuando no hay cliente en silla', async () => {
+  it('muestra arriba el estado vacío "Sin atención en curso" y las cifras del día al final en veterinaria, y conserva "silla" en barbería', async () => {
     useAdminStore.getState().login(
       { id: 'v-emp', nombreCompleto: 'Dr. Mateo', rol: 'empleado' },
       'veterinaria-piloto',
@@ -247,17 +253,38 @@ describe('MiSillaPage (sin layout)', () => {
       throw new Error(`Unexpected path: ${path}`);
     });
 
-    render(
+    const { container, rerender } = render(
       <TenantProvider tenant={tenantVet}>
         <MiSillaPage />
       </TenantProvider>,
     );
 
-    const emptyHeading = await screen.findByText('Nadie en la silla');
+    const emptyHeading = await screen.findByText('Sin atención en curso');
     const resumenHeading = screen.getByText('Resumen del día');
+    expect(screen.queryByText('Nadie en la silla')).toBeNull();
+    expect(container.querySelector('.lucide-armchair')).toBeNull();
 
     expect(
       Boolean(emptyHeading.compareDocumentPosition(resumenHeading) & Node.DOCUMENT_POSITION_FOLLOWING),
     ).toBe(true);
+
+    const tenantBarberia: TenantPublica = {
+      ...tenantVet,
+      nombreComercial: 'Barbería Piloto',
+      industria: 'barberia',
+      terminologiaEmpleado: 'Barbero',
+      terminologiaServicio: 'Servicio',
+      terminologiaCliente: 'Cliente',
+    };
+    rerender(
+      <TenantProvider tenant={tenantBarberia}>
+        <MiSillaPage />
+      </TenantProvider>,
+    );
+
+    expect(await screen.findByText('Nadie en la silla')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Mi silla' })).toBeTruthy();
+    expect(container.querySelector('.lucide-armchair')).not.toBeNull();
+    expect(container.querySelector('.lucide-scissors')).not.toBeNull();
   });
 });

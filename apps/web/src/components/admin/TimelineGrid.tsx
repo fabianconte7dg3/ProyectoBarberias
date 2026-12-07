@@ -115,6 +115,11 @@ export function TimelineGrid({
         className={`${
           empleados.length === 1 ? 'w-full max-w-3xl mx-auto' : 'min-w-[720px]'
         } flex flex-col rounded-xl border border-border bg-card overflow-hidden`}
+        style={
+          empleados.length > 1
+            ? { minWidth: `${Math.max(720, 72 + empleados.length * 210)}px` }
+            : undefined
+        }
       >
         {/* Cabecera de columnas por profesional */}
         <div className="flex border-b border-border bg-surface sticky top-0 z-20">
@@ -128,11 +133,16 @@ export function TimelineGrid({
               const totalEmpleado = citasEmpleado
                 .filter((c) => c.estado !== 'cancelada' && c.estado !== 'ausente_strike')
                 .reduce((acc, c) => acc + Number(c.comboPrecio ?? c.servicioPrecio ?? 0), 0);
+              const isSingleColumn = empleados.length === 1;
 
               return (
                 <div
                   key={empleado.id}
-                  className="px-3.5 py-2.5 flex items-center justify-between gap-2 min-w-0"
+                  className={
+                    isSingleColumn
+                      ? 'px-3.5 py-2.5 flex items-center justify-between gap-2 min-w-0'
+                      : 'px-3 py-2.5 flex flex-col gap-1 min-w-0'
+                  }
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <Avatar
@@ -140,16 +150,25 @@ export function TimelineGrid({
                       size="sm"
                       selected={empleado.id === currentUserId}
                     />
-                    <span className="text-[13px] font-semibold text-foreground truncate">
+                    <span className="text-[13px] font-semibold text-foreground truncate min-w-0">
                       {empleado.nombreCompleto}
                     </span>
                     {empleado.id === currentUserId && (
-                      <Badge variant="primary" className="px-1.5 py-0 text-[10px] leading-4">
+                      <Badge
+                        variant="primary"
+                        className="px-1.5 py-0 text-[10px] leading-4 shrink-0"
+                      >
                         Tú
                       </Badge>
                     )}
                   </div>
-                  <span className="text-xs text-muted-foreground tabular whitespace-nowrap shrink-0">
+                  <span
+                    className={
+                      isSingleColumn
+                        ? 'text-xs text-muted-foreground tabular whitespace-nowrap shrink-0'
+                        : 'pl-9 text-xs text-muted-foreground tabular whitespace-nowrap truncate'
+                    }
+                  >
                     {citasEmpleado.length} {citasEmpleado.length === 1 ? 'cita' : 'citas'} · $
                     {totalEmpleado.toFixed(2)}
                   </span>

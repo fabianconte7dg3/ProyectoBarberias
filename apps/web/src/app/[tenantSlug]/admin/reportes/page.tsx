@@ -6,10 +6,11 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import {
-  Users, RefreshCw, Calendar, Award, ChevronDown, Check, Scissors, ShoppingBag,
+  Users, RefreshCw, Calendar, Award, ChevronDown, Check, ShoppingBag,
   Package, ShieldAlert, Layers, Download, DollarSign, QrCode, CreditCard, Receipt,
   PieChart as PieChartIcon, BarChart3, Wallet,
 } from 'lucide-react';
+import { IndustryIcon } from '@/components/shared/IndustryIcon';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { format, startOfMonth, endOfMonth, subDays, startOfYear, subMonths } from 'date-fns';
 import { useTenant } from '@/lib/tenant-context';
@@ -481,7 +482,7 @@ function AdminReportesContent() {
                   <span>Finanzas</span>
                 </TabsTrigger>
                 <TabsTrigger value="ventas">
-                  <Scissors className="size-4" />
+                  <IndustryIcon className="size-4" />
                   <span>{terminologiaServicio}s y Productos</span>
                 </TabsTrigger>
                 <TabsTrigger value="staff">
@@ -706,7 +707,7 @@ function AdminReportesContent() {
                   <Card>
                     <CardHeader className="border-b border-border pb-3">
                       <div className="flex items-center gap-2">
-                        <Scissors className="size-4 text-primary" />
+                        <IndustryIcon className="size-4 text-primary" />
                         <CardTitle>{terminologiaServicio}s con mayor demanda</CardTitle>
                       </div>
                     </CardHeader>
@@ -737,7 +738,7 @@ function AdminReportesContent() {
                         </div>
                       ) : (
                         <EmptyState
-                          icon={<Scissors />}
+                          icon={<IndustryIcon />}
                           title={`Sin ${terminologiaServicio.toLowerCase()}s registrados`}
                           description="No hubo atenciones registradas en este período."
                           className="border-0 bg-transparent py-6"

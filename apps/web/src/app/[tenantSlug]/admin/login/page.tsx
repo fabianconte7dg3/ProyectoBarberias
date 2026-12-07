@@ -8,6 +8,7 @@ import { NumpadLogin } from '@/components/admin/NumpadLogin';
 import { fetchApi } from '@/lib/api';
 import { useAdminStore, AdminUser } from '@/lib/adminStore';
 import { useTenant } from '@/lib/tenant-context';
+import { getTerminologiaAtencion } from '@/lib/industrias';
 import { isForbiddenError, isUnauthorizedError, type AuthMeResponse } from '@/hooks/useAdminAuth';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -28,7 +29,8 @@ export default function AdminLoginPage() {
   const params = useParams();
   const router = useRouter();
   const tenantSlug = params.tenantSlug as string;
-  const { nombreComercial, logoUrl } = useTenant();
+  const { nombreComercial, logoUrl, industria } = useTenant();
+  const terminologiaAtencion = getTerminologiaAtencion(industria);
 
   const login = useAdminStore((state) => state.login);
   const logout = useAdminStore((state) => state.logout);
@@ -275,7 +277,7 @@ export default function AdminLoginPage() {
                     )
                   }
                 >
-                  {activeSessionUser.rol === 'empleado' ? 'Mi Silla' : 'Mi Agenda'}
+                  {activeSessionUser.rol === 'empleado' ? terminologiaAtencion.miEspacioLabel : 'Mi Agenda'}
                 </Button>
                 <Button type="button" variant="outline" size="sm" onClick={handleLogout}>
                   Salir

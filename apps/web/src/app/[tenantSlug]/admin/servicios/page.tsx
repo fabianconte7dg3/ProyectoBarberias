@@ -58,7 +58,7 @@ type SortKey = 'nombre' | 'precioDesc' | 'precioAsc' | 'duracion';
 export default function AdminServiciosPage() {
   const params = useParams();
   const tenantSlug = params.tenantSlug as string;
-  const { terminologiaServicio } = useTenant();
+  const { terminologiaServicio, industria } = useTenant();
 
   const [servicios, setServicios] = useState<Servicio[]>([]);
   const [combos, setCombos] = useState<Combo[]>([]);
@@ -615,7 +615,11 @@ export default function AdminServiciosPage() {
                 <Input
                   type="text"
                   required
-                  placeholder="ej. Corte + Barba completo"
+                  placeholder={
+                    industria === 'barberia'
+                      ? 'ej. Corte + Barba completo'
+                      : `ej. Paquete de ${terminologiaServicio.toLowerCase()}`
+                  }
                   value={comboNombre}
                   onChange={(e) => setComboNombre(e.target.value)}
                 />

@@ -6,7 +6,7 @@ import { ServiceSelection } from './ServiceSelection';
 import { BarberSelection } from './BarberSelection';
 import { BarberProfileCard } from './BarberProfileCard';
 import { BookingSummary } from './BookingSummary';
-import { IndustryIcon } from './IndustryIcon';
+import { IndustryIcon } from '@/components/shared/IndustryIcon';
 
 function makeTenant(overrides: Partial<TenantPublica> = {}): TenantPublica {
   return {

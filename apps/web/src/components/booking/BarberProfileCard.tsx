@@ -5,7 +5,7 @@ import { useTenant } from '@/lib/tenant-context';
 import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
-import { IndustryIcon } from '@/components/booking/IndustryIcon';
+import { IndustryIcon } from '@/components/shared/IndustryIcon';
 import { Check } from 'lucide-react';
 
 interface Props {

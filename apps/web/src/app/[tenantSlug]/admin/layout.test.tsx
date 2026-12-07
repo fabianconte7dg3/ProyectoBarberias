@@ -137,7 +137,7 @@ describe('AdminLayout y AdminSidebar (aislamiento entre negocios)', () => {
     );
 
     expect(screen.queryByText('Barbero QA')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Mi Silla' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Mi silla|Mi turno/i })).toBeNull();
   });
 
   it('muestra estado de error con botón Reintentar ante 500/429/red sin verificación previa y recupera al reintentar', async () => {
@@ -199,7 +199,7 @@ describe('AdminLayout y AdminSidebar (aislamiento entre negocios)', () => {
     expect(screen.queryByRole('button', { name: 'Historial clínico' })).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Dashboard' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Finanzas' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Mi silla' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Mi silla|Mi turno/i })).toBeNull();
 
     // Navegación inferior en móvil con "Más" que abre el menú completo
     const moreBtn = screen.getByRole('button', { name: /Más/i });
@@ -208,22 +208,58 @@ describe('AdminLayout y AdminSidebar (aislamiento entre negocios)', () => {
     expect(screen.queryByRole('dialog', { name: 'Menú completo' })).not.toBeNull();
   });
 
-  it('AdminSidebar respeta permisos de empleado: muestra Mi silla y oculta módulos exclusivos de admin', () => {
+  it('AdminSidebar respeta permisos de empleado y usa terminología e ícono por industria', () => {
     useAdminStore.getState().login(
       { id: 'v-emp', nombreCompleto: 'Dr. Mateo', rol: 'empleado' },
       'veterinaria-piloto',
     );
 
-    render(
+    const { container, rerender } = render(
       <TenantProvider tenant={tenantVet}>
         <AdminSidebar />
       </TenantProvider>,
     );
 
-    expect(screen.queryAllByRole('button', { name: /Mi silla/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryAllByRole('button', { name: /Mi turno/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole('button', { name: /Mi silla/i })).toBeNull();
+    expect(container.querySelector('.lucide-armchair')).toBeNull();
+    expect(container.querySelector('.lucide-scissors')).toBeNull();
     expect(screen.queryAllByRole('button', { name: /^Agenda$/i }).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole('button', { name: 'Caja' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reportes' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Configuración' })).toBeNull();
+
+    useAdminStore.getState().login(
+      { id: 'v-admin', nombreCompleto: 'Dra. Sofía', rol: 'admin' },
+      'veterinaria-piloto',
+    );
+    rerender(
+      <TenantProvider tenant={tenantVet}>
+        <AdminSidebar />
+      </TenantProvider>,
+    );
+    expect(container.querySelector('.lucide-paw-print')).not.toBeNull();
+    expect(container.querySelector('.lucide-scissors')).toBeNull();
+
+    const tenantBarberia: TenantPublica = {
+      ...tenantVet,
+      nombreComercial: 'Barbería Piloto',
+      slug: 'veterinaria-piloto',
+      industria: 'barberia',
+      terminologiaEmpleado: 'Barbero',
+      terminologiaServicio: 'Servicio',
+      terminologiaCliente: 'Cliente',
+    };
+    useAdminStore.getState().login(
+      { id: 'b-emp', nombreCompleto: 'Carlos', rol: 'empleado' },
+      'veterinaria-piloto',
+    );
+    rerender(
+      <TenantProvider tenant={tenantBarberia}>
+        <AdminSidebar />
+      </TenantProvider>,
+    );
+    expect(screen.queryAllByRole('button', { name: /Mi silla/i }).length).toBeGreaterThanOrEqual(1);
+    expect(container.querySelector('.lucide-armchair')).not.toBeNull();
   });
 });

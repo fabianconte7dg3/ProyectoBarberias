@@ -178,7 +178,7 @@ describe('AdminLoginPage', () => {
 
     expect(screen.queryByText(/Sesión activa/i)).toBeNull();
     expect(screen.queryByText('Barbero QA')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Mi Silla|Mi Agenda/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Mi Silla|Mi turno|Mi Agenda/i })).toBeNull();
     // La sesión de qa-test sigue intacta en el store
     expect(useAdminStore.getState().tenantSlug).toBe('qa-test');
     expect(useAdminStore.getState().user?.id).toBe('qa-emp-1');
@@ -202,7 +202,7 @@ describe('AdminLoginPage', () => {
         { id: 'v1', nombreCompleto: 'Dra. Sofía', rol: 'empleado' },
       ]);
 
-    render(
+    const { rerender } = render(
       <TenantProvider tenant={tenantVeterinaria}>
         <AdminLoginPage />
       </TenantProvider>,
@@ -212,7 +212,23 @@ describe('AdminLoginPage', () => {
       expect(screen.queryByText(/Sesión activa: Dra\. Sofía/i)).not.toBeNull();
     });
 
-    expect(screen.queryByRole('button', { name: 'Mi Silla' })).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mi turno' })).not.toBeNull();
+    expect(screen.queryByRole('button', { name: /Mi Silla/i })).toBeNull();
+
+    const tenantBarberia: TenantPublica = {
+      ...tenantVeterinaria,
+      nombreComercial: 'Barbería Demo',
+      industria: 'barberia',
+      terminologiaEmpleado: 'Barbero',
+      terminologiaServicio: 'Servicio',
+      terminologiaCliente: 'Cliente',
+    };
+    rerender(
+      <TenantProvider tenant={tenantBarberia}>
+        <AdminLoginPage />
+      </TenantProvider>,
+    );
+    expect(screen.queryByRole('button', { name: 'Mi silla' })).not.toBeNull();
   });
 
   it('envía slug en POST /auth/login/admin, no guarda sesión si falla 401 o si el servidor no confirma el slug', async () => {

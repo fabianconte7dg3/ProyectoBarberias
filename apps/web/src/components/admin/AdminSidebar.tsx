@@ -1,17 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 import { useRouter, usePathname, useParams } from 'next/navigation';
 import {
   Calendar,
   UserCheck,
   Users,
-  Scissors,
   Package,
   Wallet,
   Database,
   Settings,
   Armchair,
+  Clock,
   LogOut,
   X,
   Link2,
@@ -19,19 +19,21 @@ import {
   Stethoscope,
   BarChart3,
   MoreHorizontal,
+  type LucideProps,
 } from 'lucide-react';
 import { useTenant } from '@/lib/tenant-context';
 import { buildTenantPublicUrl } from '@/lib/tenant-url';
 import { useAdminStore } from '@/lib/adminStore';
 import { fetchApi } from '@/lib/api';
-import { requierePaciente } from '@/lib/industrias';
+import { getTerminologiaAtencion, requierePaciente } from '@/lib/industrias';
+import { getIndustryIconComponent } from '@/components/shared/IndustryIcon';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
   label: string;
   shortLabel?: string;
   href: string;
-  icon: typeof Calendar;
+  icon: ComponentType<LucideProps>;
 }
 
 interface NavGroup {
@@ -67,6 +69,9 @@ export function AdminSidebar() {
     industria,
   } = useTenant();
   const mostrarHistorialClinico = requierePaciente(industria);
+  const terminologiaAtencion = getTerminologiaAtencion(industria);
+  const miEspacioIcon = terminologiaAtencion.esBarberia ? Armchair : Clock;
+  const servicioIcon = getIndustryIconComponent(industria);
   const currentUser = useAdminStore((state) =>
     state.tenantSlug === tenantSlug ? state.user : null,
   );
@@ -101,7 +106,7 @@ export function AdminSidebar() {
   const hoyItems: NavItem[] = [
     { label: 'Agenda', href: `/${tenantSlug}/admin/agenda`, icon: Calendar },
     ...(isEmpleado
-      ? [{ label: 'Mi silla', href: `/${tenantSlug}/admin/mi-silla`, icon: Armchair }]
+      ? [{ label: terminologiaAtencion.miEspacioLabel, href: `/${tenantSlug}/admin/mi-silla`, icon: miEspacioIcon }]
       : []),
     ...(isAdmin
       ? [{ label: 'Caja', href: `/${tenantSlug}/admin/caja`, icon: Wallet }]
@@ -115,7 +120,7 @@ export function AdminSidebar() {
           {
             label: `${terminologiaServicio}s`,
             href: `/${tenantSlug}/admin/servicios`,
-            icon: Scissors,
+            icon: servicioIcon,
           },
           { label: 'Productos', href: `/${tenantSlug}/admin/productos`, icon: Package },
           {
@@ -165,7 +170,7 @@ export function AdminSidebar() {
       ]
     : isEmpleado
       ? [
-          { label: 'Mi silla', href: `/${tenantSlug}/admin/mi-silla`, icon: Armchair },
+          { label: terminologiaAtencion.miEspacioLabel, href: `/${tenantSlug}/admin/mi-silla`, icon: miEspacioIcon },
           { label: 'Agenda', href: `/${tenantSlug}/admin/agenda`, icon: Calendar },
           ...(mostrarHistorialClinico
             ? [
