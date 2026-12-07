@@ -1266,3 +1266,18 @@ Ejecutado el 2026-09-08. Migración `0023_planes_alineados_y_trial.sql` (idempot
       `es_pagante=false`; forzando el vencimiento, el job suspende, deja la alerta y el audit log; una
       segunda corrida no reprocesa nada. `tsc --noEmit` limpio, 14/14 suites (84 tests) y las 3 suites
       de integración en verde, y `volumetrix_test` reconstruida desde cero reproduce todo.
+
+## Fase 9 — Correcciones de aislamiento de datos y reserva pública ✅ Completo
+
+Salen de una ronda de pruebas locales del 2026-12-07.
+
+- [x] Cancelación de citas limitada al negocio de la sesión y a las citas propias del empleado
+- [x] Respuestas de usuarios sin credenciales almacenadas
+- [x] Respuestas de citas sin el token de confirmación del cliente
+- [x] Registro público de clientes sin devolver datos de la ficha
+- [x] Aviso en horarios cuando el empleado todavía no tiene un horario guardado
+- [x] Botón de WhatsApp de la reserva con el teléfono configurado del negocio
+
+Verificado el 2026-12-07: `tsc --noEmit` limpio en ambas apps, 114 tests unitarios y 13 de integración
+en `apps/api`, 20 en `apps/web`. El perfil público del negocio ahora expone `telefonoNegocio` (se usa
+para el enlace de WhatsApp de la reserva).

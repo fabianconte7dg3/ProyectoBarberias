@@ -130,12 +130,6 @@ base de datos, no solo de aplicación.
   del wizard muestra solo un carrusel corto de días, no un calendario mensual completo. No bloqueante,
   fuera del alcance de la Fase 2.3 (que se centró en anti-abuso y tiempo real, no en UX de selección de
   fecha).
-- **Botón "Avisar por WhatsApp" de la pantalla de éxito de reserva usa un número simulado.** Encontrado en
-  el piloto de vertical no-barbería (Fase 2.4): `SuccessView.tsx` arma el deep-link de WhatsApp con un
-  teléfono hardcodeado (`"50761234567"`), no el número real del negocio — el perfil público del tenant
-  (`GET /tenants/publico/:slug`) no expone hoy ningún campo de WhatsApp/contacto. Requiere decidir qué
-  campo exponer (¿`telefonoNegocio`? ¿el número de `whatsapp_config`?) y si es información sensible del
-  negocio antes de corregirlo.
 - **CTA de contacto de la landing page (`/`) usa un email no verificado.** Encontrado al construir la
   landing en la Fase 6.6: no existe hoy ningún flujo de alta de tenant self-service ni canal de
   contacto público confirmado, así que el CTA usa `mailto:hola@volumetrixpa.com` — una dirección
