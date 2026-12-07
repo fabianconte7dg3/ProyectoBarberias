@@ -1281,3 +1281,26 @@ Salen de una ronda de pruebas locales del 2026-12-07.
 Verificado el 2026-12-07: `tsc --noEmit` limpio en ambas apps, 114 tests unitarios y 13 de integración
 en `apps/api`, 20 en `apps/web`. El perfil público del negocio ahora expone `telefonoNegocio` (se usa
 para el enlace de WhatsApp de la reserva).
+
+## Fase 10 — Pendientes de la ronda de pruebas del 2026-12-07 ✅ Completo
+
+- [x] Validar que los ids recibidos pertenezcan al negocio de la sesión
+- [x] Rechazar montos negativos en cobro y cierre de caja
+- [x] Rechazar citas en el pasado
+- [x] Responder 400 (no 500) ante ids, fechas o rangos inválidos
+- [x] Autenticar el webhook de WhatsApp
+- [x] Sacar al administrador de la lista de perfiles con PIN
+- [x] Contraste, recortes en móvil y textos por industria
+- [x] Reparar el test e2e
+- [x] Vulnerabilidades de dependencias
+- [x] Errores de eslint en la API
+
+Verificado el 2026-12-07: `tsc --noEmit` y eslint sin errores, 156 tests unitarios (también con
+`TZ=UTC`), 13 de integración y 4 e2e en `apps/api`; 27 en `apps/web`; imágenes Docker de ambas apps.
+
+Para desplegar: definir `WHATSAPP_WEBHOOK_SECRET` y configurar el mismo valor en Evolution API; sin él
+el webhook responde 401. La API trabaja con la hora de Panamá aunque el servidor esté en UTC.
+
+Quedan: 6 avisos moderados de `npm audit` heredados de `exceljs` (ver
+[`Auditoria_Stack_Tecnologico.md`](./02-arquitectura-y-db/Auditoria_Stack_Tecnologico.md)) y los avisos
+`no-unsafe-*` de eslint, rebajados de error a aviso porque el proyecto usa `any` a propósito.

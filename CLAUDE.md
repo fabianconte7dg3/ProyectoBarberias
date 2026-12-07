@@ -32,7 +32,7 @@ npm run start:dev      # nest start --watch, port 4000
 npm run build           # nest build
 npm run lint             # eslint --fix
 npx tsc --noEmit          # type-check only, no test compilation needed for this
-npm test                   # jest unit tests (*.spec.ts) — currently red, see docs/plan.md Fase 3
+npm test                   # jest unit tests (*.spec.ts) — green, runs in CI
 npm test -- citas.service  # run a single spec by name pattern
 npm run test:e2e             # jest against test/jest-e2e.json
 npm run test:integration       # real integration tests (RLS, idempotencia, comisiones) against a

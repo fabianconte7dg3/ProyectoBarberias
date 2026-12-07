@@ -129,3 +129,9 @@ Cuando el SaaS supere los **300–500 clientes activos** o cuando los ingresos l
 - [x] Configurar BullMQ + Redis para la cola de recordatorios.
 - [ ] Conectar el número de WhatsApp de una barbería piloto real (sigue en Evolution API de desarrollo).
 - [ ] Corregir el webhook de confirmación (ver hallazgo arriba).
+
+## Autenticación del webhook
+
+`POST /whatsapp/webhook/:tenantId` exige el secreto de `WHATSAPP_WEBHOOK_SECRET` (generarlo con
+`openssl rand -hex 32`). Evolution API debe enviarlo en la cabecera `x-webhook-secret` o, si no permite
+cabeceras, como `?token=` en la URL. Sin secreto válido la API responde 401.
