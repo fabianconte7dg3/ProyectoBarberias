@@ -1352,3 +1352,9 @@ Las notas de consulta (diagnóstico y tratamiento) mantienen sus permisos actual
 - [x] Carnet para el dueño: enlace privado e imprimible que la veterinaria puede entregar y revocar
 
 Fuera de alcance por ahora: avisos automáticos por WhatsApp (requieren plantillas aprobadas por Meta).
+
+## Fase 16 — Foto de la mascota (veterinaria) ✅ Completo
+
+- [x] Guardar una foto opcional por mascota, reducida y sin datos de ubicación (migración 0028)
+- [x] Tomarla o elegirla desde la ficha; verla en la ficha, la lista de pacientes y Mi turno
+- [x] Mostrarla en el carnet del dueño, también al imprimir
