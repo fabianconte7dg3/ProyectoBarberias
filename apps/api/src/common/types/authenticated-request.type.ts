@@ -4,7 +4,9 @@ import type { Rol } from '../decorators/roles.decorator';
 export interface AuthUser {
   userId: string;
   tenantId: string;
+  tenantSlug?: string;
   rol: Rol;
+  nombreCompleto?: string;
   imp?: boolean;
   impBy?: string;
   impByEmail?: string;

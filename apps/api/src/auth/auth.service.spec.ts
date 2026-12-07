@@ -4,6 +4,7 @@ import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { AuthService } from './auth.service';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
+import { TenantContext } from '../database/tenant/tenant-context';
 
 jest.mock('bcrypt', () => ({
   compare: jest.fn(),
@@ -70,7 +71,12 @@ describe('AuthService', () => {
         .mockResolvedValueOnce({ rows: [] })
         .mockResolvedValueOnce({
           rows: [
-            { estado: 'activo', bloqueado_por_plataforma: false, ...overrides },
+            {
+              slug: 'negocio-a',
+              estado: 'activo',
+              bloqueado_por_plataforma: false,
+              ...overrides,
+            },
           ],
         });
     }
@@ -122,14 +128,15 @@ describe('AuthService', () => {
       );
     });
 
-    it('devuelve accessToken y usuario cuando todo es válido', async () => {
+    it('devuelve accessToken, tenantSlug y usuario cuando todo es válido', async () => {
       mockAdminRow();
       (bcrypt.compare as jest.Mock).mockResolvedValueOnce(true);
-      mockTenantRow();
+      mockTenantRow({ slug: 'negocio-a' });
 
       const result = await service.loginAdmin(dto);
 
       expect(result.accessToken).toBe('signed-jwt');
+      expect(result.tenantSlug).toBe('negocio-a');
       expect(result.usuario).toEqual({
         id: 'admin-1',
         nombreCompleto: 'Dueño',
@@ -140,6 +147,78 @@ describe('AuthService', () => {
         tenantId: '11111111-1111-4111-8111-111111111111',
         rol: 'admin',
       });
+    });
+
+    it('acepta slug coincidente y devuelve el tenantSlug confirmado por el servidor', async () => {
+      db.execute.mockResolvedValueOnce({
+        rows: [
+          { id: '11111111-1111-4111-8111-111111111111', estado: 'activo' },
+        ],
+      });
+      mockAdminRow();
+      (bcrypt.compare as jest.Mock).mockResolvedValueOnce(true);
+      mockTenantRow({ slug: 'negocio-a' });
+
+      const result = await service.loginAdmin({ ...dto, slug: 'negocio-a' });
+
+      expect(result.accessToken).toBe('signed-jwt');
+      expect(result.tenantSlug).toBe('negocio-a');
+    });
+
+    it('rechaza con el mismo mensaje de credenciales inválidas si la cuenta pertenece a OTRO negocio sin revelar existencia ni estado ajeno', async () => {
+      // Slug de negocio B
+      db.execute.mockResolvedValueOnce({
+        rows: [
+          { id: '22222222-2222-4222-8222-222222222222', estado: 'activo' },
+        ],
+      });
+      // Admin inactivo perteneciente al negocio A
+      mockAdminRow({
+        tenant_id: '11111111-1111-4111-8111-111111111111',
+        activo: false,
+      });
+
+      await expect(
+        service.loginAdmin({ ...dto, slug: 'negocio-b' }),
+      ).rejects.toThrow(new UnauthorizedException('Credenciales inválidas.'));
+
+      // No compara password ni consulta el tenant A
+      expect(bcrypt.compare).not.toHaveBeenCalled();
+      expect(db.transaction).not.toHaveBeenCalled();
+    });
+
+    it('conserva el bloqueo progresivo por intentos en loginAdmin (incluyendo intentos cruzados de otro negocio)', async () => {
+      for (let i = 0; i < 5; i++) {
+        db.execute.mockResolvedValueOnce({
+          rows: [
+            { id: '22222222-2222-4222-8222-222222222222', estado: 'activo' },
+          ],
+        });
+        mockAdminRow({ tenant_id: '11111111-1111-4111-8111-111111111111' });
+        await expect(
+          service.loginAdmin({ ...dto, slug: 'negocio-b' }),
+        ).rejects.toThrow(UnauthorizedException);
+      }
+
+      db.execute.mockClear();
+      await expect(
+        service.loginAdmin({ ...dto, slug: 'negocio-b' }),
+      ).rejects.toThrow(ForbiddenException);
+      expect(db.execute).not.toHaveBeenCalled();
+    });
+
+    it('limpia los intentos fallidos de loginAdmin tras un login exitoso', async () => {
+      mockAdminRow();
+      (bcrypt.compare as jest.Mock).mockResolvedValueOnce(false);
+      await expect(service.loginAdmin(dto)).rejects.toThrow(
+        UnauthorizedException,
+      );
+
+      mockAdminRow();
+      (bcrypt.compare as jest.Mock).mockResolvedValueOnce(true);
+      mockTenantRow({ slug: 'negocio-a' });
+      const result = await service.loginAdmin(dto);
+      expect(result.accessToken).toBe('signed-jwt');
     });
   });
 
@@ -255,6 +334,99 @@ describe('AuthService', () => {
       expect(compiled.params).toContain('empleado');
       expect(compiled.params).toContain('recepcion');
       expect(compiled.params).toContain('admin');
+    });
+  });
+
+  describe('getMe', () => {
+    function makeSelectChain(rowsQueue: Array<Array<Record<string, unknown>>>) {
+      return jest.fn().mockImplementation(() => ({
+        from: jest.fn().mockReturnValue({
+          where: jest.fn().mockReturnValue({
+            limit: jest
+              .fn()
+              .mockImplementation(() =>
+                Promise.resolve(rowsQueue.shift() ?? []),
+              ),
+          }),
+        }),
+      }));
+    }
+
+    it('devuelve tenantSlug y nombreCompleto leyendo desde TenantContext.getDb() (RLS)', async () => {
+      const tenantId = '11111111-1111-4111-8111-111111111111';
+      const rlsTx = {
+        select: makeSelectChain([
+          [{ slug: 'qa-test' }],
+          [{ nombreCompleto: 'Carlos QA' }],
+        ]),
+      } as any;
+
+      const result = await TenantContext.run({ tenantId, db: rlsTx }, () =>
+        service.getMe({
+          userId: 'u1',
+          tenantId,
+          rol: 'empleado',
+        }),
+      );
+
+      expect(result).toEqual({
+        userId: 'u1',
+        tenantId,
+        tenantSlug: 'qa-test',
+        rol: 'empleado',
+        nombreCompleto: 'Carlos QA',
+      });
+      expect(rlsTx.select).toHaveBeenCalledTimes(2);
+    });
+
+    it('preserva los claims de impersonación junto con tenantSlug', async () => {
+      const tenantId = '11111111-1111-4111-8111-111111111111';
+      const rlsTx = {
+        select: makeSelectChain([
+          [{ slug: 'veterinaria-piloto' }],
+          [{ nombreCompleto: 'Dra. Ana' }],
+        ]),
+      } as any;
+
+      const result = await TenantContext.run({ tenantId, db: rlsTx }, () =>
+        service.getMe({
+          userId: 'u2',
+          tenantId,
+          rol: 'admin',
+          imp: true,
+          impBy: 'sa-1',
+          impByEmail: 'soporte@volumetrixpa.com',
+        }),
+      );
+
+      expect(result).toEqual({
+        userId: 'u2',
+        tenantId,
+        tenantSlug: 'veterinaria-piloto',
+        rol: 'admin',
+        nombreCompleto: 'Dra. Ana',
+        imp: true,
+        impBy: 'sa-1',
+        impByEmail: 'soporte@volumetrixpa.com',
+      });
+    });
+
+    it('funciona para superadmin sin tenantId sin exigir TenantContext', async () => {
+      const superAdmin = { userId: 'sa-1', rol: 'superadmin' as const };
+      await expect(service.getMe(superAdmin)).resolves.toEqual(superAdmin);
+    });
+
+    it('rechaza con UnauthorizedException si la barbería de la sesión no existe bajo RLS', async () => {
+      const tenantId = '11111111-1111-4111-8111-111111111111';
+      const rlsTx = {
+        select: makeSelectChain([[]]),
+      } as any;
+
+      await expect(
+        TenantContext.run({ tenantId, db: rlsTx }, () =>
+          service.getMe({ userId: 'u1', tenantId, rol: 'admin' }),
+        ),
+      ).rejects.toThrow(UnauthorizedException);
     });
   });
 });

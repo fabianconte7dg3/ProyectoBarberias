@@ -17,6 +17,8 @@ import { RegisterBarberiaDto } from './dto/register-barberia.dto';
 import { LoginAdminDto } from './dto/login-admin.dto';
 import { LoginStaffDto } from './dto/login-staff.dto';
 import { runInTenantScope } from '../database/tenant/tenant.utils';
+import { TenantContext } from '../database/tenant/tenant-context';
+import type { RequestUser } from '../common/types/authenticated-request.type';
 
 @Injectable()
 export class AuthService {
@@ -84,7 +86,61 @@ export class AuthService {
     };
   }
 
+  private ensureNotLockedOut(
+    key: string,
+  ): { count: number; lockUntil: number } | undefined {
+    const record = this.failedAttempts.get(key);
+    if (record && record.lockUntil > Date.now()) {
+      const seconds = Math.ceil((record.lockUntil - Date.now()) / 1000);
+      throw new ForbiddenException(
+        `Demasiados intentos. Intenta de nuevo en ${seconds}s.`,
+      );
+    }
+    return record;
+  }
+
+  private registerFailedAttempt(
+    key: string,
+    record?: { count: number; lockUntil: number },
+  ): void {
+    const count = (record?.count || 0) + 1;
+    let lockUntil = 0;
+
+    if (count >= 5) {
+      if (count === 5)
+        lockUntil = Date.now() + 30 * 1000; // 30s
+      else if (count === 6)
+        lockUntil = Date.now() + 2 * 60 * 1000; // 2m
+      else lockUntil = Date.now() + 5 * 60 * 1000; // 5m
+    }
+
+    this.failedAttempts.set(key, { count, lockUntil });
+  }
+
   async loginAdmin(dto: LoginAdminDto) {
+    const requestedSlug = dto.slug?.trim();
+    const lockKey = `admin:${requestedSlug || '*'}:${dto.email.trim().toLowerCase()}`;
+    const lockRecord = this.ensureNotLockedOut(lockKey);
+
+    let expectedTenantId: string | null = null;
+    if (dto.slug !== undefined) {
+      if (!requestedSlug) {
+        this.registerFailedAttempt(lockKey, lockRecord);
+        throw new UnauthorizedException('Credenciales inválidas.');
+      }
+
+      type TenantBySlugRow = { id: string; estado: string };
+      const slugResult = await this.db.execute<TenantBySlugRow>(
+        sql`SELECT id, estado FROM auth_get_tenant_by_slug(${requestedSlug})`,
+      );
+      const targetTenant = slugResult.rows[0];
+      if (!targetTenant) {
+        this.registerFailedAttempt(lockKey, lockRecord);
+        throw new UnauthorizedException('Credenciales inválidas.');
+      }
+      expectedTenantId = targetTenant.id;
+    }
+
     type AuthUserByEmailRow = {
       id: string;
       tenant_id: string;
@@ -98,7 +154,12 @@ export class AuthService {
     );
     const adminRow = result.rows[0];
 
-    if (!adminRow || adminRow.rol !== 'admin') {
+    if (
+      !adminRow ||
+      adminRow.rol !== 'admin' ||
+      (expectedTenantId && adminRow.tenant_id !== expectedTenantId)
+    ) {
+      this.registerFailedAttempt(lockKey, lockRecord);
       throw new UnauthorizedException('Credenciales inválidas.');
     }
 
@@ -111,6 +172,7 @@ export class AuthService {
     };
 
     if (!admin.password || !admin.activo) {
+      this.registerFailedAttempt(lockKey, lockRecord);
       throw new UnauthorizedException(
         'Credenciales inválidas o cuenta no activada.',
       );
@@ -118,11 +180,13 @@ export class AuthService {
 
     const passwordMatches = await bcrypt.compare(dto.password, admin.password);
     if (!passwordMatches) {
+      this.registerFailedAttempt(lockKey, lockRecord);
       throw new UnauthorizedException('Credenciales inválidas.');
     }
 
     // Checking if the tenant is active & not blocked by platform
     type TenantEstadoRow = {
+      slug?: string;
       estado: string;
       bloqueado_por_plataforma: boolean;
     };
@@ -131,7 +195,7 @@ export class AuthService {
       admin.tenantId,
       async (tx) => {
         return await tx.execute<TenantEstadoRow>(
-          sql`SELECT estado, bloqueado_por_plataforma FROM barberias WHERE id = ${admin.tenantId}`,
+          sql`SELECT slug, estado, bloqueado_por_plataforma FROM barberias WHERE id = ${admin.tenantId}`,
         );
       },
     );
@@ -155,9 +219,12 @@ export class AuthService {
       }
     }
 
+    this.failedAttempts.delete(lockKey);
+
     const payload = { sub: admin.id, tenantId: admin.tenantId, rol: admin.rol };
     return {
       accessToken: this.jwtService.sign(payload),
+      tenantSlug: tenantRow?.slug ?? requestedSlug,
       usuario: {
         id: admin.id,
         nombreCompleto: adminRow.nombre_completo || 'Administrador (Dueño)',
@@ -207,14 +274,7 @@ export class AuthService {
 
   async loginStaff(dto: LoginStaffDto) {
     const key = `${dto.slug}:${dto.userId}`;
-    const record = this.failedAttempts.get(key);
-
-    if (record && record.lockUntil > Date.now()) {
-      const seconds = Math.ceil((record.lockUntil - Date.now()) / 1000);
-      throw new ForbiddenException(
-        `Demasiados intentos. Intenta de nuevo en ${seconds}s.`,
-      );
-    }
+    const record = this.ensureNotLockedOut(key);
 
     type TenantBySlugRow = { id: string; estado: string };
     const result = await this.db.execute<TenantBySlugRow>(
@@ -262,18 +322,7 @@ export class AuthService {
 
     const isMatch = await bcrypt.compare(dto.pin, matchedStaff.pinAcceso);
     if (!isMatch) {
-      const count = (record?.count || 0) + 1;
-      let lockUntil = 0;
-
-      if (count >= 5) {
-        if (count === 5)
-          lockUntil = Date.now() + 30 * 1000; // 30s
-        else if (count === 6)
-          lockUntil = Date.now() + 2 * 60 * 1000; // 2m
-        else lockUntil = Date.now() + 5 * 60 * 1000; // 5m
-      }
-
-      this.failedAttempts.set(key, { count, lockUntil });
+      this.registerFailedAttempt(key, record);
       throw new UnauthorizedException('Usuario o PIN inválido.');
     }
 
@@ -298,6 +347,44 @@ export class AuthService {
         nombreCompleto: matchedStaff.nombreCompleto,
         rol: matchedStaff.rol,
       },
+    };
+  }
+
+  /**
+   * Devuelve la identidad de la sesión enriquecida con el `tenantSlug` del negocio
+   * al que pertenece el JWT (leyendo vía `TenantContext.getDb()`, bajo RLS).
+   * Para superadmin sin tenantId devuelve `user` tal cual sin exigir TenantContext.
+   */
+  async getMe(user: RequestUser) {
+    if (!user.tenantId) {
+      return user;
+    }
+
+    const db = TenantContext.getDb();
+    const [barberia] = await db
+      .select({ slug: schema.barberias.slug })
+      .from(schema.barberias)
+      .where(eq(schema.barberias.id, user.tenantId))
+      .limit(1);
+
+    if (!barberia) {
+      throw new UnauthorizedException('Negocio de la sesión no encontrado.');
+    }
+
+    let nombreCompleto: string | undefined;
+    if (user.userId) {
+      const [usuario] = await db
+        .select({ nombreCompleto: schema.usuarios.nombreCompleto })
+        .from(schema.usuarios)
+        .where(eq(schema.usuarios.id, user.userId))
+        .limit(1);
+      nombreCompleto = usuario?.nombreCompleto;
+    }
+
+    return {
+      ...user,
+      tenantSlug: barberia.slug,
+      ...(nombreCompleto ? { nombreCompleto } : {}),
     };
   }
 }

@@ -9,6 +9,7 @@ describe('AuthController', () => {
     loginStaff: jest.Mock;
     getStaffForLogin: jest.Mock;
     registerBarberia: jest.Mock;
+    getMe: jest.Mock;
   };
 
   function mockResponse() {
@@ -21,6 +22,7 @@ describe('AuthController', () => {
       loginStaff: jest.fn(),
       getStaffForLogin: jest.fn(),
       registerBarberia: jest.fn(),
+      getMe: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -35,20 +37,35 @@ describe('AuthController', () => {
     expect(controller).toBeDefined();
   });
 
-  it('getMe devuelve el usuario del request sin llamar al servicio', () => {
-    const req = { user: { userId: 'u1', rol: 'admin' } } as any;
-    expect(controller.getMe(req)).toBe(req.user);
+  it('getMe delega en authService.getMe para incluir tenantSlug del negocio', async () => {
+    const req = {
+      user: { userId: 'u1', tenantId: 't1', rol: 'admin' },
+    } as any;
+    const me = {
+      userId: 'u1',
+      tenantId: 't1',
+      tenantSlug: 'qa-test',
+      rol: 'admin',
+      nombreCompleto: 'Admin QA',
+    };
+    authService.getMe.mockResolvedValueOnce(me);
+
+    const result = await controller.getMe(req);
+
+    expect(authService.getMe).toHaveBeenCalledWith(req.user);
+    expect(result).toEqual(me);
   });
 
-  it('loginAdmin setea la cookie jwt httpOnly y devuelve el accessToken', async () => {
+  it('loginAdmin setea la cookie jwt httpOnly y devuelve el accessToken y tenantSlug', async () => {
     authService.loginAdmin.mockResolvedValue({
       accessToken: 'token-123',
+      tenantSlug: 'negocio-a',
       usuario: { id: 'u1', nombreCompleto: 'Admin', rol: 'admin' },
     });
     const res = mockResponse();
 
     const result = await controller.loginAdmin(
-      { email: 'a@a.com', password: 'x' },
+      { email: 'a@a.com', password: 'x', slug: 'negocio-a' },
       res,
     );
 
@@ -60,6 +77,7 @@ describe('AuthController', () => {
     expect(result).toEqual({
       message: 'Login exitoso',
       accessToken: 'token-123',
+      tenantSlug: 'negocio-a',
       usuario: { id: 'u1', nombreCompleto: 'Admin', rol: 'admin' },
     });
   });

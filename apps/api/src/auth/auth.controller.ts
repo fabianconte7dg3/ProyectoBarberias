@@ -52,6 +52,7 @@ export class AuthController {
     return {
       message: 'Login exitoso',
       accessToken: result.accessToken,
+      ...(result.tenantSlug ? { tenantSlug: result.tenantSlug } : {}),
       usuario: result.usuario,
     };
   }
@@ -104,6 +105,6 @@ export class AuthController {
   @Roles('admin', 'recepcion', 'empleado')
   @Get('me')
   getMe(@Req() req: AuthenticatedRequest) {
-    return req.user;
+    return this.authService.getMe(req.user);
   }
 }
