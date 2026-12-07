@@ -4,7 +4,7 @@ import { runInTenantScope } from '../database/tenant/tenant.utils';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../database/schema';
-import { eq, asc, sql } from 'drizzle-orm';
+import { eq, and, asc, sql } from 'drizzle-orm';
 import { CreateServicioDto } from './dto/create-servicio.dto';
 import { UpdateServicioDto } from './dto/update-servicio.dto';
 
@@ -55,8 +55,12 @@ export class ServiciosService {
 
   async findOne(id: string) {
     const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
     const servicio = await db.query.servicios.findFirst({
-      where: eq(schema.servicios.id, id),
+      where: and(
+        eq(schema.servicios.id, id),
+        eq(schema.servicios.tenantId, tenantId),
+      ),
     });
 
     if (!servicio) {

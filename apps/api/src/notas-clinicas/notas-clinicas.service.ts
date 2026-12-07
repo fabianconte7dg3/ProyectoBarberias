@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
 import * as schema from '../database/schema';
-import { eq, desc } from 'drizzle-orm';
+import { eq, and, desc } from 'drizzle-orm';
 import { CreateNotaClinicaDto } from './dto/create-nota-clinica.dto';
 
 @Injectable()
@@ -18,6 +18,32 @@ export class NotasClinicasService {
   async create(dto: CreateNotaClinicaDto, user: any) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
+
+    const [cita] = await db
+      .select({ id: schema.citas.id })
+      .from(schema.citas)
+      .where(
+        and(
+          eq(schema.citas.id, dto.citaId),
+          eq(schema.citas.tenantId, tenantId),
+        ),
+      );
+    if (!cita) {
+      throw new NotFoundException('Cita no encontrada.');
+    }
+
+    const [paciente] = await db
+      .select({ id: schema.pacientes.id })
+      .from(schema.pacientes)
+      .where(
+        and(
+          eq(schema.pacientes.id, dto.pacienteId),
+          eq(schema.pacientes.tenantId, tenantId),
+        ),
+      );
+    if (!paciente) {
+      throw new NotFoundException('Paciente no encontrado.');
+    }
 
     const [nuevaNota] = await db
       .insert(schema.notasClinicas)

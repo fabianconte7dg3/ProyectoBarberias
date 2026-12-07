@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { NotFoundException } from '@nestjs/common';
 import { ClientesService } from './clientes.service';
 import { TenantContext } from '../database/tenant/tenant-context';
 import { eq } from 'drizzle-orm';
@@ -178,6 +179,25 @@ describe('ClientesService', () => {
       expect(result[0].inicioEstimado).toEqual(citaDbRow.inicioEstimado);
       expect(result[0].notas).toBe('Corte con tijera');
       expect(result[0].empleado).toEqual({ nombreCompleto: 'Barbero Uno' });
+    });
+  });
+
+  describe('update', () => {
+    it('rechaza con 404 si empleadoFrecuenteId pertenece a otro negocio o está inactivo', async () => {
+      txDb.query.clientes.findFirst.mockResolvedValueOnce(CLIENTE_EXISTENTE);
+      (txDb as any).select = jest.fn().mockReturnValue({
+        from: jest.fn().mockReturnValue({
+          where: jest.fn().mockResolvedValue([]),
+        }),
+      });
+
+      await expect(
+        service.update(CLIENTE_EXISTENTE.id, {
+          empleadoFrecuenteId: '99999999-9999-4999-8999-999999999999',
+        }),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(txDb.update).not.toHaveBeenCalled();
     });
   });
 });

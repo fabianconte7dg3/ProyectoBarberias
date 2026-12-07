@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
 import * as schema from '../database/schema';
-import { eq, or, ilike, asc, desc } from 'drizzle-orm';
+import { eq, and, or, ilike, asc, desc } from 'drizzle-orm';
 import { CreateClienteDto } from './dto/create-cliente.dto';
 import { UpdateClienteDto } from './dto/update-cliente.dto';
 
@@ -170,8 +170,25 @@ export class ClientesService {
 
   async update(id: string, dto: UpdateClienteDto) {
     const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
 
     await this.findOne(id);
+
+    if (dto.empleadoFrecuenteId) {
+      const [empleado] = await db
+        .select({ id: schema.usuarios.id })
+        .from(schema.usuarios)
+        .where(
+          and(
+            eq(schema.usuarios.id, dto.empleadoFrecuenteId),
+            eq(schema.usuarios.tenantId, tenantId),
+            eq(schema.usuarios.activo, true),
+          ),
+        );
+      if (!empleado) {
+        throw new NotFoundException('Empleado no encontrado o inactivo.');
+      }
+    }
 
     const [clienteActualizado] = await db
       .update(schema.clientes)

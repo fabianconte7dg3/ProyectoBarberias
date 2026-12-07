@@ -1,11 +1,16 @@
-import { Injectable, NotFoundException, Inject } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  Inject,
+} from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
 import { runInTenantScope } from '../database/tenant/tenant.utils';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../database/schema';
-import { eq, and, asc, sql } from 'drizzle-orm';
-import { CreateComboDto } from './dto/create-combo.dto';
+import { eq, and, asc, inArray, sql } from 'drizzle-orm';
+import { ComboServicioDto, CreateComboDto } from './dto/create-combo.dto';
 import { UpdateComboDto } from './dto/update-combo.dto';
 
 @Injectable()
@@ -14,11 +19,42 @@ export class CombosService {
     @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
   ) {}
 
+  private async validarServiciosDelTenant(
+    tx: any,
+    tenantId: string,
+    serviciosDto: ComboServicioDto[],
+  ) {
+    const ids = serviciosDto.map((s) => s.servicioId);
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length !== ids.length) {
+      throw new BadRequestException(
+        'No se pueden repetir servicios dentro de un mismo combo.',
+      );
+    }
+
+    const existentes = await tx
+      .select({ id: schema.servicios.id })
+      .from(schema.servicios)
+      .where(
+        and(
+          inArray(schema.servicios.id, uniqueIds),
+          eq(schema.servicios.tenantId, tenantId),
+        ),
+      );
+    if (existentes.length !== uniqueIds.length) {
+      throw new NotFoundException(
+        'Uno o más servicios no fueron encontrados.',
+      );
+    }
+  }
+
   async create(dto: CreateComboDto) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
     return db.transaction(async (tx: any) => {
+      await this.validarServiciosDelTenant(tx, tenantId, dto.servicios);
+
       const [nuevoCombo] = await tx
         .insert(schema.combos)
         .values({
@@ -85,8 +121,13 @@ export class CombosService {
   }
 
   private async findOneInTx(db: any, id: string) {
+    const tenantId = TenantContext.getTenantId();
     const combo = await db.query.combos.findFirst({
-      where: and(eq(schema.combos.id, id), eq(schema.combos.activo, true)),
+      where: and(
+        eq(schema.combos.id, id),
+        eq(schema.combos.tenantId, tenantId),
+        eq(schema.combos.activo, true),
+      ),
       with: {
         servicios: {
           with: { servicio: true },
@@ -123,6 +164,8 @@ export class CombosService {
         .where(eq(schema.combos.id, id));
 
       if (dto.servicios) {
+        await this.validarServiciosDelTenant(tx, tenantId, dto.servicios);
+
         // Reemplazo en bloque: se borran las líneas anteriores y se re-insertan las nuevas.
         await tx
           .delete(schema.comboServicios)

@@ -11,6 +11,20 @@ export class PacientesService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
+    const [cliente] = await db
+      .select({ id: schema.clientes.id })
+      .from(schema.clientes)
+      .where(
+        and(
+          eq(schema.clientes.id, dto.clienteId),
+          eq(schema.clientes.tenantId, tenantId),
+        ),
+      );
+
+    if (!cliente) {
+      throw new NotFoundException('Cliente no encontrado.');
+    }
+
     const [nuevoPaciente] = await db
       .insert(schema.pacientes)
       .values({
@@ -38,8 +52,12 @@ export class PacientesService {
 
   async findOne(id: string) {
     const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
     const paciente = await db.query.pacientes.findFirst({
-      where: eq(schema.pacientes.id, id),
+      where: and(
+        eq(schema.pacientes.id, id),
+        eq(schema.pacientes.tenantId, tenantId),
+      ),
     });
 
     if (!paciente) {
