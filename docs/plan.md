@@ -1310,7 +1310,7 @@ Cerrado después el mismo día: `npm audit` en 0 en ambas apps y eslint sin erro
 - [x] Vincular la sesión del panel administrativo al negocio activo en la URL
 - [x] Añadir pruebas unitarias y de integración para la validación de negocio en sesión y login
 
-## Fase 12 — Rediseño visual "claro y sobrio" (pendiente de aprobacion para subir)
+## Fase 12 — Rediseño visual "claro y sobrio" ✅ Completo
 
 Reemplaza la dirección de `05-diseno-y-ux/Plan_Rediseno_Visual_Stitch.md`. Reglas del nuevo sistema en `05-diseno-y-ux/Sistema_Visual.md`. Decisiones: base blanca y gris neutra, un solo color de acento (el del negocio), colores de estado solo para estados; Dashboard y Finanzas se unen en Reportes; Datos se mantiene como sección propia.
 
@@ -1320,3 +1320,14 @@ Reemplaza la dirección de `05-diseno-y-ux/Plan_Rediseno_Visual_Stitch.md`. Regl
 - [x] Tanda 3: agenda y ventanas de cita, cobro y venta
 - [x] Tanda 4: clientes, servicios, productos, equipo, caja, configuración, datos, historial y Reportes
 - [x] Tanda 5: Super Admin
+
+## Fase 13 — Correcciones tras prueba completa ✅ Completo
+
+- [x] Bloqueos de vacaciones y permisos en horarios y agenda
+- [x] Sincronización y backfill de totales de clientes (migraciones 0024-0025)
+- [x] Protección ante cobros concurrentes y registro de pago Yappy manual
+- [x] Cálculo de disponibilidad en hora de Panamá
+- [x] Textos e iconos dinámicos por industria en panel y reserva pública
+- [x] Cálculo de planes y métricas en Super Admin (migración 0026)
+- [x] Aplicación automática de migraciones nuevas en scripts de despliegue
+- [ ] Reserva publica de veterinaria: pedir la mascota
