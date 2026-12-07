@@ -1303,3 +1303,9 @@ el webhook responde 401. La API trabaja con la hora de Panamá aunque el servido
 
 Cerrado después el mismo día: `npm audit` en 0 en ambas apps y eslint sin errores ni avisos
 (acceso a datos tipado; las reglas `no-unsafe-*` solo se apagan en specs y `test/`).
+
+## Fase 11 — Sesión del panel ligada al negocio de la URL ✅ Completo
+
+- [x] Validar en el login de administrador que el negocio coincida con la ruta solicitada
+- [x] Vincular la sesión del panel administrativo al negocio activo en la URL
+- [x] Añadir pruebas unitarias y de integración para la validación de negocio en sesión y login
