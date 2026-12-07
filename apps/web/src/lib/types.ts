@@ -62,20 +62,33 @@ export const reservaFechaHoraSchema = z.object({
 
 export type ReservaFechaHoraState = z.infer<typeof reservaFechaHoraSchema>;
 
+export const MAX_NOMBRE_CLIENTE = 255; // Coincide con CreateClienteDto.nombreCompleto (@MaxLength(255))
+export const MAX_TELEFONO_CLIENTE = 30; // Coincide con CreateClienteDto.telefonoWhatsapp (@MaxLength(30))
+export const MAX_MOTIVO_CITA = 2000; // Coincide con CreateCitaDto.notas (@MaxLength(2000))
+
 // Zod Schema para la validación final del cliente (Formulario Express)
 export const reservaClienteSchema = z.object({
-  nombre: z.string().min(2, "El nombre debe tener al menos 2 caracteres").max(50, "Nombre muy largo"),
-  telefono: z.string().min(1, "El teléfono es requerido").refine((val) => {
-    try {
-      // Intentamos parsear asumiendo Panamá (+507) si no proveen código de país
-      const phoneNumber = parsePhoneNumberWithError(val, 'PA');
-      return phoneNumber.isValid();
-    } catch {
-      return false;
-    }
-  }, {
-    message: "Número de WhatsApp inválido",
-  }),
+  nombre: z
+    .string()
+    .trim()
+    .min(2, 'El nombre debe tener al menos 2 caracteres')
+    .max(MAX_NOMBRE_CLIENTE, `El nombre no puede superar los ${MAX_NOMBRE_CLIENTE} caracteres`),
+  telefono: z
+    .string()
+    .trim()
+    .min(1, 'El teléfono es requerido')
+    .max(MAX_TELEFONO_CLIENTE, `El teléfono no puede superar los ${MAX_TELEFONO_CLIENTE} caracteres`)
+    .refine((val) => {
+      try {
+        // Intentamos parsear asumiendo Panamá (+507) si no proveen código de país
+        const phoneNumber = parsePhoneNumberWithError(val, 'PA');
+        return phoneNumber.isValid();
+      } catch {
+        return false;
+      }
+    }, {
+      message: 'Verifica el número ingresado',
+    }),
 });
 
 export type ReservaClienteState = z.infer<typeof reservaClienteSchema>;

@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Textarea } from '@/components/ui/textarea';
 import { ArrowLeft, Loader2 } from 'lucide-react';
-import { reservaClienteSchema } from '@/lib/types';
+import { MAX_MOTIVO_CITA, reservaClienteSchema } from '@/lib/types';
 import { fetchPublic } from '@/lib/api';
 import { useTenant } from '@/lib/tenant-context';
 import { requiereMotivo } from '@/lib/industrias';
@@ -48,6 +48,7 @@ function ConfirmarContent() {
   const [nombre, setNombre] = useState('');
   const [telefono, setTelefono] = useState('');
   const [motivo, setMotivo] = useState('');
+  const [motivoTouched, setMotivoTouched] = useState(false);
   const [status, setStatus] = useState<FormStatus>(isSuccessQuery ? 'success' : 'idle');
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -61,9 +62,18 @@ function ConfirmarContent() {
     }
   }, [isHydrated, status, servicioId, comboId, fecha, hora, router, tenantSlug]);
 
+  const motivoTrimmed = motivo.trim();
+  const motivoError =
+    motivoTrimmed.length > MAX_MOTIVO_CITA
+      ? `El motivo no puede superar los ${MAX_MOTIVO_CITA} caracteres`
+      : motivoRequerido && motivoTouched && motivoTrimmed.length === 0
+        ? 'Indica el motivo de la visita para continuar'
+        : undefined;
+
   const isValid =
     reservaClienteSchema.safeParse({ nombre, telefono }).success &&
-    (!motivoRequerido || motivo.trim().length > 0);
+    motivoTrimmed.length <= MAX_MOTIVO_CITA &&
+    (!motivoRequerido || motivoTrimmed.length > 0);
 
   const handleConfirm = async () => {
     if (!isValid || status === 'loading') return;
@@ -206,10 +216,12 @@ function ConfirmarContent() {
           <ClientForm nombre={nombre} telefono={telefono} onChange={handleFormChange} />
 
           {motivoRequerido && (
-            <Field id="motivo" label="Motivo de la visita" required>
+            <Field id="motivo" label="Motivo de la visita" error={motivoError} required>
               <Textarea
                 value={motivo}
                 onChange={(e) => setMotivo(e.target.value)}
+                onBlur={() => setMotivoTouched(true)}
+                maxLength={MAX_MOTIVO_CITA}
                 placeholder="Ej. Chequeo de rutina, vacunación, síntoma que presenta..."
                 rows={3}
               />
