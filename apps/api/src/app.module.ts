@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { EventEmitterModule } from '@nestjs/event-emitter';
@@ -34,6 +34,8 @@ import { BullModule } from '@nestjs/bullmq';
 import { QueueModule } from './queue/queue.module';
 import { AuditModule } from './audit/audit.module';
 import { KillSwitchGuard } from './common/guards/kill-switch.guard';
+import { WhatsappWebhookGuard } from './whatsapp/whatsapp-webhook.guard';
+import { InvalidInputExceptionFilter } from './common/filters/invalid-input.filter';
 
 @Module({
   imports: [
@@ -86,6 +88,10 @@ import { KillSwitchGuard } from './common/guards/kill-switch.guard';
   providers: [
     AppService,
     {
+      provide: APP_FILTER,
+      useClass: InvalidInputExceptionFilter,
+    },
+    {
       provide: APP_INTERCEPTOR,
       useClass: TenantInterceptor,
     },
@@ -101,6 +107,12 @@ import { KillSwitchGuard } from './common/guards/kill-switch.guard';
     {
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
+    },
+    // WhatsappWebhookGuard va ANTES que KillSwitchGuard para rechazar con 401
+    // cualquier webhook sin secreto válido sin consultar Postgres (evita 503).
+    {
+      provide: APP_GUARD,
+      useClass: WhatsappWebhookGuard,
     },
     {
       provide: APP_GUARD,

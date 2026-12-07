@@ -53,9 +53,12 @@ export class KillSwitchGuard implements CanActivate {
 
     console.log(`[KillSwitchGuard] Method: ${method}, tenantId: ${tenantId}`);
 
-    if (!tenantId) {
-      console.log(`[KillSwitchGuard] No tenantId, passing`);
-      return true; // No podemos verificar kill switch si no hay tenant identificado (esto lo manejan otros guards)
+    const UUID_REGEX =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+    if (!tenantId || !UUID_REGEX.test(tenantId)) {
+      console.log(`[KillSwitchGuard] No valid tenantId, passing`);
+      return true; // No podemos verificar kill switch si no hay tenant válido (esto lo manejan otros guards/pipes)
     }
 
     const [barberia] = await runInTenantScope(this.db, tenantId, async () => {

@@ -1,5 +1,16 @@
-import { Controller, Post, Param, Body, Logger, Inject } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Param,
+  Body,
+  Logger,
+  Inject,
+  ParseUUIDPipe,
+  UseGuards,
+} from '@nestjs/common';
 import { WhatsappService } from './whatsapp.service';
+import { WhatsappWebhookGuard } from './whatsapp-webhook.guard';
+import { WhatsappWebhook } from './whatsapp-webhook.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { runInTenantScope } from '../database/tenant/tenant.utils';
 import { TenantContext } from '../database/tenant/tenant-context';
@@ -18,9 +29,11 @@ export class WhatsappController {
   ) {}
 
   @Public()
+  @WhatsappWebhook()
+  @UseGuards(WhatsappWebhookGuard)
   @Post('webhook/:tenantId')
   async handleEvolutionWebhook(
-    @Param('tenantId') tenantId: string,
+    @Param('tenantId', ParseUUIDPipe) tenantId: string,
     @Body() payload: any,
   ) {
     this.logger.log(
