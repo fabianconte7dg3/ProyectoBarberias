@@ -66,6 +66,7 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
 
   const [bloqueos, setBloqueos] = useState<BloqueoItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [sinHorarioGuardado, setSinHorarioGuardado] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -78,6 +79,7 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
 
   const loadHorarioAndBloqueos = useCallback(async (): Promise<void> => {
     setLoading(true);
+    setSinHorarioGuardado(false);
     setError('');
     setSuccessMsg('');
     try {
@@ -87,6 +89,7 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
       ]);
 
       if (resHorarios && resHorarios.length > 0) {
+        setSinHorarioGuardado(false);
         setDias(prev => {
           const next = { ...prev };
           // reset inactivos por defecto
@@ -109,11 +112,14 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
           });
           return next;
         });
+      } else {
+        setSinHorarioGuardado(true);
       }
 
       setBloqueos(resBloqueos || []);
     } catch (err) {
       console.error('Error cargando horario de empleado:', err);
+      setSinHorarioGuardado(false);
       setError(mensajeDeError(err) || 'Error al cargar horario.');
     } finally {
       setLoading(false);
@@ -163,7 +169,13 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
         body: JSON.stringify({ dias: diasActivos }),
       });
 
-      setSuccessMsg('Jornada laboral semanal guardada correctamente.');
+      const sinDiasActivos = diasActivos.length === 0;
+      setSinHorarioGuardado(sinDiasActivos);
+      setSuccessMsg(
+        sinDiasActivos
+          ? 'Horario semanal eliminado: sin días activos no habrá turnos disponibles.'
+          : 'Jornada laboral semanal guardada correctamente.',
+      );
     } catch (err) {
       console.error('Error guardando horario:', err);
       setError(mensajeDeError(err) || 'Error al guardar horario.');
@@ -277,6 +289,19 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
 
           {!loading && activeTab === 'semanal' && (
             <form onSubmit={handleSaveHorarioSemanal} className="space-y-4">
+              {sinHorarioGuardado && (
+                <div
+                  role="status"
+                  className="p-3 bg-amber-500/15 border border-amber-500/40 rounded-xl text-amber-900 dark:text-amber-200 text-xs font-medium flex items-start gap-2.5"
+                >
+                  <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-700 dark:text-amber-300" />
+                  <span>
+                    Este horario aún no está guardado: los clientes no verán turnos hasta que actives al menos un día y pulses{' '}
+                    <strong>Guardar Horario Semanal</strong>.
+                  </span>
+                </div>
+              )}
+
               <p className="text-xs text-muted-foreground">
                 Define los días laborables, el rango de horas de atención y el receso de almuerzo para {empleadoNombre}.
               </p>
