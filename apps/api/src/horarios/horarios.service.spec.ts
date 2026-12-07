@@ -4,7 +4,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
-import { HorariosService } from './horarios.service';
+import { HorariosService, MAX_DIAS_EMISION_BLOQUEO } from './horarios.service';
+import { AGENDA_ACTUALIZADA } from '../common/events/agenda-actualizada.event';
 import { CreateBloqueoDto } from './dto/create-bloqueo.dto';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import { TenantContext } from '../database/tenant/tenant-context';
@@ -24,6 +25,7 @@ describe('HorariosService - aislamiento multi-tenant', () => {
     };
   };
   let poolDb: { execute: jest.Mock };
+  let eventEmitter: { emit: jest.Mock };
 
   const TENANT_ID = '11111111-1111-4111-8111-111111111111';
   const EMPLEADO_OTRO_TENANT = '22222222-2222-4222-8222-222222222222';
@@ -47,6 +49,7 @@ describe('HorariosService - aislamiento multi-tenant', () => {
       },
     };
     poolDb = { execute: jest.fn() };
+    eventEmitter = { emit: jest.fn() };
 
     jest.spyOn(TenantContext, 'getDb').mockReturnValue(tenantDb as any);
     jest.spyOn(TenantContext, 'getTenantId').mockReturnValue(TENANT_ID);
@@ -55,7 +58,7 @@ describe('HorariosService - aislamiento multi-tenant', () => {
       providers: [
         HorariosService,
         { provide: DRIZZLE_POOL_DB, useValue: poolDb },
-        { provide: EventEmitter2, useValue: { emit: jest.fn() } },
+        { provide: EventEmitter2, useValue: eventEmitter },
       ],
     }).compile();
 
@@ -208,5 +211,92 @@ describe('HorariosService - aislamiento multi-tenant', () => {
         expiraEn: null,
       }),
     );
+  });
+
+  it('createBloqueo emite AGENDA_ACTUALIZADA para todos los días de un bloqueo multi-día en hora de Panamá', async () => {
+    tenantDb.select.mockReturnValueOnce(
+      makeSelectChain([{ id: EMPLEADO_OTRO_TENANT }]),
+    );
+    tenantDb.insert.mockReturnValueOnce({
+      values: jest.fn().mockReturnValue({
+        returning: jest.fn().mockResolvedValue([{ id: 'blq-multi' }]),
+      }),
+    });
+
+    await service.createBloqueo({
+      empleadoId: EMPLEADO_OTRO_TENANT,
+      inicio: '2026-12-10T09:00:00-05:00',
+      fin: '2026-12-12T18:00:00-05:00',
+      tipo: 'vacaciones',
+    });
+
+    expect(eventEmitter.emit).toHaveBeenCalledTimes(3);
+    expect(eventEmitter.emit.mock.calls.map((c) => c[1])).toEqual([
+      {
+        tenantId: TENANT_ID,
+        empleadoId: EMPLEADO_OTRO_TENANT,
+        fecha: '2026-12-10',
+      },
+      {
+        tenantId: TENANT_ID,
+        empleadoId: EMPLEADO_OTRO_TENANT,
+        fecha: '2026-12-11',
+      },
+      {
+        tenantId: TENANT_ID,
+        empleadoId: EMPLEADO_OTRO_TENANT,
+        fecha: '2026-12-12',
+      },
+    ]);
+    expect(eventEmitter.emit).toHaveBeenCalledWith(
+      AGENDA_ACTUALIZADA,
+      expect.any(Object),
+    );
+  });
+
+  it('createBloqueo que termina exactamente a medianoche de Panamá no emite evento para el día siguiente', async () => {
+    tenantDb.select.mockReturnValueOnce(
+      makeSelectChain([{ id: EMPLEADO_OTRO_TENANT }]),
+    );
+    tenantDb.insert.mockReturnValueOnce({
+      values: jest.fn().mockReturnValue({
+        returning: jest.fn().mockResolvedValue([{ id: 'blq-midnight' }]),
+      }),
+    });
+
+    await service.createBloqueo({
+      empleadoId: EMPLEADO_OTRO_TENANT,
+      inicio: '2026-12-10T09:00:00-05:00',
+      fin: '2026-12-11T00:00:00-05:00',
+      tipo: 'permiso_personal',
+    });
+
+    expect(eventEmitter.emit).toHaveBeenCalledTimes(1);
+    expect(eventEmitter.emit).toHaveBeenCalledWith(AGENDA_ACTUALIZADA, {
+      tenantId: TENANT_ID,
+      empleadoId: EMPLEADO_OTRO_TENANT,
+      fecha: '2026-12-10',
+    });
+  });
+
+  it('createBloqueo acota la emisión de eventos al límite MAX_DIAS_EMISION_BLOQUEO en bloqueos muy largos', async () => {
+    tenantDb.select.mockReturnValueOnce(
+      makeSelectChain([{ id: EMPLEADO_OTRO_TENANT }]),
+    );
+    tenantDb.insert.mockReturnValueOnce({
+      values: jest.fn().mockReturnValue({
+        returning: jest.fn().mockResolvedValue([{ id: 'blq-long' }]),
+      }),
+    });
+
+    await service.createBloqueo({
+      empleadoId: EMPLEADO_OTRO_TENANT,
+      inicio: '2026-12-01T08:00:00-05:00',
+      fin: '2027-04-01T18:00:00-05:00',
+      tipo: 'vacaciones',
+    });
+
+    expect(eventEmitter.emit).toHaveBeenCalledTimes(MAX_DIAS_EMISION_BLOQUEO);
+    expect(eventEmitter.emit.mock.calls[0][1].fecha).toBe('2026-12-01');
   });
 });

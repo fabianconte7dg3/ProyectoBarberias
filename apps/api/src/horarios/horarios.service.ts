@@ -32,6 +32,9 @@ import {
 import { Observable, interval, merge } from 'rxjs';
 import { filter, map } from 'rxjs/operators';
 
+export const MAX_DIAS_EMISION_BLOQUEO = 60;
+const MS_POR_DIA = 24 * 60 * 60 * 1000;
+
 @Injectable()
 export class HorariosService {
   constructor(
@@ -188,13 +191,37 @@ export class HorariosService {
       })
       .returning();
 
-    this.eventEmitter.emit(AGENDA_ACTUALIZADA, {
-      tenantId,
-      empleadoId: dto.empleadoId,
-      fecha: formatFechaPanama(inicio),
-    } satisfies AgendaActualizadaPayload);
+    this.emitAgendaActualizadaRango(tenantId, dto.empleadoId, inicio, fin);
 
     return bloqueo;
+  }
+
+  private emitAgendaActualizadaRango(
+    tenantId: string,
+    empleadoId: string,
+    inicio: Date,
+    fin: Date,
+  ): void {
+    const fechaInicio = formatFechaPanama(inicio);
+    const finInclusivo = new Date(
+      Math.max(inicio.getTime(), fin.getTime() - 1),
+    );
+    const fechaFin = formatFechaPanama(finInclusivo);
+
+    let cursorMs = inicioDiaPanama(fechaInicio).getTime();
+    const finDiaMs = inicioDiaPanama(fechaFin).getTime();
+    let emitidos = 0;
+
+    while (cursorMs <= finDiaMs && emitidos < MAX_DIAS_EMISION_BLOQUEO) {
+      this.eventEmitter.emit(AGENDA_ACTUALIZADA, {
+        tenantId,
+        empleadoId,
+        fecha: formatFechaPanama(new Date(cursorMs)),
+      } satisfies AgendaActualizadaPayload);
+
+      cursorMs += MS_POR_DIA;
+      emitidos += 1;
+    }
   }
 
   async getBloqueosVigentes(empleadoId: string) {
