@@ -6,9 +6,39 @@
 # razon — un nombre de contenedor es global, no se scopea por proyecto.
 name: volumetrix-production
 
+# Solo las variables de backup/pgBackRest necesarias para postgres, backup y monitor
+# (nunca se pasan secretos de la app como JWT_SECRET o SMTP a estos servicios).
+x-backup-env: &backup-env
+  BACKUP_ENABLED: ${BACKUP_ENABLED:-false}
+  BACKUP_STANZA: ${BACKUP_STANZA:-volumetrix}
+  BACKUP_REPO_TYPE: ${BACKUP_REPO_TYPE:-posix}
+  BACKUP_LOCAL_PATH: ${BACKUP_LOCAL_PATH:-/var/lib/pgbackrest}
+  BACKUP_PROCESS_MAX: ${BACKUP_PROCESS_MAX:-2}
+  BACKUP_COMPRESS_TYPE: ${BACKUP_COMPRESS_TYPE:-gz}
+  BACKUP_LOG_LEVEL: ${BACKUP_LOG_LEVEL:-info}
+  BACKUP_ARCHIVE_ASYNC: ${BACKUP_ARCHIVE_ASYNC:-y}
+  BACKUP_ARCHIVE_PUSH_QUEUE_MAX: ${BACKUP_ARCHIVE_PUSH_QUEUE_MAX:-1GiB}
+  BACKUP_IO_TIMEOUT: ${BACKUP_IO_TIMEOUT:-30}
+  BACKUP_RETENTION_FULL: ${BACKUP_RETENTION_FULL:-7}
+  BACKUP_RETENTION_DIFF: ${BACKUP_RETENTION_DIFF:-14}
+  BACKUP_RETENTION_ARCHIVE_TYPE: ${BACKUP_RETENTION_ARCHIVE_TYPE:-full}
+  BACKUP_RETENTION_ARCHIVE: ${BACKUP_RETENTION_ARCHIVE:-7}
+  BACKUP_CIPHER_PASS: ${BACKUP_CIPHER_PASS:-}
+  BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+  BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+  BACKUP_S3_REGION: ${BACKUP_S3_REGION:-us-east-1}
+  BACKUP_S3_KEY: ${BACKUP_S3_KEY:-}
+  BACKUP_S3_KEY_SECRET: ${BACKUP_S3_KEY_SECRET:-}
+  BACKUP_S3_URI_STYLE: ${BACKUP_S3_URI_STYLE:-path}
+  BACKUP_REPO_PATH: ${BACKUP_REPO_PATH:-/pgbackrest}
+  BACKUP_S3_PORT: ${BACKUP_S3_PORT:-}
+  BACKUP_S3_VERIFY_TLS: ${BACKUP_S3_VERIFY_TLS:-y}
+  BACKUP_S3_CA_FILE: ${BACKUP_S3_CA_FILE:-}
+
 services:
   postgres:
-    image: postgres:16-alpine
+    build:
+      context: ./postgres
     container_name: volumetrix_prod_postgres
     restart: unless-stopped
     environment:
@@ -23,8 +53,11 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-volumetrix}
       APP_USER_PASSWORD: ${APP_USER_PASSWORD}
+      <<: *backup-env
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - postgres_run:/var/run/postgresql
+      - backup_data:/var/lib/pgbackrest
       # Solo corre en un volumen vacio (primer arranque real).
       - ./postgres-init-production:/docker-entrypoint-initdb.d:ro
     healthcheck:
@@ -32,6 +65,28 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  backup:
+    build:
+      context: ./postgres
+    container_name: volumetrix_prod_backup
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/pgbackrest-scheduler.sh"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-volumetrix}
+      TZ: ${TZ:-America/Panama}
+      BACKUP_FULL_CRON: ${BACKUP_FULL_CRON:-0 3 * * 0}
+      BACKUP_DIFF_CRON: ${BACKUP_DIFF_CRON:-0 3 * * 1-6}
+      <<: *backup-env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data:ro
+      - postgres_run:/var/run/postgresql
+      - backup_data:/var/lib/pgbackrest
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   redis:
     image: redis:7-alpine
@@ -77,9 +132,20 @@ services:
     container_name: volumetrix_prod_api
     restart: unless-stopped
     environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: ${PORT:-4000}
       TZ: America/Panama
-    env_file:
-      - .env.production
+      DATABASE_URL: ${DATABASE_URL}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      APP_DOMAIN: ${APP_DOMAIN}
+      WEB_URL: ${WEB_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      APP_SECRET: ${APP_SECRET}
+      MFA_SECRET_KEY: ${MFA_SECRET_KEY}
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
+      WHATSAPP_WEBHOOK_SECRET: ${WHATSAPP_WEBHOOK_SECRET:-}
     depends_on:
       pgbouncer:
         condition: service_healthy
@@ -122,8 +188,8 @@ services:
     restart: unless-stopped
     # Necesario para que Caddy resuelva {$APP_DOMAIN} dentro del Caddyfile
     # (interpolacion en tiempo de ejecucion del container, no de build).
-    env_file:
-      - .env.production
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
     ports:
       - "80:80"
       - "443:443"
@@ -137,9 +203,70 @@ services:
       web:
         condition: service_healthy
 
+  # Monitor autoalojado: vigila API /health, web, Postgres, Redis y antigüedad/estado
+  # del último backup pgBackRest y pg_stat_archiver. Sin puertos expuestos;
+  # alertas desactivadas hasta definir webhook o SMTP.
+  monitor:
+    build:
+      context: .
+      dockerfile: monitor/Dockerfile
+    container_name: volumetrix_prod_monitor
+    restart: unless-stopped
+    environment:
+      MONITOR_ENABLED: ${MONITOR_ENABLED:-true}
+      MONITOR_ENVIRONMENT: production
+      MONITOR_INTERVAL_SECONDS: ${MONITOR_INTERVAL_SECONDS:-30}
+      MONITOR_TIMEOUT_SECONDS: ${MONITOR_TIMEOUT_SECONDS:-5}
+      MONITOR_FAILURE_THRESHOLD: ${MONITOR_FAILURE_THRESHOLD:-2}
+      MONITOR_RENOTIFY_SECONDS: ${MONITOR_RENOTIFY_SECONDS:-3600}
+      MONITOR_BACKUP_CHECK: ${MONITOR_BACKUP_CHECK:-true}
+      MONITOR_BACKUP_MAX_AGE_HOURS: ${MONITOR_BACKUP_MAX_AGE_HOURS:-26}
+      MONITOR_BACKUP_MAX_AGE_SECONDS: ${MONITOR_BACKUP_MAX_AGE_SECONDS:-}
+      MONITOR_WEBHOOK_URL: ${MONITOR_WEBHOOK_URL:-}
+      MONITOR_WEBHOOK_AUTH_HEADER: ${MONITOR_WEBHOOK_AUTH_HEADER:-}
+      MONITOR_SMTP_HOST: ${MONITOR_SMTP_HOST:-}
+      MONITOR_SMTP_PORT: ${MONITOR_SMTP_PORT:-587}
+      MONITOR_SMTP_USER: ${MONITOR_SMTP_USER:-}
+      MONITOR_SMTP_PASS: ${MONITOR_SMTP_PASS:-}
+      MONITOR_SMTP_FROM: ${MONITOR_SMTP_FROM:-}
+      MONITOR_SMTP_TO: ${MONITOR_SMTP_TO:-}
+      MONITOR_SMTP_TLS: ${MONITOR_SMTP_TLS:-starttls}
+      MONITOR_API_URL: http://api:4000/health
+      MONITOR_WEB_URL: http://web:3000/
+      MONITOR_WEB_HOST_HEADER: localhost
+      MONITOR_PG_HOST: postgres
+      MONITOR_PG_PORT: "5432"
+      MONITOR_PG_USER: ${POSTGRES_USER}
+      MONITOR_PG_PASSWORD: ${POSTGRES_PASSWORD}
+      MONITOR_PG_DB: ${POSTGRES_DB:-volumetrix}
+      MONITOR_REDIS_HOST: redis
+      MONITOR_REDIS_PORT: "6379"
+      <<: *backup-env
+    volumes:
+      - backup_data:/var/lib/pgbackrest:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/monitor.disabled || (test -f /tmp/monitor.heartbeat && [ $$(( $$(date +%s) - $$(cat /tmp/monitor.heartbeat) )) -lt 180 ])"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
 volumes:
   postgres_data:
     name: volumetrix_prod_postgres_data
+  postgres_run:
+    name: volumetrix_prod_postgres_run
+  backup_data:
+    name: volumetrix_prod_backup_data
   redis_data:
     name: volumetrix_prod_redis_data
   caddy_data:

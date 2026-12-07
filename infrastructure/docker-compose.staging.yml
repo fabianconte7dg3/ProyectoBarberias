@@ -9,9 +9,37 @@
 # staging + produccion en la misma maquina sin colisiones.
 name: volumetrix-staging
 
+x-backup-env: &backup-env
+  BACKUP_ENABLED: ${BACKUP_ENABLED:-false}
+  BACKUP_STANZA: ${BACKUP_STANZA:-volumetrix-staging}
+  BACKUP_REPO_TYPE: ${BACKUP_REPO_TYPE:-posix}
+  BACKUP_LOCAL_PATH: ${BACKUP_LOCAL_PATH:-/var/lib/pgbackrest}
+  BACKUP_PROCESS_MAX: ${BACKUP_PROCESS_MAX:-2}
+  BACKUP_COMPRESS_TYPE: ${BACKUP_COMPRESS_TYPE:-gz}
+  BACKUP_LOG_LEVEL: ${BACKUP_LOG_LEVEL:-info}
+  BACKUP_ARCHIVE_ASYNC: ${BACKUP_ARCHIVE_ASYNC:-y}
+  BACKUP_ARCHIVE_PUSH_QUEUE_MAX: ${BACKUP_ARCHIVE_PUSH_QUEUE_MAX:-1GiB}
+  BACKUP_IO_TIMEOUT: ${BACKUP_IO_TIMEOUT:-30}
+  BACKUP_RETENTION_FULL: ${BACKUP_RETENTION_FULL:-4}
+  BACKUP_RETENTION_DIFF: ${BACKUP_RETENTION_DIFF:-7}
+  BACKUP_RETENTION_ARCHIVE_TYPE: ${BACKUP_RETENTION_ARCHIVE_TYPE:-full}
+  BACKUP_RETENTION_ARCHIVE: ${BACKUP_RETENTION_ARCHIVE:-4}
+  BACKUP_CIPHER_PASS: ${BACKUP_CIPHER_PASS:-}
+  BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+  BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+  BACKUP_S3_REGION: ${BACKUP_S3_REGION:-us-east-1}
+  BACKUP_S3_KEY: ${BACKUP_S3_KEY:-}
+  BACKUP_S3_KEY_SECRET: ${BACKUP_S3_KEY_SECRET:-}
+  BACKUP_S3_URI_STYLE: ${BACKUP_S3_URI_STYLE:-path}
+  BACKUP_REPO_PATH: ${BACKUP_REPO_PATH:-/pgbackrest-staging}
+  BACKUP_S3_PORT: ${BACKUP_S3_PORT:-}
+  BACKUP_S3_VERIFY_TLS: ${BACKUP_S3_VERIFY_TLS:-y}
+  BACKUP_S3_CA_FILE: ${BACKUP_S3_CA_FILE:-}
+
 services:
   postgres:
-    image: postgres:16-alpine
+    build:
+      context: ./postgres
     container_name: volumetrix_staging_postgres
     restart: unless-stopped
     environment:
@@ -23,14 +51,39 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-volumetrix}
       APP_USER_PASSWORD: ${APP_USER_PASSWORD}
+      <<: *backup-env
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - postgres_run:/var/run/postgresql
+      - backup_data:/var/lib/pgbackrest
       - ./postgres-init-production:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
       retries: 10
+
+  backup:
+    build:
+      context: ./postgres
+    container_name: volumetrix_staging_backup
+    restart: unless-stopped
+    entrypoint: ["/usr/local/bin/pgbackrest-scheduler.sh"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-volumetrix}
+      TZ: ${TZ:-America/Panama}
+      BACKUP_FULL_CRON: ${BACKUP_FULL_CRON:-0 3 * * 0}
+      BACKUP_DIFF_CRON: ${BACKUP_DIFF_CRON:-0 3 * * 1-6}
+      <<: *backup-env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data:ro
+      - postgres_run:/var/run/postgresql
+      - backup_data:/var/lib/pgbackrest
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   redis:
     image: redis:7-alpine
@@ -50,9 +103,20 @@ services:
     container_name: volumetrix_staging_api
     restart: unless-stopped
     environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: ${PORT:-4000}
       TZ: America/Panama
-    env_file:
-      - .env.staging
+      DATABASE_URL: ${DATABASE_URL}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      APP_DOMAIN: ${APP_DOMAIN}
+      WEB_URL: ${WEB_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      APP_SECRET: ${APP_SECRET}
+      MFA_SECRET_KEY: ${MFA_SECRET_KEY}
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY:-}
+      WHATSAPP_WEBHOOK_SECRET: ${WHATSAPP_WEBHOOK_SECRET:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,8 +167,8 @@ services:
     image: caddy:2-alpine
     container_name: volumetrix_staging_caddy
     restart: unless-stopped
-    env_file:
-      - .env.staging
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
     ports:
       - "8080:80"
       - "8443:443"
@@ -121,6 +185,10 @@ services:
 volumes:
   postgres_data:
     name: volumetrix_staging_postgres_data
+  postgres_run:
+    name: volumetrix_staging_postgres_run
+  backup_data:
+    name: volumetrix_staging_backup_data
   redis_data:
     name: volumetrix_staging_redis_data
   caddy_data:

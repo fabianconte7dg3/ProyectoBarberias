@@ -102,24 +102,29 @@ else
   JWT_SECRET="$(openssl rand -hex 32)"
   APP_SECRET="$(openssl rand -hex 32)"
   MFA_SECRET="$(openssl rand -hex 32)"
+  WEBHOOK_SECRET="$(openssl rand -hex 32)"
   if [[ "$ENTORNO" == "production" ]]; then
     DB_HOST_PUERTO="pgbouncer:6432"
   else
     DB_HOST_PUERTO="postgres:5432"
   fi
 
-  cp "$ENV_EXAMPLE" "$ENV_FILE"
-  sed -i \
-    -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${POSTGRES_PW}|" \
-    -e "s|^APP_USER_PASSWORD=.*|APP_USER_PASSWORD=${APP_USER_PW}|" \
-    -e "s|^JWT_SECRET=.*|JWT_SECRET=${JWT_SECRET}|" \
-    -e "s|^APP_SECRET=.*|APP_SECRET=${APP_SECRET}|" \
-    -e "s|^MFA_SECRET_KEY=.*|MFA_SECRET_KEY=${MFA_SECRET}|" \
-    -e "s|^APP_DOMAIN=.*|APP_DOMAIN=${DOMINIO}|" \
-    -e "s|^WEB_URL=.*|WEB_URL=https://${DOMINIO}|" \
-    -e "s|^DATABASE_URL=.*|DATABASE_URL=postgresql://app_user:${APP_USER_PW}@${DB_HOST_PUERTO}/volumetrix|" \
-    "$ENV_FILE"
-  chmod 600 "$ENV_FILE"
+  (
+    umask 077
+    cp "$ENV_EXAMPLE" "$ENV_FILE"
+    sed -i \
+      -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${POSTGRES_PW}|" \
+      -e "s|^APP_USER_PASSWORD=.*|APP_USER_PASSWORD=${APP_USER_PW}|" \
+      -e "s|^JWT_SECRET=.*|JWT_SECRET=${JWT_SECRET}|" \
+      -e "s|^APP_SECRET=.*|APP_SECRET=${APP_SECRET}|" \
+      -e "s|^MFA_SECRET_KEY=.*|MFA_SECRET_KEY=${MFA_SECRET}|" \
+      -e "s|^WHATSAPP_WEBHOOK_SECRET=.*|WHATSAPP_WEBHOOK_SECRET=${WEBHOOK_SECRET}|" \
+      -e "s|^APP_DOMAIN=.*|APP_DOMAIN=${DOMINIO}|" \
+      -e "s|^WEB_URL=.*|WEB_URL=https://${DOMINIO}|" \
+      -e "s|^DATABASE_URL=.*|DATABASE_URL=postgresql://app_user:${APP_USER_PW}@${DB_HOST_PUERTO}/volumetrix|" \
+      "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+  )
   echo "==> $ENV_FILE generado. EVOLUTION_API_KEY quedo con el placeholder CAMBIAR_ESTO:"
   echo "    completalo a mano si vas a usar WhatsApp (ver docs/03-integraciones/WhatsApp_Evolution_API.md)."
 fi
