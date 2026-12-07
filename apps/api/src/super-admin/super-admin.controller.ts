@@ -20,6 +20,18 @@ import {
 import { SuperAdminGuard } from './super-admin.guard';
 import { Public } from '../common/decorators/public.decorator';
 import type { Response, Request } from 'express';
+import type { SuperAdminAuthenticatedRequest } from '../common/types/authenticated-request.type';
+
+function extractRequestMeta(req: Request): { ip: string; userAgent: string } {
+  const forwarded = req.headers['x-forwarded-for'];
+  const forwardedIp = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  const rawUa = req.headers['user-agent'];
+  const userAgent = typeof rawUa === 'string' ? rawUa : 'unknown';
+  return {
+    ip: forwardedIp || req.ip || '127.0.0.1',
+    userAgent: userAgent || 'unknown',
+  };
+}
 
 @Controller('super-admin')
 export class SuperAdminController {
@@ -67,13 +79,11 @@ export class SuperAdminController {
     @Body() body: { email: string; password: string },
     @Req() req: Request,
   ) {
-    const ip =
-      (req.headers['x-forwarded-for'] as string) || req.ip || '127.0.0.1';
-    const userAgent = (req.headers['user-agent'] as string) || 'unknown';
-    return this.superAdminService.iniciarLogin(body.email, body.password, {
-      ip,
-      userAgent,
-    });
+    return this.superAdminService.iniciarLogin(
+      body.email,
+      body.password,
+      extractRequestMeta(req),
+    );
   }
 
   @Public()
@@ -84,13 +94,10 @@ export class SuperAdminController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const ip =
-      (req.headers['x-forwarded-for'] as string) || req.ip || '127.0.0.1';
-    const userAgent = (req.headers['user-agent'] as string) || 'unknown';
     const result = await this.superAdminService.verificarTotp(
       body.tempToken,
       body.codigoTotp,
-      { ip, userAgent },
+      extractRequestMeta(req),
     );
 
     res.cookie('jwt', result.accessToken, {
@@ -142,18 +149,19 @@ export class SuperAdminController {
   @Post('tenants/:id/impersonar')
   async impersonarTenant(
     @Param('id') id: string,
-    @Req() req: Request,
+    @Req() req: SuperAdminAuthenticatedRequest,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const superAdmin = req.user as { sub: string; email: string };
-    const ip =
-      (req.headers['x-forwarded-for'] as string) || req.ip || '127.0.0.1';
-    const userAgent = (req.headers['user-agent'] as string) || 'unknown';
+    const superAdmin = {
+      sub: req.user.sub,
+      email: req.user.email ?? '',
+    };
     const { accessToken, ...body } =
-      await this.superAdminService.impersonarTenant(id, superAdmin, {
-        ip,
-        userAgent,
-      });
+      await this.superAdminService.impersonarTenant(
+        id,
+        superAdmin,
+        extractRequestMeta(req),
+      );
 
     // Cookie httpOnly `jwt`, igual que un login admin real — nunca se devuelve
     // el token en el body de la respuesta (endpoint sensible, sin necesidad de

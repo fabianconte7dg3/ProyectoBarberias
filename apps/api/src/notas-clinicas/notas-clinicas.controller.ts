@@ -1,8 +1,8 @@
 import { Controller, Post, Get, Body, Param, Req } from '@nestjs/common';
-import type { Request } from 'express';
 import { NotasClinicasService } from './notas-clinicas.service';
 import { CreateNotaClinicaDto } from './dto/create-nota-clinica.dto';
 import { Roles } from '../common/decorators/roles.decorator';
+import type { AuthenticatedRequest } from '../common/types/authenticated-request.type';
 
 @Controller('notas-clinicas')
 export class NotasClinicasController {
@@ -10,20 +10,23 @@ export class NotasClinicasController {
 
   @Roles('admin', 'recepcion', 'empleado')
   @Post()
-  create(@Body() dto: CreateNotaClinicaDto, @Req() req: Request) {
-    return this.notasClinicasService.create(dto, (req as any).user);
+  create(@Body() dto: CreateNotaClinicaDto, @Req() req: AuthenticatedRequest) {
+    return this.notasClinicasService.create(dto, req.user);
   }
 
   @Roles('admin', 'recepcion', 'empleado')
   @Get('cita/:citaId')
-  findFullByCita(@Param('citaId') citaId: string, @Req() req: Request) {
-    return this.notasClinicasService.findFullByCita(citaId, (req as any).user);
+  findFullByCita(
+    @Param('citaId') citaId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.notasClinicasService.findFullByCita(citaId, req.user);
   }
 
   @Roles('admin', 'recepcion', 'empleado')
   @Get('mias')
-  findMisNotas(@Req() req: Request) {
-    return this.notasClinicasService.findMisNotas((req as any).user.userId);
+  findMisNotas(@Req() req: AuthenticatedRequest) {
+    return this.notasClinicasService.findMisNotas(req.user.userId);
   }
 
   @Roles('admin')

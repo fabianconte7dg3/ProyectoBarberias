@@ -16,6 +16,7 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { DatosService } from './datos.service';
 import type { Response } from 'express';
+import type { UploadedFilePayload } from '../common/types/uploaded-file.type';
 
 @Controller('datos')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -26,7 +27,7 @@ export class DatosController {
   @Post('importar/clientes')
   @UseInterceptors(FileInterceptor('file'))
   async importarClientes(
-    @UploadedFile() file: any,
+    @UploadedFile() file: UploadedFilePayload | undefined,
     @Body('rawCsv') rawCsv?: string,
   ) {
     let content = rawCsv;
@@ -44,7 +45,7 @@ export class DatosController {
   @Post('importar/productos')
   @UseInterceptors(FileInterceptor('file'))
   async importarProductos(
-    @UploadedFile() file: any,
+    @UploadedFile() file: UploadedFilePayload | undefined,
     @Body('rawCsv') rawCsv?: string,
   ) {
     let content = rawCsv;

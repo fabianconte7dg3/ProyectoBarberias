@@ -6,7 +6,10 @@ import {
 import { eq, sql } from 'drizzle-orm';
 import * as crypto from 'crypto';
 import { yappyConfig, citas } from '../database/schema';
-import { TenantContext } from '../database/tenant/tenant-context';
+import {
+  TenantContext,
+  type TenantDb,
+} from '../database/tenant/tenant-context';
 import { runInTenantScope } from '../database/tenant/tenant.utils';
 import { IYappyPort, IYappyInitResponse } from './adapters/yappy.port';
 import { YappyManualAdapter } from './adapters/yappy-manual.adapter';
@@ -39,10 +42,7 @@ export class YappyService {
   /**
    * Resuelve qué adaptador de Yappy usar basado en la configuración del tenant
    */
-  async getAdapter(
-    tenantId: string,
-    db?: NodePgDatabase<typeof schema>,
-  ): Promise<IYappyPort> {
+  async getAdapter(tenantId: string, db?: TenantDb): Promise<IYappyPort> {
     const currentDb = db || TenantContext.getDb();
     const config = await currentDb.query.yappyConfig.findFirst({
       where: eq(yappyConfig.tenantId, tenantId),
@@ -102,10 +102,10 @@ export class YappyService {
     db: NodePgDatabase<typeof schema>,
   ) {
     // Buscamos el tenant por SECURITY DEFINER
-    const result = await db.execute(
+    const result = await db.execute<{ tenant_id: string | null }>(
       sql`SELECT get_tenant_for_yappy_order(${orderId}) as tenant_id`,
     );
-    const tenantId = result.rows[0]?.tenant_id as string | undefined;
+    const tenantId = result.rows[0]?.tenant_id;
 
     if (!tenantId) {
       throw new UnauthorizedException('Orden no encontrada');
@@ -154,11 +154,13 @@ export class YappyService {
       if (status === 'E') {
         console.log(`Pago Yappy ${orderId} exitoso`);
 
-        // Marcar cita como completada
-        await tenantDb
-          .update(citas)
-          .set({ estado: 'completada' })
-          .where(eq(citas.id, txInfo.citaId));
+        // Marcar cita como completada (si aplica)
+        if (txInfo.citaId) {
+          await tenantDb
+            .update(citas)
+            .set({ estado: 'completada' })
+            .where(eq(citas.id, txInfo.citaId));
+        }
 
         // Actualizar transacción con payload de Yappy
         await tenantDb
@@ -191,7 +193,7 @@ export class YappyService {
         // Asumiendo que la cita no se completó, la devolvemos a "programada" si estaba en algún estado intermedio,
         // o la cancelamos si expiró (X). Por simplicidad, si fue cancelada por usuario (C) o expiró (X)
         // se puede liberar el turno:
-        if (status === 'C' || status === 'X') {
+        if ((status === 'C' || status === 'X') && txInfo.citaId) {
           await tenantDb
             .update(citas)
             .set({ estado: 'cancelada' })

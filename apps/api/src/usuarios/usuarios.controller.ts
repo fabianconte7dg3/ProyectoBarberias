@@ -17,6 +17,7 @@ import { UpdateIdentidadDto } from './dto/update-identidad.dto';
 import { ResetPinDto } from './dto/reset-pin.dto';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Public } from '../common/decorators/public.decorator';
+import type { AuthenticatedRequest } from '../common/types/authenticated-request.type';
 
 @Controller('usuarios')
 export class UsuariosController {
@@ -24,14 +25,14 @@ export class UsuariosController {
 
   @Roles('admin') // Solo administradores pueden invitar
   @Post('invite')
-  inviteStaff(@Body() dto: InviteStaffDto, @Req() req: any) {
+  inviteStaff(@Body() dto: InviteStaffDto, @Req() req: AuthenticatedRequest) {
     return this.usuariosService.inviteStaff(dto, req.user.tenantId);
   }
 
   @Roles('admin')
   @Post('configuracion/kill-switch')
   toggleKillSwitch(
-    @Req() req: any,
+    @Req() req: AuthenticatedRequest,
     @Body('activo') activo: boolean,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
@@ -47,7 +48,7 @@ export class UsuariosController {
 
   @Roles('admin')
   @Get('configuracion/identidad')
-  obtenerIdentidad(@Req() req: any) {
+  obtenerIdentidad(@Req() req: AuthenticatedRequest) {
     return this.usuariosService.obtenerIdentidad(req.user.tenantId);
   }
 
@@ -55,7 +56,7 @@ export class UsuariosController {
   @Patch('configuracion/identidad')
   actualizarIdentidad(
     @Body() dto: UpdateIdentidadDto,
-    @Req() req: any,
+    @Req() req: AuthenticatedRequest,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
   ) {
@@ -79,7 +80,7 @@ export class UsuariosController {
   resetPin(
     @Param('id') id: string,
     @Body() dto: ResetPinDto,
-    @Req() req: any,
+    @Req() req: AuthenticatedRequest,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
   ) {
@@ -97,7 +98,7 @@ export class UsuariosController {
   updateComision(
     @Param('id') id: string,
     @Body() dto: UpdateComisionDto,
-    @Req() req: any,
+    @Req() req: AuthenticatedRequest,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
   ) {

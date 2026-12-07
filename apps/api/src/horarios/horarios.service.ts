@@ -5,7 +5,10 @@ import {
   Inject,
   MessageEvent,
 } from '@nestjs/common';
-import { TenantContext } from '../database/tenant/tenant-context';
+import {
+  TenantContext,
+  type TenantDb,
+} from '../database/tenant/tenant-context';
 import * as schema from '../database/schema';
 import { eq, and, gt, lt, or, isNull, asc, sql, desc } from 'drizzle-orm';
 import {
@@ -26,7 +29,7 @@ import {
   inicioDiaPanama,
   parseFechaHoraPanama,
 } from '../common/utils/panama-time.util';
-import { Observable, fromEvent, interval, merge } from 'rxjs';
+import { Observable, interval, merge } from 'rxjs';
 import { filter, map } from 'rxjs/operators';
 
 @Injectable()
@@ -75,7 +78,7 @@ export class HorariosService {
   }
 
   private async validarEmpleadoActivoDelTenant(
-    db: any,
+    db: TenantDb,
     tenantId: string,
     empleadoId: string,
   ) {
@@ -104,7 +107,7 @@ export class HorariosService {
     dto.dias.forEach((dia) => this.validateDia(dia));
 
     // 2. Transacción para reemplazar horarios existentes
-    return await db.transaction(async (tx: any) => {
+    return await db.transaction(async (tx) => {
       // Eliminar configuración anterior
       await tx
         .delete(schema.horarios)
@@ -224,10 +227,10 @@ export class HorariosService {
 
   async getDisponibilidad(empleadoId: string, fechaYYYYMMDD: string) {
     // Buscar tenant del empleado con SECURITY DEFINER
-    const res = await this.db.execute(
+    const res = await this.db.execute<{ tenant_id: string | null }>(
       sql`SELECT get_tenant_for_usuario(${empleadoId}) as tenant_id`,
     );
-    const tenantId = res.rows[0]?.tenant_id as string;
+    const tenantId = res.rows[0]?.tenant_id;
 
     if (!tenantId) {
       return { disponible: false, jornada: null, ocupados: [], almuerzo: null };
@@ -350,13 +353,13 @@ export class HorariosService {
 
       // Formatear bloques ocupados para el frontend
       const ocupados = [
-        ...citasHoy.map((c: any) => ({
+        ...citasHoy.map((c) => ({
           tipo: 'cita',
           id: c.id,
           inicio: c.inicioEstimado,
           fin: c.finEstimado,
         })),
-        ...bloqueosHoy.map((b: any) => ({
+        ...bloqueosHoy.map((b) => ({
           tipo: 'bloqueo',
           id: b.id,
           inicio: b.inicio,
@@ -385,10 +388,15 @@ export class HorariosService {
     empleadoId: string,
     fecha: string,
   ): Observable<MessageEvent> {
-    const eventos$ = fromEvent<AgendaActualizadaPayload>(
-      this.eventEmitter as any,
-      AGENDA_ACTUALIZADA,
-    ).pipe(
+    const eventos$ = new Observable<AgendaActualizadaPayload>((subscriber) => {
+      const handler = (payload: AgendaActualizadaPayload) => {
+        subscriber.next(payload);
+      };
+      this.eventEmitter.on(AGENDA_ACTUALIZADA, handler);
+      return () => {
+        this.eventEmitter.off(AGENDA_ACTUALIZADA, handler);
+      };
+    }).pipe(
       filter(
         (payload) =>
           payload.empleadoId === empleadoId && payload.fecha === fecha,

@@ -1,5 +1,6 @@
 import { Injectable, ExecutionContext, Inject } from '@nestjs/common';
 import { ThrottlerGuard, ThrottlerException } from '@nestjs/throttler';
+import type { Request } from 'express';
 import { DRIZZLE_POOL_DB } from '../../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../../database/schema';
@@ -11,9 +12,13 @@ export class CustomThrottlerGuard extends ThrottlerGuard {
   protected async throwThrottlingException(
     context: ExecutionContext,
   ): Promise<void> {
-    const req = context.switchToHttp().getRequest();
+    const req = context.switchToHttp().getRequest<Request>();
     const url = req.url || '';
-    const ip = req.ip || req.headers['x-forwarded-for'] || 'unknown';
+    const forwardedFor = req.headers['x-forwarded-for'];
+    const forwardedIp = Array.isArray(forwardedFor)
+      ? forwardedFor[0]
+      : forwardedFor;
+    const ip = req.ip || forwardedIp || 'unknown';
 
     // Dos superficies valen una alerta persistida: la consola SuperAdmin y los
     // logins. El resto (429 de navegacion normal) solo devuelve el error, para no

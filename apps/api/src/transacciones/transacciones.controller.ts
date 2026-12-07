@@ -17,6 +17,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import type { Response } from 'express';
+import type { AuthenticatedRequest } from '../common/types/authenticated-request.type';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @UseInterceptors(TenantInterceptor)
@@ -27,7 +28,7 @@ export class TransaccionesController {
   @Post('citas/:id/cobrar')
   @Roles('admin', 'recepcion', 'empleado')
   async cobrarCita(
-    @Request() req: any,
+    @Request() req: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() cobrarCitaDto: CobrarCitaDto,
     @Res({ passthrough: true }) res: Response,
@@ -46,7 +47,7 @@ export class TransaccionesController {
   @Post('citas/grupo/:grupoReservaId/cobrar')
   @Roles('admin', 'recepcion', 'empleado')
   async cobrarGrupo(
-    @Request() req: any,
+    @Request() req: AuthenticatedRequest,
     @Param('grupoReservaId') grupoReservaId: string,
     @Body() cobrarCitaDto: CobrarCitaDto,
     @Res({ passthrough: true }) res: Response,
@@ -65,7 +66,7 @@ export class TransaccionesController {
   @Post('transacciones/mostrador')
   @Roles('admin', 'recepcion', 'empleado')
   async ventaMostrador(
-    @Request() req: any,
+    @Request() req: AuthenticatedRequest,
     @Body() cobrarCitaDto: CobrarCitaDto,
     @Res({ passthrough: true }) res: Response,
   ) {

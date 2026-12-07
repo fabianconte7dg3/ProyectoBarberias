@@ -3,12 +3,25 @@
   Previene la ejecución de comandos o hipervínculos maliciosos al abrir archivos .csv / .xlsx en Microsoft Excel o Google Sheets.
  */
 
-export function sanitizarCeldaExport(valor: any): string {
+export function sanitizarCeldaExport(valor: unknown): string {
   if (valor === null || valor === undefined) {
     return '';
   }
 
-  const str = String(valor);
+  let str: string;
+  if (typeof valor === 'string') {
+    str = valor;
+  } else if (
+    typeof valor === 'number' ||
+    typeof valor === 'boolean' ||
+    typeof valor === 'bigint'
+  ) {
+    str = String(valor);
+  } else if (valor instanceof Date) {
+    str = valor.toISOString();
+  } else {
+    str = JSON.stringify(valor) ?? '';
+  }
   if (str.length === 0) return '';
 
   const primerCaracter = str.charAt(0);

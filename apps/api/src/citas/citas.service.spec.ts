@@ -85,7 +85,7 @@ describe('CitasService - cancelarPorCliente', () => {
     };
     eventEmitter = { emit: jest.fn() };
 
-    jest.spyOn(TenantContext, 'getDb').mockReturnValue(tenantDb);
+    jest.spyOn(TenantContext, 'getDb').mockReturnValue(tenantDb as any);
     jest.spyOn(TenantContext, 'getTenantId').mockReturnValue(TENANT_A);
 
     const module: TestingModule = await Test.createTestingModule({

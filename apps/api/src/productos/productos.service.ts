@@ -3,13 +3,46 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { TenantContext } from '../database/tenant/tenant-context';
+import {
+  TenantContext,
+  type TenantDb,
+} from '../database/tenant/tenant-context';
 import { productos } from '../database/schema';
 import { eq, and, sql, asc } from 'drizzle-orm';
 import { CreateProductoDto, UpdateProductoDto } from './dto/producto.dto';
 
+type ProductoRow = typeof productos.$inferSelect;
+type ProductoPublico = Omit<ProductoRow, 'precioVenta' | 'costoCompra'> & {
+  precioVenta: number;
+  costoCompra?: number;
+};
+
+type DescontarStockRow = {
+  id: string;
+  nombre: string;
+  precio_venta: string;
+  stock_actual: number;
+};
+
 @Injectable()
 export class ProductosService {
+  private formatearProducto(
+    p: ProductoRow,
+    userRole?: string,
+  ): ProductoPublico {
+    const base = {
+      ...p,
+      precioVenta: Number(p.precioVenta),
+      costoCompra: Number(p.costoCompra),
+    };
+    if (userRole !== 'admin') {
+      const { costoCompra: _omit, ...sinCosto } = base;
+      void _omit;
+      return sinCosto;
+    }
+    return base;
+  }
+
   async create(dto: CreateProductoDto) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
@@ -39,17 +72,7 @@ export class ProductosService {
       orderBy: [asc(productos.nombre)],
     });
 
-    return result.map((p: any) => {
-      const item: any = {
-        ...p,
-        precioVenta: Number(p.precioVenta),
-        costoCompra: Number(p.costoCompra),
-      };
-      if (userRole !== 'admin') {
-        delete item.costoCompra;
-      }
-      return item;
-    });
+    return result.map((p) => this.formatearProducto(p, userRole));
   }
 
   async findOne(id: string, userRole?: string) {
@@ -64,17 +87,7 @@ export class ProductosService {
       throw new NotFoundException('Producto no encontrado');
     }
 
-    const item: any = {
-      ...p,
-      precioVenta: Number(p.precioVenta),
-      costoCompra: Number(p.costoCompra),
-    };
-
-    if (userRole !== 'admin') {
-      delete item.costoCompra;
-    }
-
-    return item;
+    return this.formatearProducto(p, userRole);
   }
 
   async update(id: string, dto: UpdateProductoDto) {
@@ -83,7 +96,7 @@ export class ProductosService {
 
     await this.findOne(id, 'admin');
 
-    const updateData: any = {};
+    const updateData: Partial<typeof productos.$inferInsert> = {};
     if (dto.nombre !== undefined) updateData.nombre = dto.nombre;
     if (dto.descripcion !== undefined) updateData.descripcion = dto.descripcion;
     if (dto.precioVenta !== undefined)
@@ -106,12 +119,12 @@ export class ProductosService {
   async descontarStockAtomico(
     productoId: string,
     cantidad: number,
-    txClient?: any,
-  ) {
+    txClient?: TenantDb,
+  ): Promise<DescontarStockRow> {
     const db = txClient || TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    const res = await db.execute(sql`
+    const res = await db.execute<DescontarStockRow>(sql`
       UPDATE productos
       SET stock_actual = stock_actual - ${cantidad}
       WHERE id = ${productoId}
@@ -121,7 +134,7 @@ export class ProductosService {
       RETURNING id, nombre, precio_venta, stock_actual;
     `);
 
-    const updatedRows = res.rows || res;
+    const updatedRows = res.rows;
     if (!updatedRows || updatedRows.length === 0) {
       throw new BadRequestException(
         `Stock insuficiente o producto inactivo/inexistente (ID: ${productoId}).`,

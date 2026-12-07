@@ -15,6 +15,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantInterceptor } from '../database/tenant/tenant.interceptor';
+import type { AuthenticatedRequest } from '../common/types/authenticated-request.type';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @UseInterceptors(TenantInterceptor)
@@ -31,7 +32,7 @@ export class CajaController {
   @Post('cerrar')
   @Roles('admin') // Normalmente solo admin puede cerrar caja
   async cerrarCaja(
-    @Request() req: any,
+    @Request() req: AuthenticatedRequest,
     @Body() dto: CerrarCajaDto,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,

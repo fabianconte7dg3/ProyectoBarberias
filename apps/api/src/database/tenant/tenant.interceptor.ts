@@ -4,16 +4,18 @@ import {
   Injectable,
   NestInterceptor,
   UnauthorizedException,
+  Inject,
 } from '@nestjs/common';
 import { Observable, from, switchMap } from 'rxjs';
 import { sql } from 'drizzle-orm';
-import { Inject } from '@nestjs/common';
 import { DRIZZLE_POOL_DB } from './database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../schema';
 import { TenantContext } from './tenant-context';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../../common/decorators/public.decorator';
+import type { OptionalAuthRequest } from '../../common/types/authenticated-request.type';
+import { getPgErrorCode } from '../../common/utils/pg-error.util';
 
 @Injectable()
 export class TenantInterceptor implements NestInterceptor {
@@ -22,13 +24,13 @@ export class TenantInterceptor implements NestInterceptor {
     private readonly reflector: Reflector,
   ) {}
 
-  intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
+  intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
 
-    const request = context.switchToHttp().getRequest();
+    const request = context.switchToHttp().getRequest<OptionalAuthRequest>();
 
     if (isPublic || request.user?.rol === 'superadmin') {
       return next.handle();
@@ -51,15 +53,21 @@ export class TenantInterceptor implements NestInterceptor {
               sql`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`,
             );
 
-            const result = await TenantContext.run({ tenantId, db: tx }, () =>
-              firstValueFromObservable(next.handle()),
+            const result: unknown = await TenantContext.run(
+              { tenantId, db: tx },
+              () => firstValueFromObservable(next.handle()),
             );
 
             return result;
           })
           .then(resolve)
-          .catch((err) => {
-            console.error('Interceptor caught error:', err, 'Code:', err?.code);
+          .catch((err: unknown) => {
+            console.error(
+              'Interceptor caught error:',
+              err,
+              'Code:',
+              getPgErrorCode(err),
+            );
             reject(err instanceof Error ? err : new Error(String(err)));
           });
       }),

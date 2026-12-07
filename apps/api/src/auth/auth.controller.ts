@@ -16,7 +16,8 @@ import { LoginStaffDto } from './dto/login-staff.dto';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Throttle } from '@nestjs/throttler';
-import type { Response, Request } from 'express';
+import type { Response } from 'express';
+import type { AuthenticatedRequest } from '../common/types/authenticated-request.type';
 
 @Controller('auth')
 export class AuthController {
@@ -102,7 +103,7 @@ export class AuthController {
 
   @Roles('admin', 'recepcion', 'empleado')
   @Get('me')
-  getMe(@Req() req: Request) {
+  getMe(@Req() req: AuthenticatedRequest) {
     return req.user;
   }
 }

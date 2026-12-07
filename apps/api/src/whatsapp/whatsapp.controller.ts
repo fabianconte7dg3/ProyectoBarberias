@@ -18,6 +18,23 @@ import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import * as schema from '../database/schema';
 import { eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { getErrorMessage } from '../common/utils/pg-error.util';
+
+interface EvolutionWebhookPayload {
+  event?: unknown;
+  data?: {
+    key?: {
+      remoteJid?: unknown;
+      fromMe?: unknown;
+    };
+    message?: {
+      conversation?: unknown;
+      extendedTextMessage?: {
+        text?: unknown;
+      };
+    };
+  };
+}
 
 @Controller('whatsapp')
 export class WhatsappController {
@@ -34,28 +51,39 @@ export class WhatsappController {
   @Post('webhook/:tenantId')
   async handleEvolutionWebhook(
     @Param('tenantId', ParseUUIDPipe) tenantId: string,
-    @Body() payload: any,
+    @Body() rawPayload: unknown,
   ) {
     this.logger.log(
       `Recibido webhook de Evolution API para tenant ${tenantId}`,
     );
 
+    const payload =
+      rawPayload && typeof rawPayload === 'object'
+        ? (rawPayload as EvolutionWebhookPayload)
+        : undefined;
+
     // Evolution API manda un array de eventos o un evento principal
     // Asumiremos la estructura básica "messages.upsert" para un mensaje entrante
-    if (payload?.event === 'messages.upsert' && payload?.data?.message) {
+    if (payload?.event === 'messages.upsert' && payload.data?.message) {
       const msg = payload.data;
-      const remoteJid = msg.key.remoteJid;
-      const fromMe = msg.key.fromMe;
+      const remoteJid =
+        typeof msg.key?.remoteJid === 'string' ? msg.key.remoteJid : undefined;
+      const fromMe = Boolean(msg.key?.fromMe);
 
       // Solo responder a mensajes que provienen de clientes, no del propio bot
       if (!fromMe && remoteJid && !remoteJid.includes('@g.us')) {
         // ignorar grupos
 
         // Extraer texto
-        const messageContent =
-          msg.message?.conversation ||
-          msg.message?.extendedTextMessage?.text ||
-          '';
+        const conversation =
+          typeof msg.message?.conversation === 'string'
+            ? msg.message.conversation
+            : '';
+        const extendedText =
+          typeof msg.message?.extendedTextMessage?.text === 'string'
+            ? msg.message.extendedTextMessage.text
+            : '';
+        const messageContent = conversation || extendedText;
         const incomingText = messageContent.trim().toLowerCase();
         const telefono = remoteJid.split('@')[0];
 
@@ -69,9 +97,9 @@ export class WhatsappController {
               .update(schema.clientes)
               .set({ ultimoMensajeRecibidoAt: new Date() })
               .where(eq(schema.clientes.telefonoWhatsapp, telefono));
-          } catch (error) {
+          } catch (error: unknown) {
             this.logger.error(
-              `Error actualizando last interaction para ${telefono}: ${error.message}`,
+              `Error actualizando last interaction para ${telefono}: ${getErrorMessage(error)}`,
             );
           }
         }).catch((err) => this.logger.error(err));

@@ -24,8 +24,8 @@ export class AuditService {
     tablaAfectada: string;
     registroId?: string;
     accion: typeof schema.auditLogs.$inferInsert.accion;
-    payloadAntes?: any;
-    payloadDespues?: any;
+    payloadAntes?: unknown;
+    payloadDespues?: unknown;
     ipOrigen?: string;
     userAgent?: string;
   }) {

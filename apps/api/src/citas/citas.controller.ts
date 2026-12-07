@@ -13,7 +13,8 @@ import {
   HttpStatus,
   NotFoundException,
 } from '@nestjs/common';
-import type { Response, Request } from 'express';
+import type { Response } from 'express';
+import type { AuthenticatedRequest } from '../common/types/authenticated-request.type';
 import { CitasService } from './citas.service';
 import { CreateCitaDto } from './dto/create-cita.dto';
 import { CreateCitasGrupalesDto } from './dto/create-citas-grupales.dto';
@@ -47,10 +48,10 @@ export class CitasController {
     }
 
     // Resolver Tenant por Slug para peticiones públicas
-    const tenantResult = await this.db.execute(
+    const tenantResult = await this.db.execute<{ id: string }>(
       sql`SELECT id FROM auth_get_tenant_by_slug(${tenantSlug || 'barberia-carlos'})`,
     );
-    const tenantId = tenantResult.rows[0]?.id as string;
+    const tenantId = tenantResult.rows[0]?.id;
     if (!tenantId) throw new NotFoundException('Negocio no encontrado');
 
     return runInTenantScope(this.db, tenantId, async () => {
@@ -106,10 +107,10 @@ export class CitasController {
       idempotencyKey = `pub_grupo_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     }
 
-    const tenantResult = await this.db.execute(
+    const tenantResult = await this.db.execute<{ id: string }>(
       sql`SELECT id FROM auth_get_tenant_by_slug(${tenantSlug || 'barberia-carlos'})`,
     );
-    const tenantId = tenantResult.rows[0]?.id as string;
+    const tenantId = tenantResult.rows[0]?.id;
     if (!tenantId) throw new NotFoundException('Negocio no encontrado');
 
     return runInTenantScope(this.db, tenantId, async () => {
@@ -150,13 +151,12 @@ export class CitasController {
   @Roles('admin', 'recepcion', 'empleado')
   @Get()
   async getCitas(
-    @Req() req: Request,
+    @Req() req: AuthenticatedRequest,
     @Query('fecha') fechaStr?: string,
     @Query('empleadoId') empleadoId?: string,
   ) {
-    const user = (req as any).user;
     return this.citasService.obtenerCitasAgenda({
-      user,
+      user: req.user,
       fechaStr,
       empleadoId,
     });
@@ -176,14 +176,17 @@ export class CitasController {
   async cambiarEstado(
     @Param('id') id: string,
     @Body() dto: UpdateEstadoCitaDto,
-    @Req() req: Request,
+    @Req() req: AuthenticatedRequest,
   ) {
-    return this.citasService.cambiarEstado(id, dto.estado, (req as any).user);
+    return this.citasService.cambiarEstado(id, dto.estado, req.user);
   }
 
   @Roles('admin', 'recepcion', 'empleado')
   @Post(':id/cancelar')
-  async cancelarCita(@Param('id') id: string, @Req() req: Request) {
-    return this.citasService.cancelarPorCliente(id, (req as any).user);
+  async cancelarCita(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.citasService.cancelarPorCliente(id, req.user);
   }
 }

@@ -11,6 +11,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { TenantInterceptor } from '../database/tenant/tenant.interceptor';
+import type { AuthenticatedRequest } from '../common/types/authenticated-request.type';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
 @UseInterceptors(TenantInterceptor)
@@ -30,11 +31,10 @@ export class ReportesController {
   @Get('mi-desempeno')
   @Roles('empleado', 'admin', 'recepcion')
   async getMiDesempeno(
-    @Request() req: any,
+    @Request() req: AuthenticatedRequest,
     @Query('desde') desde?: string,
     @Query('hasta') hasta?: string,
   ) {
-    const userId = req.user?.userId || req.user?.sub || req.user?.id;
-    return this.reportesService.getMiDesempeno(userId, desde, hasta);
+    return this.reportesService.getMiDesempeno(req.user.userId, desde, hasta);
   }
 }

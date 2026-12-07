@@ -15,12 +15,13 @@ import {
   FilaImportCitaHistoricaDto,
 } from './dto/import-filas.dto';
 import { parseFechaHoraPanama } from '../common/utils/panama-time.util';
+import { getErrorMessage } from '../common/utils/pg-error.util';
 
 interface JobPayload {
   trabajoId: string;
   tenantId: string;
   tipo: 'clientes' | 'productos' | 'servicios' | 'citas_historicas';
-  filas: Array<{ rowNumber: number; data: Record<string, any> }>;
+  filas: Array<{ rowNumber: number; data: Record<string, unknown> }>;
 }
 
 @Processor('importaciones')
@@ -32,7 +33,12 @@ export class ImportacionesProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<JobPayload>): Promise<any> {
+  async process(job: Job<JobPayload>): Promise<{
+    estado: 'completado' | 'completado_con_errores' | 'fallido';
+    creados: number;
+    actualizados: number;
+    erroresCount: number;
+  }> {
     const { trabajoId, tenantId, tipo, filas } = job.data;
     console.log(
       `[ImportacionesProcessor] Procesando trabajo ${trabajoId} para tenant ${tenantId} (${tipo})`,
@@ -350,12 +356,13 @@ export class ImportacionesProcessor extends WorkerHost {
           }
 
           await tx.execute(sql`RELEASE SAVEPOINT fila_import`);
-        } catch (err: any) {
+        } catch (err: unknown) {
           await tx.execute(sql`ROLLBACK TO SAVEPOINT fila_import`);
           erroresCount++;
           detalleErrores.push({
             fila: rowNumber,
-            motivo: err.message || 'Error desconocido al procesar fila',
+            motivo:
+              getErrorMessage(err) || 'Error desconocido al procesar fila',
           });
         }
       }

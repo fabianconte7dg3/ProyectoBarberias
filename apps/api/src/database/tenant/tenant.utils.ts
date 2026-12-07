@@ -1,6 +1,6 @@
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { sql } from 'drizzle-orm';
-import { TenantContext } from './tenant-context';
+import { TenantContext, type TenantTransaction } from './tenant-context';
 import * as schema from '../schema';
 
 /**
@@ -14,7 +14,7 @@ const UUID_REGEX =
 export async function runInTenantScope<T>(
   db: NodePgDatabase<typeof schema>,
   tenantId: string,
-  callback: (tx: any) => Promise<T>,
+  callback: (tx: TenantTransaction) => Promise<T>,
 ): Promise<T> {
   if (!tenantId || !UUID_REGEX.test(tenantId)) {
     throw new Error('UUID de tenant inválido para RLS.');

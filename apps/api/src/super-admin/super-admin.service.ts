@@ -127,10 +127,10 @@ export class SuperAdminService {
   ) {}
 
   async checkSetupStatus() {
-    const result = await this.db.execute(
+    const result = await this.db.execute<{ total: number }>(
       sql`SELECT count(*)::int as total FROM plataforma_admins WHERE activo = true`,
     );
-    const total = (result.rows[0] as any)?.total || 0;
+    const total = result.rows[0]?.total || 0;
     return { necesitaSetup: total === 0 };
   }
 
@@ -174,7 +174,7 @@ export class SuperAdminService {
 
     const passwordHash = await bcrypt.hash(data.password, 10);
 
-    const [nuevoAdmin] = (await this.db
+    const [nuevoAdmin] = await this.db
       .insert(schema.plataformaAdmins)
       .values({
         email: data.email.trim().toLowerCase(),
@@ -186,7 +186,7 @@ export class SuperAdminService {
       .returning({
         id: schema.plataformaAdmins.id,
         email: schema.plataformaAdmins.email,
-      })) as any[];
+      });
 
     const payload = {
       sub: nuevoAdmin.id,
@@ -218,7 +218,7 @@ export class SuperAdminService {
   private async registrarYNotificarAlertaCriticaSuperAdmin(
     tipo: string,
     mensaje: string,
-    metadatos: Record<string, any>,
+    metadatos: Record<string, unknown>,
   ) {
     try {
       await this.db.insert(schema.alertasSeguridad).values({
@@ -249,10 +249,15 @@ FECHA: ${new Date().toISOString()}
     password: string,
     reqInfo?: { ip?: string; userAgent?: string },
   ) {
-    const result = await this.db.execute(
+    type AdminLoginRow = {
+      id: string;
+      email: string;
+      password_hash: string;
+    };
+    const result = await this.db.execute<AdminLoginRow>(
       sql`SELECT id, email, password_hash FROM plataforma_admins WHERE email = ${email} AND activo = true`,
     );
-    const admin = result.rows[0] as any;
+    const admin = result.rows[0];
 
     const ip = reqInfo?.ip || 'unknown';
     const userAgent = reqInfo?.userAgent || 'unknown';
@@ -269,7 +274,7 @@ FECHA: ${new Date().toISOString()}
     let matches = false;
     try {
       matches = await bcrypt.compare(password, admin.password_hash);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error en bcrypt.compare superadmin:', err);
       throw new UnauthorizedException('Credenciales inválidas de plataforma.');
     }
@@ -304,23 +309,30 @@ FECHA: ${new Date().toISOString()}
     codigoTotp: string,
     reqInfo?: { ip?: string; userAgent?: string },
   ) {
-    let payload: any;
+    let payload: { sub?: unknown; type?: unknown };
     try {
-      payload = this.jwtService.verify(tempToken);
+      payload = this.jwtService.verify<{ sub?: unknown; type?: unknown }>(
+        tempToken,
+      );
     } catch {
       throw new UnauthorizedException(
         'El token temporal de autenticación ha expirado. Inicia sesión nuevamente.',
       );
     }
 
-    if (payload.type !== 'mfa_pending') {
+    if (payload.type !== 'mfa_pending' || typeof payload.sub !== 'string') {
       throw new UnauthorizedException('Token de autenticación inválido.');
     }
 
-    const result = await this.db.execute(
+    type AdminTotpRow = {
+      id: string;
+      email: string;
+      totp_secret_cifrado: string;
+    };
+    const result = await this.db.execute<AdminTotpRow>(
       sql`SELECT id, email, totp_secret_cifrado FROM plataforma_admins WHERE id = ${payload.sub} AND activo = true`,
     );
-    const admin = result.rows[0] as any;
+    const admin = result.rows[0];
 
     if (!admin) {
       throw new UnauthorizedException('Administrador no encontrado.');
@@ -370,19 +382,27 @@ FECHA: ${new Date().toISOString()}
    * Obtener Estadísticas Globales vía función SQL SECURITY DEFINER
    */
   async obtenerEstadisticas() {
-    const result = await this.db.execute(
+    type PlatformStatsRow = {
+      total_barberias: number | string | null;
+      barberias_activas: number | string | null;
+      barberias_suspendidas: number | string | null;
+      mrr_estimado: number | string | null;
+      total_citas_mes: number | string | null;
+      total_facturado_mes: number | string | null;
+    };
+    const result = await this.db.execute<PlatformStatsRow>(
       sql`SELECT * FROM get_platform_stats()`,
     );
-    const row = result.rows[0] as any;
+    const row = result.rows[0];
 
     return {
-      totalBarberias: Number(row.total_barberias || 0),
-      barberiasActivas: Number(row.barberias_activas || 0),
-      barberiasSuspendidas: Number(row.barberias_suspendidas || 0),
-      mrrEstimado: Number(row.mrr_estimado || 0),
+      totalBarberias: Number(row?.total_barberias || 0),
+      barberiasActivas: Number(row?.barberias_activas || 0),
+      barberiasSuspendidas: Number(row?.barberias_suspendidas || 0),
+      mrrEstimado: Number(row?.mrr_estimado || 0),
       mrrEtiqueta: 'MRR Estimado (Basado en planes activos)',
-      totalCitasMes: Number(row.total_citas_mes || 0),
-      totalFacturadoMes: Number(row.total_facturado_mes || 0),
+      totalCitasMes: Number(row?.total_citas_mes || 0),
+      totalFacturadoMes: Number(row?.total_facturado_mes || 0),
     };
   }
 
@@ -390,10 +410,26 @@ FECHA: ${new Date().toISOString()}
    * Obtener Resumen de Tenants vía función SQL SECURITY DEFINER
    */
   async listarTenants() {
-    const result = await this.db.execute(
+    type TenantSummaryRow = {
+      id: string;
+      nombre_comercial: string;
+      slug: string;
+      plan_suscripcion: string;
+      estado_barberia: string;
+      bloqueado_por_plataforma: boolean;
+      admin_email: string | null;
+      admin_nombre: string | null;
+      created_at: Date;
+      total_empleados: number | string | null;
+      total_citas_mes: number | string | null;
+      total_facturado_mes: number | string | null;
+      trial_termina_en: Date | string | null;
+      es_pagante: boolean;
+    };
+    const result = await this.db.execute<TenantSummaryRow>(
       sql`SELECT * FROM get_all_tenants_summary()`,
     );
-    return result.rows.map((row: any) => ({
+    return result.rows.map((row) => ({
       id: row.id,
       nombreComercial: row.nombre_comercial,
       slug: row.slug,
@@ -515,10 +551,15 @@ FECHA: ${new Date().toISOString()}
    * Activación Pública del Dueño con Token (72h)
    */
   async activarAdminManual(dto: ActivateAdminDto) {
-    const result = await this.db.execute(
+    type ActivationUserRow = {
+      id: string;
+      tenant_id: string;
+      token_expira_en: Date | string | null;
+    };
+    const result = await this.db.execute<ActivationUserRow>(
       sql`SELECT * FROM auth_get_user_by_activation_token(${dto.token})`,
     );
-    const usuario = result.rows[0] as any;
+    const usuario = result.rows[0];
 
     if (!usuario) {
       throw new NotFoundException(
@@ -908,10 +949,27 @@ FECHA: ${new Date().toISOString()}
    * Obtener Métricas Avanzadas de Negocio y Barberías en Riesgo
    */
   async obtenerMetricasNegocio() {
-    const result = await this.db.execute(
+    type BarberiaEnRiesgoRaw = {
+      id: string;
+      nombreComercial: string;
+      slug: string;
+      estado: string;
+      estadoWhatsapp: string | null;
+      motivoRiesgo: string[] | string | null;
+      ultimaCitaAt: Date | string | null;
+    };
+    type BusinessMetricsRow = {
+      barberias_nuevas_mes: number | string | null;
+      barberias_nuevas_semana: number | string | null;
+      canceladas_mes: number | string | null;
+      plan_basico_count: number | string | null;
+      plan_premium_count: number | string | null;
+      barberias_en_riesgo: BarberiaEnRiesgoRaw[] | null;
+    };
+    const result = await this.db.execute<BusinessMetricsRow>(
       sql`SELECT * FROM get_platform_business_metrics()`,
     );
-    const row = result.rows[0] as any;
+    const row = result.rows[0];
     if (!row) return null;
     return {
       nuevasMes: Number(row.barberias_nuevas_mes || 0),
@@ -919,7 +977,7 @@ FECHA: ${new Date().toISOString()}
       canceladasMes: Number(row.canceladas_mes || 0),
       barberiasBasico: Number(row.plan_basico_count || 0),
       barberiasPremium: Number(row.plan_premium_count || 0),
-      barberiasEnRiesgo: (row.barberias_en_riesgo || []).map((b: any) => ({
+      barberiasEnRiesgo: (row.barberias_en_riesgo || []).map((b) => ({
         id: b.id,
         nombreComercial: b.nombreComercial,
         slug: b.slug,

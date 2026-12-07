@@ -14,6 +14,13 @@ import {
   formatFechaPanama,
 } from '../common/utils/panama-time.util';
 
+interface CitaJobData {
+  citaId?: unknown;
+  tenantId?: unknown;
+  transaccionId?: unknown;
+  clienteId?: unknown;
+}
+
 @Processor('CITAS_QUEUE', {
   concurrency: 5,
   limiter: {
@@ -32,31 +39,56 @@ export class CitasProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<any, any, string>): Promise<any> {
+  async process(job: Job<CitaJobData, unknown, string>): Promise<void> {
     this.logger.log(`Procesando job ${job.name} (ID: ${job.id})`);
+
+    const citaId =
+      typeof job.data?.citaId === 'string' ? job.data.citaId : undefined;
+    const tenantId =
+      typeof job.data?.tenantId === 'string' ? job.data.tenantId : undefined;
 
     switch (job.name) {
       case 'recordatorio_24h':
-        return this.handleRecordatorio24h(job.data.citaId, job.data.tenantId);
       case 'cancelacion_retraso':
-        return this.handleCancelacionRetraso(
-          job.data.citaId,
-          job.data.tenantId,
-        );
       case 'solicitar_confirmacion':
-        return this.handleSolicitarConfirmacion(
-          job.data.citaId,
-          job.data.tenantId,
-        );
-      case 'liberar_si_no_confirmo':
-        return this.handleLiberarSiNoConfirmo(
-          job.data.citaId,
-          job.data.tenantId,
-        );
+      case 'liberar_si_no_confirmo': {
+        if (!citaId || !tenantId) {
+          this.logger.warn(
+            `Job ${job.name} (ID: ${job.id}) omitido: falta citaId o tenantId válido.`,
+          );
+          return;
+        }
+        const handlers = {
+          recordatorio_24h: (c: string, t: string) =>
+            this.handleRecordatorio24h(c, t),
+          cancelacion_retraso: (c: string, t: string) =>
+            this.handleCancelacionRetraso(c, t),
+          solicitar_confirmacion: (c: string, t: string) =>
+            this.handleSolicitarConfirmacion(c, t),
+          liberar_si_no_confirmo: (c: string, t: string) =>
+            this.handleLiberarSiNoConfirmo(c, t),
+        };
+        return handlers[job.name](citaId, tenantId);
+      }
       case 'recordatorio_deuda':
-        return this.handleRecordatorioDeuda(job.data.transaccionId);
+        if (
+          typeof job.data?.transaccionId === 'string' &&
+          job.data.transaccionId
+        ) {
+          return this.handleRecordatorioDeuda(job.data.transaccionId);
+        }
+        this.logger.warn(
+          `Job ${job.name} (ID: ${job.id}) omitido: falta transaccionId válido.`,
+        );
+        return;
       case 'cierre_emergencia_masivo':
-        return this.handleCierreEmergencia(job.data.clienteId);
+        if (typeof job.data?.clienteId === 'string' && job.data.clienteId) {
+          return this.handleCierreEmergencia(job.data.clienteId);
+        }
+        this.logger.warn(
+          `Job ${job.name} (ID: ${job.id}) omitido: falta clienteId válido.`,
+        );
+        return;
       default:
         this.logger.warn(`Job desconocido: ${job.name}`);
     }

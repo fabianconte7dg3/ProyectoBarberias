@@ -13,6 +13,7 @@ import { CreateProductoDto, UpdateProductoDto } from './dto/producto.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
+import type { AuthenticatedRequest } from '../common/types/authenticated-request.type';
 
 @Controller('productos')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -27,15 +28,15 @@ export class ProductosController {
 
   @Get()
   @Roles('admin', 'recepcion', 'empleado')
-  async findAll(@Request() req: any) {
-    const userRole = req.user?.rol;
+  async findAll(@Request() req: AuthenticatedRequest) {
+    const userRole = req.user.rol;
     return this.productosService.findAll(userRole);
   }
 
   @Get(':id')
   @Roles('admin', 'recepcion', 'empleado')
-  async findOne(@Param('id') id: string, @Request() req: any) {
-    const userRole = req.user?.rol;
+  async findOne(@Param('id') id: string, @Request() req: AuthenticatedRequest) {
+    const userRole = req.user.rol;
     return this.productosService.findOne(id, userRole);
   }
 

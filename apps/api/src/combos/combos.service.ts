@@ -4,7 +4,10 @@ import {
   BadRequestException,
   Inject,
 } from '@nestjs/common';
-import { TenantContext } from '../database/tenant/tenant-context';
+import {
+  TenantContext,
+  type TenantDb,
+} from '../database/tenant/tenant-context';
 import { runInTenantScope } from '../database/tenant/tenant.utils';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -20,7 +23,7 @@ export class CombosService {
   ) {}
 
   private async validarServiciosDelTenant(
-    tx: any,
+    tx: TenantDb,
     tenantId: string,
     serviciosDto: ComboServicioDto[],
   ) {
@@ -50,7 +53,7 @@ export class CombosService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    return await db.transaction(async (tx: any) => {
+    return await db.transaction(async (tx) => {
       await this.validarServiciosDelTenant(tx, tenantId, dto.servicios);
 
       const [nuevoCombo] = await tx
@@ -93,10 +96,10 @@ export class CombosService {
   }
 
   async findPublicBySlug(slug: string) {
-    const tenantResult = await this.db.execute(
+    const tenantResult = await this.db.execute<{ id: string }>(
       sql`SELECT id FROM auth_get_tenant_by_slug(${slug})`,
     );
-    const tenantId = tenantResult.rows[0]?.id as string;
+    const tenantId = tenantResult.rows[0]?.id;
     if (!tenantId) throw new NotFoundException('Negocio no encontrado');
 
     return runInTenantScope(this.db, tenantId, (tx) => {
@@ -118,7 +121,7 @@ export class CombosService {
     return this.findOneInTx(db, id);
   }
 
-  private async findOneInTx(db: any, id: string) {
+  private async findOneInTx(db: TenantDb, id: string) {
     const tenantId = TenantContext.getTenantId();
     const combo = await db.query.combos.findFirst({
       where: and(
@@ -147,7 +150,7 @@ export class CombosService {
 
     await this.findOne(id);
 
-    return db.transaction(async (tx: any) => {
+    return db.transaction(async (tx) => {
       await tx
         .update(schema.combos)
         .set({

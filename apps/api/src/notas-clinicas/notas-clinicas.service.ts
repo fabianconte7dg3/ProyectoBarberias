@@ -7,6 +7,7 @@ import { TenantContext } from '../database/tenant/tenant-context';
 import * as schema from '../database/schema';
 import { eq, and, desc } from 'drizzle-orm';
 import { CreateNotaClinicaDto } from './dto/create-nota-clinica.dto';
+import type { AuthUser } from '../common/types/authenticated-request.type';
 
 @Injectable()
 export class NotasClinicasService {
@@ -15,7 +16,7 @@ export class NotasClinicasService {
    * DTO del cliente — es la identidad que luego decide quién puede leer el
    * contenido completo (ver findFullByCita).
    */
-  async create(dto: CreateNotaClinicaDto, user: any) {
+  async create(dto: CreateNotaClinicaDto, user: Pick<AuthUser, 'userId'>) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
@@ -67,7 +68,7 @@ export class NotasClinicasService {
    * findMetadataByPaciente() en su lugar (ver diseño en
    * docs/02-arquitectura-y-db/Plan_Multi_Industria_Fase3_DatosPorVertical.md §4).
    */
-  async findFullByCita(citaId: string, user: any) {
+  async findFullByCita(citaId: string, user: Pick<AuthUser, 'userId'>) {
     const db = TenantContext.getDb();
     const nota = await db.query.notasClinicas.findFirst({
       where: eq(schema.notasClinicas.citaId, citaId),

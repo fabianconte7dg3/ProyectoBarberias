@@ -333,7 +333,9 @@ export class UsuariosService {
     const anteriorComision = usuarioActual.porcentajeComision;
     const anteriorComisionProducto = usuarioActual.porcentajeComisionProducto;
 
-    const updateFields: any = { porcentajeComision: porcentaje.toString() };
+    const updateFields: Partial<typeof schema.usuarios.$inferInsert> = {
+      porcentajeComision: porcentaje.toString(),
+    };
     if (porcentajeProducto !== undefined) {
       updateFields.porcentajeComisionProducto = porcentajeProducto.toString();
     }
@@ -372,16 +374,21 @@ export class UsuariosService {
 
   async activateStaff(dto: ActivateStaffDto) {
     // Buscar globalmente por token (no requiere tenantId en el request, por eso puede ser Public)
-    const result = await this.db.execute(
+    type UsuarioTokenRow = {
+      id: string;
+      tenantId: string;
+      tokenExpiraEn: Date | string | null;
+    };
+    const result = await this.db.execute<UsuarioTokenRow>(
       sql`SELECT id, tenant_id as "tenantId", token_expira_en as "tokenExpiraEn" FROM auth_get_user_by_token(${dto.token})`,
     );
-    const usuario = result.rows[0] as any;
+    const usuario = result.rows[0];
 
     if (!usuario) {
       throw new NotFoundException('Token inválido o no encontrado.');
     }
 
-    if (usuario.tokenExpiraEn && usuario.tokenExpiraEn < new Date()) {
+    if (usuario.tokenExpiraEn && new Date(usuario.tokenExpiraEn) < new Date()) {
       throw new BadRequestException('El token ha expirado.');
     }
 

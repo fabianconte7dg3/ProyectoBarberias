@@ -85,10 +85,18 @@ export class AuthService {
   }
 
   async loginAdmin(dto: LoginAdminDto) {
-    const result = await this.db.execute(
+    type AuthUserByEmailRow = {
+      id: string;
+      tenant_id: string;
+      password: string | null;
+      activo: boolean;
+      rol: string;
+      nombre_completo: string | null;
+    };
+    const result = await this.db.execute<AuthUserByEmailRow>(
       sql`SELECT * FROM auth_get_user_by_email(${dto.email})`,
     );
-    const adminRow = result.rows[0] as any;
+    const adminRow = result.rows[0];
 
     if (!adminRow || adminRow.rol !== 'admin') {
       throw new UnauthorizedException('Credenciales inválidas.');
@@ -114,11 +122,15 @@ export class AuthService {
     }
 
     // Checking if the tenant is active & not blocked by platform
+    type TenantEstadoRow = {
+      estado: string;
+      bloqueado_por_plataforma: boolean;
+    };
     const resultTenant = await runInTenantScope(
       this.db,
       admin.tenantId,
       async (tx) => {
-        return await tx.execute(
+        return await tx.execute<TenantEstadoRow>(
           sql`SELECT estado, bloqueado_por_plataforma FROM barberias WHERE id = ${admin.tenantId}`,
         );
       },
@@ -155,10 +167,11 @@ export class AuthService {
   }
 
   async getStaffForLogin(slug: string) {
-    const result = await this.db.execute(
+    type TenantBySlugRow = { id: string; estado: string };
+    const result = await this.db.execute<TenantBySlugRow>(
       sql`SELECT id, estado FROM auth_get_tenant_by_slug(${slug})`,
     );
-    const barberia = result.rows[0] as any;
+    const barberia = result.rows[0];
 
     if (!barberia) {
       throw new UnauthorizedException('Barbería no encontrada.');
@@ -203,10 +216,11 @@ export class AuthService {
       );
     }
 
-    const result = await this.db.execute(
+    type TenantBySlugRow = { id: string; estado: string };
+    const result = await this.db.execute<TenantBySlugRow>(
       sql`SELECT id, estado FROM auth_get_tenant_by_slug(${dto.slug})`,
     );
-    const barberia = result.rows[0] as any;
+    const barberia = result.rows[0];
 
     if (!barberia) {
       throw new UnauthorizedException('Barbería no encontrada.');

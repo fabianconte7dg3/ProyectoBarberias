@@ -14,7 +14,9 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Roles } from '../common/decorators/roles.decorator';
 import { ImportacionesService } from './importaciones.service';
-import type { Response, Request } from 'express';
+import type { Response } from 'express';
+import type { AuthenticatedRequest } from '../common/types/authenticated-request.type';
+import type { UploadedFilePayload } from '../common/types/uploaded-file.type';
 
 @Controller()
 export class ImportacionesController {
@@ -30,8 +32,8 @@ export class ImportacionesController {
   async importar(
     @Param('tipo')
     tipo: 'clientes' | 'productos' | 'servicios' | 'citas_historicas',
-    @UploadedFile() file: any,
-    @Req() req: Request,
+    @UploadedFile() file: UploadedFilePayload | undefined,
+    @Req() req: AuthenticatedRequest,
   ) {
     if (!file) {
       throw new BadRequestException(
@@ -47,7 +49,7 @@ export class ImportacionesController {
       );
     }
 
-    const usuarioId = (req as any).user.userId;
+    const usuarioId = req.user.userId;
 
     return this.importacionesService.crearTrabajoImportacion(
       file.buffer,

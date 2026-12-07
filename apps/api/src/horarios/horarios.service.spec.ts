@@ -101,7 +101,7 @@ describe('HorariosService - aislamiento multi-tenant', () => {
     poolDb.execute.mockResolvedValueOnce({ rows: [{ tenant_id: TENANT_ID }] });
     jest
       .spyOn(tenantUtils, 'runInTenantScope')
-      .mockImplementation(async (_db, _tid, cb) => cb(tenantDb));
+      .mockImplementation(async (_db, _tid, cb) => cb(tenantDb as any));
     tenantDb.query.horarios.findMany.mockResolvedValueOnce([
       {
         diaSemana: 'lunes',

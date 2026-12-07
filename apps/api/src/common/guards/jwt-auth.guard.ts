@@ -6,6 +6,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import type { RequestUser } from '../types/authenticated-request.type';
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
@@ -24,9 +25,15 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     return super.canActivate(context);
   }
 
-  handleRequest(err: any, user: any) {
+  handleRequest<TUser = RequestUser>(
+    err: unknown,
+    user: TUser | false | null,
+  ): TUser {
     if (err || !user) {
-      throw err || new UnauthorizedException('Token inválido o expirado.');
+      if (err instanceof Error) {
+        throw err;
+      }
+      throw new UnauthorizedException('Token inválido o expirado.');
     }
     return user; // inyecta el usuario en request.user
   }

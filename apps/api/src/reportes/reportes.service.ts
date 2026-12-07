@@ -344,10 +344,10 @@ export class ReportesService {
     });
 
     const productosStockBajoList = todosProductos.filter(
-      (p: any) => p.stockActual <= p.stockMinimo,
+      (p) => p.stockActual <= p.stockMinimo,
     );
 
-    const comparativaProductosStock = todosProductos.map((p: any) => {
+    const comparativaProductosStock = todosProductos.map((p) => {
       const vendidosStats = productosMap.get(p.id);
       return {
         productoId: p.id,
@@ -402,7 +402,7 @@ export class ReportesService {
       topProductos,
       comparativaProductosStock,
       productosStockBajoCount: productosStockBajoList.length,
-      productosStockBajoList: productosStockBajoList.map((p: any) => ({
+      productosStockBajoList: productosStockBajoList.map((p) => ({
         id: p.id,
         nombre: p.nombre,
         stockActual: p.stockActual,
@@ -411,7 +411,7 @@ export class ReportesService {
       rendimientoEmpleados: Array.from(rendimientoEmpleadosMap.values()),
       pacientesActivosCount,
       proximasRevisionesCount,
-      clientesStrikes: clientesStrikes.map((c: any) => ({
+      clientesStrikes: clientesStrikes.map((c) => ({
         id: c.id,
         nombreCompleto: c.nombreCompleto,
         telefonoWhatsapp: c.telefonoWhatsapp,
@@ -522,7 +522,7 @@ export class ReportesService {
       // multi-empleado cada quien ve únicamente su propio corte, nunca el total del
       // grupo (ver Plan_Multi_Industria_Fase4_CombosGruposTemplates.md §3).
       const misLineas = (tx.detalles || []).filter(
-        (det: any) => (det.empleadoId || tx.cita?.empleadoId) === empleadoId,
+        (det) => (det.empleadoId || tx.cita?.empleadoId) === empleadoId,
       );
       const esLegacySinDetalles =
         (!tx.detalles || tx.detalles.length === 0) &&
@@ -532,23 +532,17 @@ export class ReportesService {
 
       const montoTx = esLegacySinDetalles
         ? Number(tx.totalFacturado || 0)
-        : misLineas.reduce(
-            (s: number, d: any) => s + Number(d.subtotal || 0),
-            0,
-          );
+        : misLineas.reduce((s, d) => s + Number(d.subtotal || 0), 0);
 
       const comisionTx = esSoloPreneurODueno
         ? montoTx
         : esLegacySinDetalles
           ? Number(tx.comisionEmpleado || 0)
-          : misLineas.reduce(
-              (s: number, d: any) => s + Number(d.comisionAplicada || 0),
-              0,
-            );
+          : misLineas.reduce((s, d) => s + Number(d.comisionAplicada || 0), 0);
 
       const empleadosDistintosEnTx = new Set(
         (tx.detalles || [])
-          .map((d: any) => d.empleadoId || tx.cita?.empleadoId)
+          .map((d) => d.empleadoId || tx.cita?.empleadoId)
           .filter(Boolean),
       );
       const totalPropinaTx = Number(tx.propinaEmpleado || 0);
@@ -559,8 +553,8 @@ export class ReportesService {
 
       const citasEnEstaTx = new Set(
         misLineas
-          .filter((d: any) => d.tipoItem === 'servicio')
-          .map((d: any) => d.citaId || tx.citaId)
+          .filter((d) => d.tipoItem === 'servicio')
+          .map((d) => d.citaId || tx.citaId)
           .filter(Boolean),
       );
       totalCitas += citasEnEstaTx.size || (esLegacySinDetalles ? 1 : 0);

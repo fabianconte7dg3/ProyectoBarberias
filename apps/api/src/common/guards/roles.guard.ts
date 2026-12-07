@@ -7,6 +7,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY, Rol } from '../decorators/roles.decorator';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import type { OptionalAuthRequest } from '../types/authenticated-request.type';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -33,9 +34,9 @@ export class RolesGuard implements CanActivate {
       );
     }
 
-    const { user } = context.switchToHttp().getRequest();
+    const { user } = context.switchToHttp().getRequest<OptionalAuthRequest>();
 
-    if (!user || !user.rol) {
+    if (!user || !user.rol || user.rol === 'superadmin') {
       throw new ForbiddenException('No tienes permisos suficientes.');
     }
 

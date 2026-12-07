@@ -18,8 +18,13 @@ import {
   barberias,
   inasistencias,
 } from '../database/schema';
-import { TenantContext } from '../database/tenant/tenant-context';
+import {
+  TenantContext,
+  type TenantDb,
+} from '../database/tenant/tenant-context';
 import { runInTenantScope } from '../database/tenant/tenant.utils';
+import type { AuthUser } from '../common/types/authenticated-request.type';
+import { getPgErrorCode } from '../common/utils/pg-error.util';
 import { CreateCitaDto } from './dto/create-cita.dto';
 import { CreateCitasGrupalesDto } from './dto/create-citas-grupales.dto';
 import { BloquearTurnoDto } from './dto/bloquear-turno.dto';
@@ -60,13 +65,17 @@ const CITA_PUBLIC_SELECT = {
   createdAt: citas.createdAt,
 } as const;
 
-function omitirTokensCita<T extends Record<string, any>>(
+function omitirTokensCita<T extends object>(
   cita: T,
 ): Omit<T, 'tokenCliente' | 'tokenExpiraEn'> {
   if (!cita) return cita;
-  const publica = { ...cita };
-  delete publica.tokenCliente;
-  delete publica.tokenExpiraEn;
+  const {
+    tokenCliente: _tokenCliente,
+    tokenExpiraEn: _tokenExpiraEn,
+    ...publica
+  } = cita as T & { tokenCliente?: unknown; tokenExpiraEn?: unknown };
+  void _tokenCliente;
+  void _tokenExpiraEn;
   return publica;
 }
 
@@ -136,7 +145,7 @@ export class CitasService {
   }
 
   private async validarClienteDelTenant(
-    db: any,
+    db: TenantDb,
     tenantId: string,
     clienteId?: string,
   ): Promise<{ id: string; bloqueado: boolean } | null> {
@@ -153,7 +162,7 @@ export class CitasService {
   }
 
   private async validarPacienteDelTenant(
-    db: any,
+    db: TenantDb,
     tenantId: string,
     pacienteId?: string,
   ) {
@@ -177,7 +186,7 @@ export class CitasService {
    * duracionMinutos de sus servicios (ver Plan_Multi_Industria_Fase4_CombosGruposTemplates.md §2).
    */
   private async resolverDuracionMinutos(
-    db: any,
+    db: TenantDb,
     tenantId: string,
     data: Pick<CreateCitaDto, 'servicioId' | 'comboId'>,
   ): Promise<number> {
@@ -191,7 +200,7 @@ export class CitasService {
       const combo = await this.combosService.findOne(data.comboId);
       if (combo.duracionAjustadaMinutos) return combo.duracionAjustadaMinutos;
       return combo.servicios.reduce(
-        (total: number, cs: any) => total + cs.servicio.duracionMinutos,
+        (total: number, cs) => total + cs.servicio.duracionMinutos,
         0,
       );
     }
@@ -221,7 +230,7 @@ export class CitasService {
    * final contra condiciones de carrera (ver catch de 23P01 en crearCita).
    */
   private async resolverEmpleadoId(
-    db: any,
+    db: TenantDb,
     tenantId: string,
     empleadoId: string | undefined,
     inicio: Date,
@@ -287,7 +296,7 @@ export class CitasService {
    * ver Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §2 y §6).
    */
   private async resolverConfigTenant(
-    db: any,
+    db: TenantDb,
     tenantId: string,
   ): Promise<{ horasAntesConfirmacion: number; industria: string }> {
     const [tenant] = await db
@@ -332,7 +341,7 @@ export class CitasService {
    * Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §3 y §4).
    */
   private async validarReglasAntiAbusoPublicas(
-    db: any,
+    db: TenantDb,
     clienteId?: string,
     clientePreloaded?: { id: string; bloqueado: boolean } | null,
   ) {
@@ -431,7 +440,9 @@ export class CitasService {
     db.delete(bloqueosTemporales)
       .where(lte(bloqueosTemporales.expiraEn, new Date()))
       .execute()
-      .catch((err: any) => console.error('Error en cleanup de bloqueos:', err));
+      .catch((err: unknown) =>
+        console.error('Error en cleanup de bloqueos:', err),
+      );
 
     // 3. Insertar la cita
     try {
@@ -472,8 +483,8 @@ export class CitasService {
       );
 
       return { cita: omitirTokensCita(nuevaCita), isExisting: false };
-    } catch (error: any) {
-      const code = error.code || error.cause?.code;
+    } catch (error: unknown) {
+      const code = getPgErrorCode(error);
 
       // Concurrencia: si choca con EXCLUDE constraint (btree_gist)
       if (code === '23P01') {
@@ -595,7 +606,9 @@ export class CitasService {
     db.delete(bloqueosTemporales)
       .where(lte(bloqueosTemporales.expiraEn, new Date()))
       .execute()
-      .catch((err: any) => console.error('Error en cleanup de bloqueos:', err));
+      .catch((err: unknown) =>
+        console.error('Error en cleanup de bloqueos:', err),
+      );
 
     const idempotencyKeys = data.citas.map(
       (_, i) => `${idempotencyKeyBase}_${i}`,
@@ -606,7 +619,7 @@ export class CitasService {
       'tokenCliente' | 'tokenExpiraEn'
     >[];
     try {
-      nuevasCitas = await db.transaction(async (tx: any) => {
+      nuevasCitas = await db.transaction(async (tx) => {
         const resultados: Omit<
           typeof citas.$inferSelect,
           'tokenCliente' | 'tokenExpiraEn'
@@ -655,8 +668,8 @@ export class CitasService {
         }
         return resultados;
       });
-    } catch (error: any) {
-      const code = error.code || error.cause?.code;
+    } catch (error: unknown) {
+      const code = getPgErrorCode(error);
 
       if (code === '23P01') {
         throw new ConflictException(
@@ -721,17 +734,17 @@ export class CitasService {
 
     let tenantId: string | undefined;
     if (tenantSlug) {
-      const tenantResult = await this.db.execute(
+      const tenantResult = await this.db.execute<{ id: string }>(
         sql`SELECT id FROM auth_get_tenant_by_slug(${tenantSlug})`,
       );
-      tenantId = tenantResult.rows[0]?.id as string | undefined;
+      tenantId = tenantResult.rows[0]?.id;
       if (!tenantId) throw new NotFoundException('Negocio no encontrado');
     } else {
       // Es public, usamos SECURITY DEFINER para buscar el tenant del empleado
-      const result = await this.db.execute(
+      const result = await this.db.execute<{ tenant_id: string | null }>(
         sql`SELECT get_tenant_for_usuario(${data.empleadoId}) as tenant_id`,
       );
-      tenantId = result.rows[0]?.tenant_id as string | undefined;
+      tenantId = result.rows[0]?.tenant_id ?? undefined;
       if (!tenantId)
         throw new NotFoundException('Empleado no encontrado o inactivo');
     }
@@ -758,7 +771,7 @@ export class CitasService {
       tx.delete(bloqueosTemporales)
         .where(lte(bloqueosTemporales.expiraEn, new Date()))
         .execute()
-        .catch((err: any) =>
+        .catch((err: unknown) =>
           console.error('Error en cleanup de bloqueos:', err),
         );
 
@@ -779,8 +792,8 @@ export class CitasService {
 
         this.emitirAgendaActualizada(tenantId, data.empleadoId, inicio);
         return bloqueo;
-      } catch (error: any) {
-        const code = error.code || error.cause?.code;
+      } catch (error: unknown) {
+        const code = getPgErrorCode(error);
         if (code === '23P01') {
           throw new ConflictException(
             'Ese horario ya no está disponible para bloqueo.',
@@ -799,7 +812,7 @@ export class CitasService {
     fechaStr,
     empleadoId,
   }: {
-    user: any;
+    user: Pick<AuthUser, 'userId' | 'rol'> & { tenantId?: string };
     fechaStr?: string;
     empleadoId?: string;
   }) {
@@ -861,7 +874,7 @@ export class CitasService {
   async cambiarEstado(
     citaId: string,
     nuevoEstado: typeof citas.$inferInsert.estado,
-    user?: any,
+    user?: Pick<AuthUser, 'userId' | 'rol'> & { tenantId?: string },
   ) {
     const db = TenantContext.getDb();
 
@@ -879,7 +892,7 @@ export class CitasService {
       }
     }
 
-    return await db.transaction(async (tx: any) => {
+    return await db.transaction(async (tx) => {
       // Usar transaction instance directamente, NO tx.query.citas (tipado más seguro)
       const [cita] = await tx
         .update(citas)
@@ -937,10 +950,10 @@ export class CitasService {
    * una cita ya confirmada simplemente la devuelve sin error.
    */
   async confirmarCita(citaId: string, token: string) {
-    const result = await this.db.execute(
+    const result = await this.db.execute<{ tenant_id: string | null }>(
       sql`SELECT get_tenant_for_cita(${citaId}) as tenant_id`,
     );
-    const tenantId = result.rows[0]?.tenant_id as string | undefined;
+    const tenantId = result.rows[0]?.tenant_id;
     if (!tenantId) throw new NotFoundException('Cita no encontrada');
 
     return runInTenantScope(this.db, tenantId, async (tx) => {
@@ -984,7 +997,10 @@ export class CitasService {
   /**
    * Cancela una cita dentro del tenant de la sesión actual sin aplicar strike.
    */
-  async cancelarPorCliente(citaId: string, user?: any) {
+  async cancelarPorCliente(
+    citaId: string,
+    user?: Pick<AuthUser, 'userId' | 'rol'> & { tenantId?: string },
+  ) {
     return this.cambiarEstado(citaId, 'cancelada', user);
   }
 }

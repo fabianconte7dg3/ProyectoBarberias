@@ -1,6 +1,16 @@
 import { IYappyInitResponse, IYappyPort } from './yappy.port';
 import { InternalServerErrorException } from '@nestjs/common';
 
+function readStringProp(obj: unknown, key: string): string {
+  if (obj && typeof obj === 'object') {
+    const val = (obj as Record<string, unknown>)[key];
+    if (typeof val === 'string') {
+      return val;
+    }
+  }
+  return '';
+}
+
 export class YappyComercialAdapter implements IYappyPort {
   private readonly baseUrl = 'https://api.bgeneral.com/v1'; // Ajustar según documentación oficial/sandbox
 
@@ -45,8 +55,8 @@ export class YappyComercialAdapter implements IYappyPort {
         throw new Error('Fallo validando merchant con Yappy');
       }
 
-      const validateData = await validateResponse.json();
-      const accessToken = validateData.token;
+      const validateData: unknown = await validateResponse.json();
+      const accessToken = readStringProp(validateData, 'token');
 
       // 2. Crear la orden de pago (payment-wc)
       const ipnUrl = `${this.domain}/api/yappy/ipn`; // Endpoint de retorno/webhook
@@ -71,14 +81,14 @@ export class YappyComercialAdapter implements IYappyPort {
         throw new Error('Fallo creando payment session con Yappy');
       }
 
-      const paymentData = await paymentResponse.json();
+      const paymentData: unknown = await paymentResponse.json();
 
       return {
         modo: 'comercial',
         orderId,
-        transactionId: paymentData.transactionId,
-        token: paymentData.token,
-        documentName: paymentData.documentName,
+        transactionId: readStringProp(paymentData, 'transactionId'),
+        token: readStringProp(paymentData, 'token'),
+        documentName: readStringProp(paymentData, 'documentName'),
       };
     } catch (err) {
       console.error('Error en Yappy Comercial API:', err);

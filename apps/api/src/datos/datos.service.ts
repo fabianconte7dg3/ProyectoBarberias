@@ -7,6 +7,7 @@ import {
   formatFechaHoraPanama,
   rangoFechasReportePanama,
 } from '../common/utils/panama-time.util';
+import { getErrorMessage } from '../common/utils/pg-error.util';
 
 export interface ReporteImportacion {
   totalFilas: number;
@@ -115,13 +116,14 @@ export class DatosService {
           });
           reporte.creados++;
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         reporte.rechazados++;
         reporte.errores.push({
           fila: numFila,
           identificador: telefonoWhatsapp,
           motivo:
-            err.message || 'Error al procesar la fila en la base de datos.',
+            getErrorMessage(err) ||
+            'Error al procesar la fila en la base de datos.',
         });
       }
     }
@@ -227,12 +229,12 @@ export class DatosService {
           });
           reporte.creados++;
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         reporte.rechazados++;
         reporte.errores.push({
           fila: numFila,
           identificador: nombreRaw,
-          motivo: err.message || 'Error guardando producto.',
+          motivo: getErrorMessage(err) || 'Error guardando producto.',
         });
       }
     }
@@ -292,7 +294,7 @@ export class DatosService {
       const nombresEmpleados = Array.from(
         new Set(
           (tx.detalles || [])
-            .map((d: any) => d.empleado?.nombreCompleto)
+            .map((d) => d.empleado?.nombreCompleto)
             .filter(Boolean),
         ),
       );

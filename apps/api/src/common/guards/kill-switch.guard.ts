@@ -11,6 +11,7 @@ import * as schema from '../../database/schema';
 import { eq, sql } from 'drizzle-orm';
 import { runInTenantScope } from '../../database/tenant/tenant.utils';
 import { TenantContext } from '../../database/tenant/tenant-context';
+import type { OptionalAuthRequest } from '../types/authenticated-request.type';
 
 @Injectable()
 export class KillSwitchGuard implements CanActivate {
@@ -19,7 +20,7 @@ export class KillSwitchGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest();
+    const request = context.switchToHttp().getRequest<OptionalAuthRequest>();
     const method = request.method;
 
     // Solo bloqueamos métodos de mutación
@@ -28,12 +29,17 @@ export class KillSwitchGuard implements CanActivate {
     }
 
     // Excluir el endpoint que desactiva el kill switch!
-    const route = request.route?.path;
+    const routePath = (request.route as { path?: unknown } | undefined)?.path;
+    const route = typeof routePath === 'string' ? routePath : undefined;
     if (route && route.includes('/configuracion/kill-switch')) {
       return true;
     }
 
-    let tenantId = request.user?.tenantId || request.params?.tenantId;
+    let tenantId =
+      request.user?.tenantId ||
+      (typeof request.params?.tenantId === 'string'
+        ? request.params.tenantId
+        : undefined);
 
     // Endpoints públicos (@Public(), ej. /citas/publica, /clientes/publico) no traen
     // request.user ni un :tenantId de ruta — resuelven el tenant por slug en el header
@@ -42,12 +48,13 @@ export class KillSwitchGuard implements CanActivate {
     // Web pese a estar documentado en matriz-permisos-y-bloqueos.md §2 — gap real
     // encontrado y corregido en la Fase 2.4.
     if (!tenantId) {
-      const tenantSlug = request.headers?.['x-tenant-slug'];
+      const rawSlug = request.headers?.['x-tenant-slug'];
+      const tenantSlug = typeof rawSlug === 'string' ? rawSlug : undefined;
       if (tenantSlug) {
-        const slugResult = await this.db.execute(
+        const slugResult = await this.db.execute<{ id: string }>(
           sql`SELECT id FROM auth_get_tenant_by_slug(${tenantSlug})`,
         );
-        tenantId = slugResult.rows[0]?.id as string | undefined;
+        tenantId = slugResult.rows[0]?.id;
       }
     }
 
@@ -61,23 +68,28 @@ export class KillSwitchGuard implements CanActivate {
       return true; // No podemos verificar kill switch si no hay tenant válido (esto lo manejan otros guards/pipes)
     }
 
-    const [barberia] = await runInTenantScope(this.db, tenantId, async () => {
-      const txDb = TenantContext.getDb();
-      const currentTenantRes = await txDb.execute(
-        sql`SELECT current_setting('app.current_tenant_id', true) as ct`,
-      );
-      console.log(
-        `[KillSwitchGuard] Inside runInTenantScope, app.current_tenant_id = ${currentTenantRes.rows[0].ct}`,
-      );
-      return await txDb
-        .select({
-          killSwitchActivo: schema.barberias.killSwitchActivo,
-          bloqueadoPorPlataforma: schema.barberias.bloqueadoPorPlataforma,
-        })
-        .from(schema.barberias)
-        .where(eq(schema.barberias.id, tenantId))
-        .limit(1);
-    });
+    const validTenantId = tenantId;
+    const [barberia] = await runInTenantScope(
+      this.db,
+      validTenantId,
+      async () => {
+        const txDb = TenantContext.getDb();
+        const currentTenantRes = await txDb.execute<{ ct: string | null }>(
+          sql`SELECT current_setting('app.current_tenant_id', true) as ct`,
+        );
+        console.log(
+          `[KillSwitchGuard] Inside runInTenantScope, app.current_tenant_id = ${currentTenantRes.rows[0]?.ct ?? ''}`,
+        );
+        return await txDb
+          .select({
+            killSwitchActivo: schema.barberias.killSwitchActivo,
+            bloqueadoPorPlataforma: schema.barberias.bloqueadoPorPlataforma,
+          })
+          .from(schema.barberias)
+          .where(eq(schema.barberias.id, validTenantId))
+          .limit(1);
+      },
+    );
 
     console.log(
       `[KillSwitchGuard] barberia killSwitchActivo: ${barberia?.killSwitchActivo}, bloqueadoPorPlataforma: ${barberia?.bloqueadoPorPlataforma}`,

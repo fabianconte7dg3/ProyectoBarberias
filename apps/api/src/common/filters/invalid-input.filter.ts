@@ -5,6 +5,7 @@ import {
   HttpException,
   Logger,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { BaseExceptionFilter } from '@nestjs/core';
 
 function walkErrorChain(error: unknown, maxDepth = 6): unknown[] {
@@ -106,8 +107,8 @@ export class InvalidInputExceptionFilter extends BaseExceptionFilter {
     if (classified) {
       const req =
         typeof host.switchToHttp === 'function'
-          ? host.switchToHttp().getRequest()
-          : host.getArgByIndex(0);
+          ? host.switchToHttp().getRequest<Request>()
+          : host.getArgByIndex<Request | undefined>(0);
       const rawPath = req?.path ?? req?.originalUrl ?? req?.url ?? '';
       const ruta = rawPath.split('?')[0] || 'desconocida';
       const metodo = req?.method ? `${req.method} ` : '';

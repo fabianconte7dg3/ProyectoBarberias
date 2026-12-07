@@ -8,6 +8,7 @@ import * as schema from '../database/schema';
 import { eq, and, or, ilike, desc } from 'drizzle-orm';
 import { CreateClienteDto } from './dto/create-cliente.dto';
 import { UpdateClienteDto } from './dto/update-cliente.dto';
+import { getPgErrorCode } from '../common/utils/pg-error.util';
 
 const CITA_HISTORIAL_COLUMNS = {
   id: true,
@@ -42,7 +43,7 @@ export class ClientesService {
       // solo se revierte este punto, no la transacción externa — así el caller
       // (ver ClientesController.createPublico) puede seguir consultando en la
       // misma tx para buscar el cliente existente en vez de heredar una tx abortada.
-      const [nuevoCliente] = await db.transaction((tx: any) => {
+      const [nuevoCliente] = await db.transaction((tx) => {
         return tx
           .insert(schema.clientes)
           .values({
@@ -55,8 +56,8 @@ export class ClientesService {
       });
 
       return nuevoCliente;
-    } catch (error: any) {
-      if (error.code === '23505' || error.cause?.code === '23505') {
+    } catch (error: unknown) {
+      if (getPgErrorCode(error) === '23505') {
         throw new ConflictException(
           `Ya existe un cliente con el teléfono ${dto.telefonoWhatsapp}.`,
         );
@@ -84,7 +85,7 @@ export class ClientesService {
     try {
       const nuevo = await this.create(dto);
       return { id: nuevo.id };
-    } catch (error: any) {
+    } catch (error: unknown) {
       if (error instanceof ConflictException) {
         const concurrente = await this.findIdByTelefonoExacto(
           dto.telefonoWhatsapp,
@@ -163,10 +164,17 @@ export class ClientesService {
       },
     });
 
-    return historial.map((item: any) => {
-      const cita = { ...item };
-      delete cita.tokenCliente;
-      delete cita.tokenExpiraEn;
+    return historial.map((item) => {
+      const {
+        tokenCliente: _tokenCliente,
+        tokenExpiraEn: _tokenExpiraEn,
+        ...cita
+      } = item as typeof item & {
+        tokenCliente?: unknown;
+        tokenExpiraEn?: unknown;
+      };
+      void _tokenCliente;
+      void _tokenExpiraEn;
       return cita;
     });
   }

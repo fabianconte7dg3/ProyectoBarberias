@@ -5,19 +5,27 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
-import { TenantContext } from '../database/tenant/tenant-context';
+import {
+  TenantContext,
+  type TenantDb,
+} from '../database/tenant/tenant-context';
 import {
   citas,
   transacciones,
   usuarios,
   detallesTransaccion,
+  servicios,
+  combos,
+  comboServicios,
 } from '../database/schema';
 import { eq, and, inArray, desc } from 'drizzle-orm';
 import { CobrarCitaDto } from './dto/cobrar-cita.dto';
 import { YappyService } from '../yappy/yappy.service';
+import type { IYappyInitResponse } from '../yappy/adapters/yappy.port';
 import { DgiService } from '../dgi/dgi.service';
 import { ProductosService } from '../productos/productos.service';
 import * as crypto from 'crypto';
+import type { RequestUser } from '../common/types/authenticated-request.type';
 
 type LineaDetalle = {
   tipoItem: 'servicio' | 'producto';
@@ -29,6 +37,33 @@ type LineaDetalle = {
   precioUnitario: number;
   subtotal: number;
   comisionAplicada: number;
+};
+
+type EmpleadoCobro = {
+  id: string;
+  nombreCompleto: string;
+  porcentajeComision: string | null;
+  porcentajeComisionProducto: string | null;
+};
+
+type CitaParaCobro = typeof citas.$inferSelect & {
+  empleado: EmpleadoCobro | null;
+  servicio: typeof servicios.$inferSelect | null;
+  combo:
+    | (typeof combos.$inferSelect & {
+        servicios: Array<
+          typeof comboServicios.$inferSelect & {
+            servicio: typeof servicios.$inferSelect;
+          }
+        >;
+      })
+    | null;
+};
+
+export type CobroResult = typeof transacciones.$inferSelect & {
+  idempotent?: boolean;
+  yappyData?: IYappyInitResponse | null;
+  detalles: Array<typeof detallesTransaccion.$inferSelect> | LineaDetalle[];
 };
 
 const EMPLEADO_COBRO_COLUMNS = {
@@ -81,7 +116,10 @@ export class TransaccionesService {
    * una sola línea. citaId/empleadoId se etiquetan siempre, no solo en cobro grupal,
    * para poder deduplicar citas de combo y atribuir comisión en reportes.service.ts.
    */
-  private construirLineasDeCita(cita: any, empleado: any): LineaDetalle[] {
+  private construirLineasDeCita(
+    cita: CitaParaCobro,
+    empleado: EmpleadoCobro | null,
+  ): LineaDetalle[] {
     const pctServicio = Number(empleado?.porcentajeComision || 0);
 
     if (cita.comboId) {
@@ -94,7 +132,7 @@ export class TransaccionesService {
           'El combo de esta cita ya no existe o no tiene servicios configurados.',
         );
       }
-      return cita.combo.servicios.map((cs: any) => {
+      return cita.combo.servicios.map((cs) => {
         const precio = Number(cs.precioAsignado);
         return {
           tipoItem: 'servicio' as const,
@@ -136,7 +174,11 @@ export class TransaccionesService {
     }
   }
 
-  async cobrarCita(citaId: string | null, dto: CobrarCitaDto, user?: any) {
+  async cobrarCita(
+    citaId: string | null,
+    dto: CobrarCitaDto,
+    user?: RequestUser,
+  ): Promise<CobroResult> {
     this.validarMontosNoNegativos(dto);
 
     const db = TenantContext.getDb();
@@ -164,12 +206,12 @@ export class TransaccionesService {
       };
     }
 
-    let cita: any = null;
-    let empleado: any = null;
+    let cita: CitaParaCobro | null = null;
+    let empleado: EmpleadoCobro | null = null;
 
     // 2. Procesar Cita (si aplica)
     if (citaId) {
-      cita = await db.query.citas.findFirst({
+      const citaEncontrada = await db.query.citas.findFirst({
         where: and(eq(citas.id, citaId), eq(citas.tenantId, tenantId)),
         with: {
           empleado: { columns: EMPLEADO_COBRO_COLUMNS },
@@ -178,9 +220,11 @@ export class TransaccionesService {
         },
       });
 
-      if (!cita) {
+      if (!citaEncontrada) {
         throw new NotFoundException('Cita no encontrada');
       }
+
+      cita = citaEncontrada;
 
       if (user && user.rol === 'empleado' && cita.empleadoId !== user.userId) {
         throw new ForbiddenException(
@@ -241,9 +285,7 @@ export class TransaccionesService {
           db,
         );
 
-        const precioUnitario = Number(
-          prod.precio_venta || prod.precioVenta || 0,
-        );
+        const precioUnitario = Number(prod.precio_venta || 0);
         const subtotalProd = precioUnitario * item.cantidad;
         const pctComisionProd = Number(
           empleado?.porcentajeComisionProducto || 0,
@@ -313,7 +355,7 @@ export class TransaccionesService {
     );
 
     // 6. Procesar Pago Yappy o Actualizar Cita
-    let yappyData = null;
+    let yappyData: IYappyInitResponse | null = null;
     if (dto.metodoPago === 'yappy') {
       yappyData = await this.yappyService.initiatePayment(
         tenantId,
@@ -354,7 +396,11 @@ export class TransaccionesService {
    * No admite productosAdicionales en esta primera versión: mezclar venta de mostrador con
    * cobro grupal complica la atribución sin un caso de uso real que lo pida todavía.
    */
-  async cobrarGrupo(grupoReservaId: string, dto: CobrarCitaDto, user?: any) {
+  async cobrarGrupo(
+    grupoReservaId: string,
+    dto: CobrarCitaDto,
+    user?: RequestUser,
+  ): Promise<CobroResult> {
     this.validarMontosNoNegativos(dto);
 
     const db = TenantContext.getDb();
@@ -409,7 +455,7 @@ export class TransaccionesService {
       }
     }
 
-    const citaIds = citasDelGrupo.map((c: any) => c.id);
+    const citaIds = citasDelGrupo.map((c) => c.id);
     const txExistenteCita = await db.query.transacciones.findFirst({
       where: inArray(transacciones.citaId, citaIds),
     });
@@ -467,7 +513,7 @@ export class TransaccionesService {
       lineasDetalle,
     );
 
-    let yappyData = null;
+    let yappyData: IYappyInitResponse | null = null;
     if (dto.metodoPago === 'yappy') {
       yappyData = await this.yappyService.initiatePayment(
         tenantId,
@@ -501,7 +547,7 @@ export class TransaccionesService {
   }
 
   private async insertarDetalles(
-    db: any,
+    db: TenantDb,
     tenantId: string,
     transaccionId: string,
     lineas: LineaDetalle[],
