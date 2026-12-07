@@ -27,6 +27,7 @@ import {
   X,
 } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
+import { FotoMascotaEditor } from '@/components/pacientes/FotoMascotaEditor';
 import { mensajeDeError } from '@/lib/errores';
 import { tieneCarnetSalud } from '@/lib/industrias';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
@@ -670,6 +671,23 @@ function FichaPacienteContent() {
       </AdminPageHeader>
 
       <main className="flex-1 min-w-0 max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-5">
+        {/* Foto de la mascota */}
+        <Card variant="surface">
+          <CardContent className="p-4">
+            <FotoMascotaEditor
+              pacienteId={pacienteId}
+              nombre={paciente.nombre}
+              activo={paciente.activo}
+              tieneFoto={Boolean(paciente.tieneFoto)}
+              onCambio={(tieneFoto) =>
+                setFicha((prev) =>
+                  prev ? { ...prev, paciente: { ...prev.paciente, tieneFoto } } : prev,
+                )
+              }
+            />
+          </CardContent>
+        </Card>
+
         {/* Cabecera clínica compacta: último peso + dueño */}
         <Card variant="surface">
           <CardContent className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">

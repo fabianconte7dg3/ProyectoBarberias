@@ -9,6 +9,7 @@ export interface PacienteBusquedaItem {
   clienteNombre: string | null;
   clienteTelefono: string;
   ultimaVisita: string | null;
+  tieneFoto?: boolean;
 }
 
 export interface PacienteBusquedaResponse {
@@ -40,6 +41,7 @@ export interface PacienteFichaData {
   nombre: string;
   activo: boolean;
   tieneEnlaceCarnet: boolean;
+  tieneFoto?: boolean;
   especie: string | null;
   raza: string | null;
   alergias: string | null;
@@ -101,6 +103,7 @@ export interface CarnetPublicoResponse {
     color: string | null;
     fechaNacimiento: string | null;
     microchip: string | null;
+    tieneFoto?: boolean;
   };
   registros: CarnetPublicoRegistro[];
 }

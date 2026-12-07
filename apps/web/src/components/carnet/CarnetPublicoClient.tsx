@@ -13,7 +13,8 @@ import {
   Scale,
   Syringe,
 } from 'lucide-react';
-import { ApiError, fetchPublic } from '@/lib/api';
+import { API_URL, ApiError, fetchPublic } from '@/lib/api';
+import { PacienteAvatar } from '@/components/pacientes/PacienteAvatar';
 import { tieneCarnetSalud } from '@/lib/industrias';
 import { useTenant } from '@/lib/tenant-context';
 import {
@@ -264,9 +265,15 @@ export function CarnetPublicoClient({ tenantSlug, token }: CarnetPublicoClientPr
         <Card className="break-inside-avoid print:shadow-none">
           <CardHeader className="border-b border-border pb-3">
             <div className="flex items-center gap-2.5">
-              <div className="size-9 rounded-lg bg-primary-soft border border-primary-border text-primary flex items-center justify-center shrink-0">
-                <PawPrint className="size-5" aria-hidden="true" />
-              </div>
+              <PacienteAvatar
+                src={
+                  mascota.tieneFoto
+                    ? `${API_URL}/carnet/publico/${encodeURIComponent(tenantSlug)}/${encodeURIComponent(token)}/foto`
+                    : null
+                }
+                nombre={mascota.nombre}
+                size="md"
+              />
               <div className="min-w-0">
                 <CardTitle className="text-lg sm:text-xl">{mascota.nombre}</CardTitle>
                 {(mascota.especie || mascota.raza) && (

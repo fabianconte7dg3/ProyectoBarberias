@@ -1,5 +1,6 @@
 'use client';
 
+import { PacienteAvatarAuth } from '@/components/pacientes/PacienteAvatar';
 import React, { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { mensajeDeError } from '@/lib/errores';
@@ -251,7 +252,14 @@ export default function MiSillaPage() {
               </div>
 
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 space-y-0.5">
+                {mostrarCarnetSalud && enSilla.pacienteId && (
+                  <PacienteAvatarAuth
+                    pacienteId={enSilla.pacienteId}
+                    nombre={enSilla.pacienteNombre ?? undefined}
+                    size="md"
+                  />
+                )}
+                <div className="min-w-0 flex-1 space-y-0.5">
                   <h2 className="text-lg sm:text-xl font-semibold tracking-tight text-foreground truncate">
                     {enSilla.clienteNombre}
                   </h2>
@@ -373,6 +381,13 @@ export default function MiSillaPage() {
                       <span className="text-sm font-medium text-muted-foreground tabular w-12 shrink-0">
                         {format(new Date(cita.inicioEstimado), 'HH:mm')}
                       </span>
+                      {mostrarCarnetSalud && cita.pacienteId && (
+                        <PacienteAvatarAuth
+                          pacienteId={cita.pacienteId}
+                          nombre={cita.pacienteNombre ?? undefined}
+                          size="sm"
+                        />
+                      )}
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-foreground truncate">
                           {cita.clienteNombre}

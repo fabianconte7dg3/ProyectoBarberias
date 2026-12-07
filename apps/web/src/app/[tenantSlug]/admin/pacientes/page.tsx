@@ -1,5 +1,6 @@
 'use client';
 
+import { PacienteAvatarAuth } from '@/components/pacientes/PacienteAvatar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -330,6 +331,12 @@ function PacientesPageContent() {
                       variant="interactive"
                       className="p-4 flex items-center justify-between gap-3 min-h-[76px]"
                     >
+                      <PacienteAvatarAuth
+                        pacienteId={p.id}
+                        tieneFoto={Boolean(p.tieneFoto)}
+                        nombre={p.nombre}
+                        size="sm"
+                      />
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-base font-semibold text-foreground truncate">

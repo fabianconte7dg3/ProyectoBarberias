@@ -98,6 +98,37 @@ function shouldSkipClearOn401(normalizedEndpoint: string): boolean {
 const SUPER_ADMIN_PREFIX = '/super-admin';
 
 /**
+ * Aborta peticiones de negocio si otra pestaña reemplazó la sesión del panel
+ * (TENANT_MISMATCH). Compartida por fetchApi, fetchApiBlob y fetchApiForm.
+ */
+function assertSesionNegocio(normalizedEndpoint: string) {
+  const isSuperAdminEndpoint = normalizedEndpoint.startsWith(SUPER_ADMIN_PREFIX);
+  const isAuthEndpoint = normalizedEndpoint.startsWith('/auth/');
+  if (typeof window === 'undefined' || !activeAdminTenantSlug || isSuperAdminEndpoint || isAuthEndpoint) {
+    return;
+  }
+  const storedSlug = getStoredAdminTenantSlug();
+  if (storedSlug && storedSlug !== activeAdminTenantSlug) {
+    window.dispatchEvent(
+      new CustomEvent(TENANT_MISMATCH_EVENT, {
+        detail: { expected: activeAdminTenantSlug, actual: storedSlug },
+      }),
+    );
+    throw new ApiError('La sesión activa pertenece a otro negocio.', 401);
+  }
+}
+
+/**
+ * Interceptor global 401: solo limpia la sesión del contexto que expiró, y nunca
+ * en endpoints de login/activación donde 401 es un intento fallido.
+ */
+function manejar401(status: number, normalizedEndpoint: string) {
+  if (status !== 401 || shouldSkipClearOn401(normalizedEndpoint)) return;
+  if (normalizedEndpoint.startsWith(SUPER_ADMIN_PREFIX)) clearSuperAdminToken();
+  else clearTenantLocalSession();
+}
+
+/**
  * Wrapper de `fetch` preconfigurado para hacer peticiones autenticadas al backend.
  * - Soporta cookies httpOnly (credentials: 'include') — es la ÚNICA fuente de
  *   autenticación para rutas de tenant ([tenantSlug]/...).
@@ -112,24 +143,8 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
   const normalizedEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const url = `${API_URL}${normalizedEndpoint}`;
   const isSuperAdminEndpoint = normalizedEndpoint.startsWith(SUPER_ADMIN_PREFIX);
-  const isAuthEndpoint = normalizedEndpoint.startsWith('/auth/');
 
-  if (
-    typeof window !== 'undefined' &&
-    activeAdminTenantSlug &&
-    !isSuperAdminEndpoint &&
-    !isAuthEndpoint
-  ) {
-    const storedSlug = getStoredAdminTenantSlug();
-    if (storedSlug && storedSlug !== activeAdminTenantSlug) {
-      window.dispatchEvent(
-        new CustomEvent(TENANT_MISMATCH_EVENT, {
-          detail: { expected: activeAdminTenantSlug, actual: storedSlug },
-        }),
-      );
-      throw new ApiError('La sesión activa pertenece a otro negocio.', 401);
-    }
-  }
+  assertSesionNegocio(normalizedEndpoint);
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -155,15 +170,7 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
   });
 
   if (!response.ok) {
-    // Interceptor global 401: solo limpia la sesión correspondiente al contexto que
-    // expiró, y nunca en endpoints de login/activación donde 401 es intento fallido.
-    if (response.status === 401 && !shouldSkipClearOn401(normalizedEndpoint)) {
-      if (isSuperAdminEndpoint) {
-        clearSuperAdminToken();
-      } else {
-        clearTenantLocalSession();
-      }
-    }
+    manejar401(response.status, normalizedEndpoint);
 
     let errorMessage = 'Error en la petición';
     try {
@@ -181,6 +188,52 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
     clearSuperAdminToken();
   }
 
+  return response.json() as Promise<T>;
+}
+
+async function leerMensajeError(response: Response): Promise<string> {
+  try {
+    const data = (await response.json()) as { message?: string | string[] };
+    const msg = Array.isArray(data.message) ? data.message[0] : data.message;
+    return msg || 'Error en la petición';
+  } catch {
+    return 'Error en la petición';
+  }
+}
+
+/**
+ * Descarga un recurso binario autenticado (cookie httpOnly) como Blob.
+ * Un `<img src>` cross-origin (web :3000 / API :4000) no es una fuente fiable
+ * de autenticación, por eso se carga como blob. Devuelve null en 204 (sin recurso).
+ * Quien lo use debe liberar el object URL con URL.revokeObjectURL.
+ */
+export async function fetchApiBlob(endpoint: string): Promise<Blob | null> {
+  const normalized = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  assertSesionNegocio(normalized);
+  const response = await fetch(`${API_URL}${normalized}`, { credentials: 'include' });
+  manejar401(response.status, normalized);
+  if (response.status === 204) return null;
+  if (!response.ok) throw new ApiError(await leerMensajeError(response), response.status);
+  return response.blob();
+}
+
+/** Envía un FormData (multipart) autenticado; el navegador fija el boundary. */
+export async function fetchApiForm<T>(
+  endpoint: string,
+  body: FormData,
+  method: 'POST' | 'PUT' = 'PUT',
+): Promise<T> {
+  const normalized = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
+  assertSesionNegocio(normalized);
+  const response = await fetch(`${API_URL}${normalized}`, {
+    method,
+    body,
+    credentials: 'include',
+  });
+  if (!response.ok) {
+    manejar401(response.status, normalized);
+    throw new ApiError(await leerMensajeError(response), response.status);
+  }
   return response.json() as Promise<T>;
 }
 

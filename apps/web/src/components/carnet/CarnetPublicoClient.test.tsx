@@ -109,6 +109,40 @@ describe('CarnetPublicoClient y metadata pública', () => {
     expect(printMock).toHaveBeenCalledTimes(1);
   });
 
+  it('muestra la foto de la mascota con la URL pública cuando tieneFoto es true y huella si no', async () => {
+    const base = {
+      negocio: { nombre: 'Vet Patitas', telefono: null },
+      registros: [],
+    };
+    const mascota = {
+      nombre: 'Luna',
+      especie: null,
+      raza: null,
+      sexo: null,
+      color: null,
+      fechaNacimiento: null,
+      microchip: null,
+    };
+    mockedFetchPublic.mockResolvedValueOnce({ ...base, mascota: { ...mascota, tieneFoto: true } });
+    const { unmount } = render(
+      <TenantProvider tenant={tenantVet}>
+        <CarnetPublicoClient tenantSlug="vet-patitas" token="tok_valido_123" />
+      </TenantProvider>,
+    );
+    const img = await screen.findByRole('img', { name: 'Foto de Luna' });
+    expect(img.getAttribute('src')).toMatch(/\/carnet\/publico\/vet-patitas\/tok_valido_123\/foto$/);
+    unmount();
+
+    mockedFetchPublic.mockResolvedValueOnce({ ...base, mascota: { ...mascota, tieneFoto: false } });
+    render(
+      <TenantProvider tenant={tenantVet}>
+        <CarnetPublicoClient tenantSlug="vet-patitas" token="tok_valido_123" />
+      </TenantProvider>,
+    );
+    expect(await screen.findByRole('heading', { name: 'Luna' })).toBeTruthy();
+    expect(screen.queryByRole('img', { name: 'Foto de Luna' })).toBeNull();
+  });
+
   it('muestra mensaje amable si el enlace no sirve (404)', async () => {
     mockedFetchPublic.mockRejectedValueOnce(new ApiError('Carnet no encontrado.', 404));
 
