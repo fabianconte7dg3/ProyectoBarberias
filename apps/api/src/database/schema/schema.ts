@@ -12,6 +12,7 @@ import {
   date,
   time,
   unique,
+  uniqueIndex,
   index,
 } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
@@ -405,21 +406,30 @@ export const clientes = pgTable(
 // Ver docs/02-arquitectura-y-db/Plan_Multi_Industria_Fase3_DatosPorVertical.md.
 // Barbería/salón no usan esta tabla: el cliente sigue siendo el sujeto, sin cambios.
 
-export const pacientes = pgTable('pacientes', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  tenantId: uuid('tenant_id')
-    .notNull()
-    .references(() => barberias.id, { onDelete: 'cascade' }),
-  clienteId: uuid('cliente_id')
-    .notNull()
-    .references(() => clientes.id, { onDelete: 'cascade' }),
-  nombre: varchar('nombre', { length: 255 }).notNull(),
-  camposPersonalizados: jsonb('campos_personalizados').notNull().default({}),
-  activo: boolean('activo').notNull().default(true),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const pacientes = pgTable(
+  'pacientes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => barberias.id, { onDelete: 'cascade' }),
+    clienteId: uuid('cliente_id')
+      .notNull()
+      .references(() => clientes.id, { onDelete: 'cascade' }),
+    nombre: varchar('nombre', { length: 255 }).notNull(),
+    camposPersonalizados: jsonb('campos_personalizados').notNull().default({}),
+    carnetToken: varchar('carnet_token', { length: 64 }),
+    activo: boolean('activo').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    idxPacientesCarnetToken: uniqueIndex('idx_pacientes_carnet_token').on(
+      table.carnetToken,
+    ),
+  }),
+);
 
 // ============================================================================
 // TABLA 5: citas (núcleo operativo)
@@ -513,6 +523,50 @@ export const notasClinicas = pgTable('notas_clinicas', {
     .notNull()
     .defaultNow(),
 });
+
+// ============================================================================
+// TABLA 5.5b: registros_salud (carnet de salud veterinario — vacunas, desparasitación, controles)
+// ============================================================================
+
+export const registrosSalud = pgTable(
+  'registros_salud',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => barberias.id, { onDelete: 'cascade' }),
+    pacienteId: uuid('paciente_id')
+      .notNull()
+      .references(() => pacientes.id, { onDelete: 'cascade' }),
+    tipo: varchar('tipo', { length: 20 }).notNull(),
+    fecha: date('fecha').notNull(),
+    nombre: varchar('nombre', { length: 150 }),
+    lote: varchar('lote', { length: 60 }),
+    fechaCaducidad: date('fecha_caducidad'),
+    pesoLb: decimal('peso_lb', { precision: 6, scale: 2 }),
+    temperaturaC: decimal('temperatura_c', { precision: 4, scale: 1 }),
+    proximaDosis: date('proxima_dosis'),
+    notas: varchar('notas', { length: 1000 }),
+    externo: boolean('externo').notNull().default(false),
+    empleadoId: uuid('empleado_id')
+      .notNull()
+      .references(() => usuarios.id),
+    avisoEnviadoAt: timestamp('aviso_enviado_at', { withTimezone: true }),
+    anuladoAt: timestamp('anulado_at', { withTimezone: true }),
+    anuladoPor: uuid('anulado_por').references(() => usuarios.id),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    idxRegistrosSaludTenantPaciente: index(
+      'idx_registros_salud_tenant_paciente',
+    ).on(table.tenantId, table.pacienteId),
+    idxRegistrosSaludTenantProxima: index(
+      'idx_registros_salud_tenant_proxima',
+    ).on(table.tenantId, table.proximaDosis),
+  }),
+);
 
 // ============================================================================
 // TABLA 5.6: inasistencias (historial con fechas — Fase 2.3, ver
@@ -848,6 +902,7 @@ export const pacientesRelations = relations(pacientes, ({ one, many }) => ({
   }),
   citas: many(citas),
   notasClinicas: many(notasClinicas),
+  registrosSalud: many(registrosSalud),
 }));
 
 export const citasRelations = relations(citas, ({ one }) => ({
@@ -913,6 +968,25 @@ export const notasClinicasRelations = relations(notasClinicas, ({ one }) => ({
   }),
   empleado: one(usuarios, {
     fields: [notasClinicas.empleadoId],
+    references: [usuarios.id],
+  }),
+}));
+
+export const registrosSaludRelations = relations(registrosSalud, ({ one }) => ({
+  barberia: one(barberias, {
+    fields: [registrosSalud.tenantId],
+    references: [barberias.id],
+  }),
+  paciente: one(pacientes, {
+    fields: [registrosSalud.pacienteId],
+    references: [pacientes.id],
+  }),
+  empleado: one(usuarios, {
+    fields: [registrosSalud.empleadoId],
+    references: [usuarios.id],
+  }),
+  anulador: one(usuarios, {
+    fields: [registrosSalud.anuladoPor],
     references: [usuarios.id],
   }),
 }));

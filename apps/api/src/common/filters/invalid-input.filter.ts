@@ -65,6 +65,14 @@ export function classifyInvalidInputException(
           mapped: new BadRequestException('Fecha u hora fuera de rango.'),
         };
       }
+      if (code === '22021') {
+        return {
+          code,
+          mapped: new BadRequestException(
+            'El texto contiene caracteres no válidos.',
+          ),
+        };
+      }
       if (code === '22000' && /range/i.test(message)) {
         return {
           code,

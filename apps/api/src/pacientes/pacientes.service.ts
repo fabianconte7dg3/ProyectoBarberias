@@ -1,9 +1,92 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import * as crypto from 'crypto';
+import { and, asc, desc, eq, or, sql } from 'drizzle-orm';
 import { TenantContext } from '../database/tenant/tenant-context';
 import * as schema from '../database/schema';
-import { eq, and, desc } from 'drizzle-orm';
+import { formatFechaPanama } from '../common/utils/panama-time.util';
+import {
+  esFechaCalendarioValida,
+  extraerCampoTexto,
+  FICHA_CAMPOS_CLAVES,
+  formatearRegistroSalud,
+  validarIndustriaVeterinaria,
+  type RegistroSaludItem,
+} from '../registros-salud/carnet-salud.utils';
 import { CreatePacienteDto } from './dto/create-paciente.dto';
 import { UpdatePacienteDto } from './dto/update-paciente.dto';
+import { BuscarPacientesDto } from './dto/buscar-pacientes.dto';
+import { UpdateFichaPacienteDto } from './dto/update-ficha-paciente.dto';
+
+const FECHA_NACIMIENTO_MINIMA = '1900-01-01';
+
+const PACIENTE_PUBLIC_COLUMNS = {
+  id: true,
+  tenantId: true,
+  clienteId: true,
+  nombre: true,
+  camposPersonalizados: true,
+  activo: true,
+  createdAt: true,
+} as const;
+
+const PACIENTE_RETURNING_COLUMNS = {
+  id: schema.pacientes.id,
+  tenantId: schema.pacientes.tenantId,
+  clienteId: schema.pacientes.clienteId,
+  nombre: schema.pacientes.nombre,
+  camposPersonalizados: schema.pacientes.camposPersonalizados,
+  activo: schema.pacientes.activo,
+  createdAt: schema.pacientes.createdAt,
+};
+
+function omitCarnetToken<T extends Record<string, unknown>>(
+  row: T,
+): Omit<T, 'carnetToken'> {
+  const { carnetToken: _carnetToken, ...rest } = row as T & {
+    carnetToken?: unknown;
+  };
+  void _carnetToken;
+  return rest;
+}
+
+export interface PacienteBusquedaItem {
+  id: string;
+  nombre: string;
+  especie: string | null;
+  raza: string | null;
+  clienteId: string;
+  clienteNombre: string | null;
+  clienteTelefono: string;
+  ultimaVisita: string | null;
+}
+
+export interface PacienteFichaResponse {
+  paciente: {
+    id: string;
+    nombre: string;
+    activo: boolean;
+    tieneEnlaceCarnet: boolean;
+    especie: string | null;
+    raza: string | null;
+    alergias: string | null;
+    sexo: string | null;
+    color: string | null;
+    fecha_nacimiento: string | null;
+    microchip: string | null;
+    habitat: string | null;
+    observaciones: string | null;
+  };
+  cliente: {
+    id: string;
+    nombre: string | null;
+    telefono: string;
+  };
+  registros: RegistroSaludItem[];
+}
 
 @Injectable()
 export class PacientesService {
@@ -33,24 +116,27 @@ export class PacientesService {
         nombre: dto.nombre,
         camposPersonalizados: dto.camposPersonalizados ?? {},
       })
-      .returning();
+      .returning(PACIENTE_RETURNING_COLUMNS);
 
-    return nuevoPaciente;
+    return omitCarnetToken(nuevoPaciente);
   }
 
   async findAllByCliente(clienteId: string) {
     const db = TenantContext.getDb();
 
-    return await db.query.pacientes.findMany({
+    const rows = await db.query.pacientes.findMany({
       where: and(
         eq(schema.pacientes.clienteId, clienteId),
         eq(schema.pacientes.activo, true),
       ),
+      columns: PACIENTE_PUBLIC_COLUMNS,
       orderBy: [desc(schema.pacientes.createdAt)],
     });
+
+    return rows.map((row) => omitCarnetToken(row));
   }
 
-  async findOne(id: string) {
+  private async findOneInternal(id: string) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
     const paciente = await db.query.pacientes.findFirst({
@@ -67,10 +153,29 @@ export class PacientesService {
     return paciente;
   }
 
+  async findOne(id: string) {
+    const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
+    const paciente = await db.query.pacientes.findFirst({
+      where: and(
+        eq(schema.pacientes.id, id),
+        eq(schema.pacientes.tenantId, tenantId),
+      ),
+      columns: PACIENTE_PUBLIC_COLUMNS,
+    });
+
+    if (!paciente) {
+      throw new NotFoundException(`Paciente con ID ${id} no encontrado.`);
+    }
+
+    return omitCarnetToken(paciente);
+  }
+
   async update(id: string, dto: UpdatePacienteDto) {
     const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
 
-    await this.findOne(id);
+    await this.findOneInternal(id);
 
     const [pacienteActualizado] = await db
       .update(schema.pacientes)
@@ -81,9 +186,339 @@ export class PacientesService {
         }),
         ...(dto.activo !== undefined && { activo: dto.activo }),
       })
-      .where(eq(schema.pacientes.id, id))
-      .returning();
+      .where(
+        and(
+          eq(schema.pacientes.id, id),
+          eq(schema.pacientes.tenantId, tenantId),
+        ),
+      )
+      .returning(PACIENTE_RETURNING_COLUMNS);
 
-    return pacienteActualizado;
+    return omitCarnetToken(pacienteActualizado);
+  }
+
+  async buscarVeterinaria(
+    query: BuscarPacientesDto,
+  ): Promise<{ total: number; items: PacienteBusquedaItem[] }> {
+    const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
+    await validarIndustriaVeterinaria(db, tenantId);
+
+    const limite = query.limite ?? 25;
+    const desde = query.desde ?? 0;
+    const qTrimmed = query.q?.trim() ?? '';
+
+    const condiciones = [
+      eq(schema.pacientes.tenantId, tenantId),
+      eq(schema.pacientes.activo, true),
+    ];
+
+    if (qTrimmed.length > 0) {
+      const escapado = qTrimmed.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+      const patron = `%${escapado}%`;
+      const filtroTexto = or(
+        sql`${schema.pacientes.nombre} ILIKE ${patron} ESCAPE '\\'`,
+        sql`${schema.clientes.nombreCompleto} ILIKE ${patron} ESCAPE '\\'`,
+        sql`${schema.clientes.telefonoWhatsapp} ILIKE ${patron} ESCAPE '\\'`,
+      );
+      if (filtroTexto) {
+        condiciones.push(filtroTexto);
+      }
+    }
+
+    const whereExpr = and(...condiciones);
+
+    const [countRow] = await db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(schema.pacientes)
+      .innerJoin(
+        schema.clientes,
+        and(
+          eq(schema.pacientes.clienteId, schema.clientes.id),
+          eq(schema.pacientes.tenantId, schema.clientes.tenantId),
+        ),
+      )
+      .where(whereExpr);
+
+    const total = countRow?.total ?? 0;
+    if (total === 0 || desde >= total) {
+      return { total, items: [] };
+    }
+
+    const ultimaVisitaExpr = sql<string | null>`GREATEST(
+      (SELECT MAX(rs.fecha) FROM registros_salud rs
+       WHERE rs.tenant_id = ${schema.pacientes.tenantId}
+         AND rs.paciente_id = ${schema.pacientes.id}
+         AND rs.anulado_at IS NULL
+         AND rs.externo = false),
+      (SELECT MAX((c.inicio_estimado AT TIME ZONE 'America/Panama')::date) FROM citas c
+       WHERE c.tenant_id = ${schema.pacientes.tenantId}
+         AND c.paciente_id = ${schema.pacientes.id}
+         AND c.estado = 'completada')
+    )::text`;
+
+    const rows = await db
+      .select({
+        id: schema.pacientes.id,
+        nombre: schema.pacientes.nombre,
+        camposPersonalizados: schema.pacientes.camposPersonalizados,
+        clienteId: schema.clientes.id,
+        clienteNombre: schema.clientes.nombreCompleto,
+        clienteTelefono: schema.clientes.telefonoWhatsapp,
+        ultimaVisita: ultimaVisitaExpr,
+      })
+      .from(schema.pacientes)
+      .innerJoin(
+        schema.clientes,
+        and(
+          eq(schema.pacientes.clienteId, schema.clientes.id),
+          eq(schema.pacientes.tenantId, schema.clientes.tenantId),
+        ),
+      )
+      .where(whereExpr)
+      .orderBy(
+        asc(schema.pacientes.nombre),
+        desc(schema.pacientes.createdAt),
+        asc(schema.pacientes.id),
+      )
+      .limit(limite)
+      .offset(desde);
+
+    const items: PacienteBusquedaItem[] = rows.map((row) => {
+      const campos =
+        (row.camposPersonalizados as Record<string, unknown>) ?? {};
+      return {
+        id: row.id,
+        nombre: row.nombre,
+        especie: extraerCampoTexto(campos, 'especie'),
+        raza: extraerCampoTexto(campos, 'raza'),
+        clienteId: row.clienteId,
+        clienteNombre: row.clienteNombre ?? null,
+        clienteTelefono: row.clienteTelefono,
+        ultimaVisita: row.ultimaVisita ?? null,
+      };
+    });
+
+    return { total, items };
+  }
+
+  async obtenerFicha(id: string): Promise<PacienteFichaResponse> {
+    const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
+    await validarIndustriaVeterinaria(db, tenantId);
+
+    const [row] = await db
+      .select({
+        id: schema.pacientes.id,
+        nombre: schema.pacientes.nombre,
+        activo: schema.pacientes.activo,
+        camposPersonalizados: schema.pacientes.camposPersonalizados,
+        carnetToken: schema.pacientes.carnetToken,
+        clienteId: schema.clientes.id,
+        clienteNombre: schema.clientes.nombreCompleto,
+        clienteTelefono: schema.clientes.telefonoWhatsapp,
+      })
+      .from(schema.pacientes)
+      .innerJoin(
+        schema.clientes,
+        and(
+          eq(schema.pacientes.clienteId, schema.clientes.id),
+          eq(schema.pacientes.tenantId, schema.clientes.tenantId),
+        ),
+      )
+      .where(
+        and(
+          eq(schema.pacientes.id, id),
+          eq(schema.pacientes.tenantId, tenantId),
+        ),
+      )
+      .limit(1);
+
+    if (!row) {
+      throw new NotFoundException(`Paciente con ID ${id} no encontrado.`);
+    }
+
+    const registrosRows = await db
+      .select({
+        registro: schema.registrosSalud,
+        empleadoNombre: schema.usuarios.nombreCompleto,
+      })
+      .from(schema.registrosSalud)
+      .leftJoin(
+        schema.usuarios,
+        and(
+          eq(schema.registrosSalud.empleadoId, schema.usuarios.id),
+          eq(schema.registrosSalud.tenantId, schema.usuarios.tenantId),
+        ),
+      )
+      .where(
+        and(
+          eq(schema.registrosSalud.tenantId, tenantId),
+          eq(schema.registrosSalud.pacienteId, id),
+        ),
+      )
+      .orderBy(
+        desc(schema.registrosSalud.fecha),
+        desc(schema.registrosSalud.createdAt),
+        asc(schema.registrosSalud.id),
+      );
+
+    const campos = (row.camposPersonalizados as Record<string, unknown>) ?? {};
+
+    return {
+      paciente: {
+        id: row.id,
+        nombre: row.nombre,
+        activo: row.activo,
+        tieneEnlaceCarnet: Boolean(row.carnetToken),
+        especie: extraerCampoTexto(campos, 'especie'),
+        raza: extraerCampoTexto(campos, 'raza'),
+        alergias: extraerCampoTexto(campos, 'alergias'),
+        sexo: extraerCampoTexto(campos, 'sexo'),
+        color: extraerCampoTexto(campos, 'color'),
+        fecha_nacimiento: extraerCampoTexto(campos, 'fecha_nacimiento'),
+        microchip: extraerCampoTexto(campos, 'microchip'),
+        habitat: extraerCampoTexto(campos, 'habitat'),
+        observaciones: extraerCampoTexto(campos, 'observaciones'),
+      },
+      cliente: {
+        id: row.clienteId,
+        nombre: row.clienteNombre ?? null,
+        telefono: row.clienteTelefono,
+      },
+      registros: registrosRows.map(({ registro, empleadoNombre }) =>
+        formatearRegistroSalud(registro, empleadoNombre ?? null),
+      ),
+    };
+  }
+
+  async actualizarFicha(
+    id: string,
+    dto: UpdateFichaPacienteDto,
+  ): Promise<PacienteFichaResponse> {
+    const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
+    await validarIndustriaVeterinaria(db, tenantId);
+
+    const paciente = await this.findOneInternal(id);
+
+    let nombreActualizado: string | undefined;
+    if (dto.nombre !== undefined) {
+      if (typeof dto.nombre !== 'string') {
+        throw new BadRequestException(
+          'El nombre de la mascota debe ser un texto válido.',
+        );
+      }
+      const limpio = dto.nombre.trim();
+      if (limpio.length === 0) {
+        throw new BadRequestException(
+          'El nombre de la mascota no puede estar vacío.',
+        );
+      }
+      nombreActualizado = limpio;
+    }
+
+    const existentes =
+      paciente.camposPersonalizados &&
+      typeof paciente.camposPersonalizados === 'object' &&
+      !Array.isArray(paciente.camposPersonalizados)
+        ? (paciente.camposPersonalizados as Record<string, unknown>)
+        : {};
+    const fusionados: Record<string, unknown> = { ...existentes };
+
+    const hoyPanama = formatFechaPanama(new Date());
+
+    for (const clave of FICHA_CAMPOS_CLAVES) {
+      const valor = dto[clave];
+      if (valor === undefined) continue;
+
+      if (valor === null || valor.trim() === '') {
+        delete fusionados[clave];
+        continue;
+      }
+
+      const limpio = valor.trim();
+      if (clave === 'fecha_nacimiento') {
+        if (
+          !esFechaCalendarioValida(limpio) ||
+          limpio < FECHA_NACIMIENTO_MINIMA ||
+          limpio > hoyPanama
+        ) {
+          throw new BadRequestException(
+            'La fecha de nacimiento debe ser una fecha real YYYY-MM-DD no futura.',
+          );
+        }
+      }
+
+      fusionados[clave] = limpio;
+    }
+
+    await db
+      .update(schema.pacientes)
+      .set({
+        ...(nombreActualizado !== undefined && { nombre: nombreActualizado }),
+        camposPersonalizados: fusionados,
+      })
+      .where(
+        and(
+          eq(schema.pacientes.id, id),
+          eq(schema.pacientes.tenantId, tenantId),
+        ),
+      );
+
+    return this.obtenerFicha(id);
+  }
+
+  async generarCarnetEnlace(
+    id: string,
+    regenerar = false,
+  ): Promise<{ token: string }> {
+    const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
+    await validarIndustriaVeterinaria(db, tenantId);
+
+    const paciente = await this.findOneInternal(id);
+    if (!paciente.activo) {
+      throw new BadRequestException(
+        'No se puede generar un enlace de carnet para una mascota inactiva.',
+      );
+    }
+
+    if (paciente.carnetToken && !regenerar) {
+      return { token: paciente.carnetToken };
+    }
+
+    const token = crypto.randomBytes(32).toString('base64url');
+    await db
+      .update(schema.pacientes)
+      .set({ carnetToken: token })
+      .where(
+        and(
+          eq(schema.pacientes.id, id),
+          eq(schema.pacientes.tenantId, tenantId),
+        ),
+      );
+
+    return { token };
+  }
+
+  async revocarCarnetEnlace(id: string): Promise<{ ok: true }> {
+    const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
+    await validarIndustriaVeterinaria(db, tenantId);
+
+    await this.findOneInternal(id);
+
+    await db
+      .update(schema.pacientes)
+      .set({ carnetToken: null })
+      .where(
+        and(
+          eq(schema.pacientes.id, id),
+          eq(schema.pacientes.tenantId, tenantId),
+        ),
+      );
+
+    return { ok: true };
   }
 }

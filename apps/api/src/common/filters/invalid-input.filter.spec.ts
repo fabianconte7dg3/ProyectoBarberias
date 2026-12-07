@@ -43,6 +43,21 @@ describe('InvalidInputExceptionFilter', () => {
     expect(mapInvalidInputException(err22008)?.getStatus()).toBe(400);
   });
 
+  it('mapea error Postgres 22021 (carácter NUL / secuencia inválida) a 400', () => {
+    const err22021 = {
+      cause: Object.assign(
+        new Error('invalid byte sequence for encoding "UTF8": 0x00'),
+        {
+          code: '22021',
+        },
+      ),
+    };
+
+    const mapped = mapInvalidInputException(err22021);
+    expect(mapped).toBeInstanceOf(BadRequestException);
+    expect(mapped?.getStatus()).toBe(400);
+  });
+
   it('mapea error Postgres 22000 de rango (fin < inicio) a 400, pero no otros 22000 internos', () => {
     const rangeErr = {
       cause: Object.assign(

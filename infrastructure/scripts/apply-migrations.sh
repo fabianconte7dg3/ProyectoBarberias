@@ -157,13 +157,14 @@ apply_migration 0023_planes_alineados_y_trial.sql
 apply_migration 0024_tipo_bloqueo_admin_values.sql
 apply_migration 0025_backfill_clientes_totales.sql
 apply_migration 0026_metricas_planes_dinamicos.sql
+apply_migration 0027_carnet_salud.sql
 
 # Red de seguridad: si alguien agrega un archivo nuevo a migrations/ y se olvida de sumarlo acá
 # arriba, fallar ruidosamente en vez de dejar la DB con un subset silencioso del esquema.
-# 30 archivos .sql reales hoy (29 aplicados arriba + 1 omitido, 0006_kill_switch.sql).
+# 31 archivos .sql reales hoy (30 aplicados arriba + 1 omitido, 0006_kill_switch.sql).
 ACTUAL_COUNT=$(find "$MIGRATIONS_DIR" -maxdepth 1 -name '*.sql' | wc -l)
-if [[ "$ACTUAL_COUNT" -ne 30 ]]; then
-  echo "ERROR: se esperaban 30 archivos .sql en $MIGRATIONS_DIR, se encontraron $ACTUAL_COUNT." >&2
+if [[ "$ACTUAL_COUNT" -ne 31 ]]; then
+  echo "ERROR: se esperaban 31 archivos .sql en $MIGRATIONS_DIR, se encontraron $ACTUAL_COUNT." >&2
   echo "       Si agregaste una migración nueva, sumala a este script en el orden correcto." >&2
   exit 1
 fi

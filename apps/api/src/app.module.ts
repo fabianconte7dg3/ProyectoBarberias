@@ -13,6 +13,7 @@ import { ServiciosModule } from './servicios/servicios.module';
 import { ProductosModule } from './productos/productos.module';
 import { ClientesModule } from './clientes/clientes.module';
 import { PacientesModule } from './pacientes/pacientes.module';
+import { RegistrosSaludModule } from './registros-salud/registros-salud.module';
 import { NotasClinicasModule } from './notas-clinicas/notas-clinicas.module';
 import { CombosModule } from './combos/combos.module';
 import { HorariosModule } from './horarios/horarios.module';
@@ -70,6 +71,7 @@ import { InvalidInputExceptionFilter } from './common/filters/invalid-input.filt
     ProductosModule,
     ClientesModule,
     PacientesModule,
+    RegistrosSaludModule,
     NotasClinicasModule,
     CombosModule,
     HorariosModule,
