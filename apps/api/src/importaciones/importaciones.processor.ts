@@ -14,6 +14,7 @@ import {
   FilaImportServicioDto,
   FilaImportCitaHistoricaDto,
 } from './dto/import-filas.dto';
+import { parseFechaHoraPanama } from '../common/utils/panama-time.util';
 
 interface JobPayload {
   trabajoId: string;
@@ -284,7 +285,7 @@ export class ImportacionesProcessor extends WorkerHost {
               empleadoId = staffActivo[0].id;
             }
 
-            const inicioEstimado = new Date(dto.fecha);
+            const inicioEstimado = parseFechaHoraPanama(dto.fecha);
             const finEstimado = new Date(
               inicioEstimado.getTime() +
                 servicioExistente.duracionMinutos * 60000,

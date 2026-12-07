@@ -15,6 +15,10 @@ import { Queue } from 'bullmq';
 import { ParserService } from './parser.service';
 import { sanitizarCeldaExport } from './sanitizar-celda.util';
 import * as ExcelJS from 'exceljs';
+import {
+  formatFechaHoraPanama,
+  rangoFechasReportePanama,
+} from '../common/utils/panama-time.util';
 
 @Injectable()
 export class ImportacionesService {
@@ -87,10 +91,7 @@ export class ImportacionesService {
     hastaStr?: string,
   ): Promise<Buffer> {
     const db = TenantContext.getDb();
-    const desde = desdeStr
-      ? new Date(desdeStr + 'T00:00:00')
-      : new Date(Date.now() - 30 * 86400000);
-    const hasta = hastaStr ? new Date(hastaStr + 'T23:59:59') : new Date();
+    const { desde, hasta } = rangoFechasReportePanama(desdeStr, hastaStr);
 
     // Límite máximo de 1 año
     if (hasta.getTime() - desde.getTime() > 366 * 86400000) {
@@ -149,7 +150,7 @@ export class ImportacionesService {
 
     for (const t of txs) {
       sheet.addRow({
-        fecha: t.createdAt.toISOString().substring(0, 19).replace('T', ' '),
+        fecha: formatFechaHoraPanama(t.createdAt),
         cliente: sanitizarCeldaExport(t.clienteNombre || 'Cliente Mostrador'),
         empleado: sanitizarCeldaExport(t.empleadoNombre || 'Sin asignar'),
         metodoPago: sanitizarCeldaExport(t.metodoPago),
@@ -167,10 +168,7 @@ export class ImportacionesService {
    */
   async exportarNomina(desdeStr?: string, hastaStr?: string): Promise<Buffer> {
     const db = TenantContext.getDb();
-    const desde = desdeStr
-      ? new Date(desdeStr + 'T00:00:00')
-      : new Date(Date.now() - 30 * 86400000);
-    const hasta = hastaStr ? new Date(hastaStr + 'T23:59:59') : new Date();
+    const { desde, hasta } = rangoFechasReportePanama(desdeStr, hastaStr);
 
     // Sumar detalles_transaccion.comisionAplicada (el valor congelado al momento del cobro).
     // Atribución por línea, con empleadoId propio de detalles_transaccion como fuente

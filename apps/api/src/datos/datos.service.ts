@@ -9,7 +9,10 @@ import {
 } from '../database/schema';
 import { and, eq, gte, lte } from 'drizzle-orm';
 import { parseCsvContent, sanitizeCsvCell } from './datos.utils';
-import { subDays, endOfDay, format } from 'date-fns';
+import {
+  formatFechaHoraPanama,
+  rangoFechasReportePanama,
+} from '../common/utils/panama-time.util';
 
 export interface ReporteImportacion {
   totalFilas: number;
@@ -253,12 +256,7 @@ export class DatosService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    const desde = desdeStr
-      ? new Date(`${desdeStr}T00:00:00`)
-      : subDays(new Date(), 30);
-    const hasta = hastaStr
-      ? new Date(`${hastaStr}T23:59:59.999`)
-      : endOfDay(new Date());
+    const { desde, hasta } = rangoFechasReportePanama(desdeStr, hastaStr);
 
     const txs = await db.query.transacciones.findMany({
       where: and(
@@ -311,7 +309,7 @@ export class DatosService {
 
       const fila = [
         sanitizeCsvCell(tx.id),
-        sanitizeCsvCell(format(new Date(tx.createdAt), 'yyyy-MM-dd HH:mm')),
+        sanitizeCsvCell(formatFechaHoraPanama(new Date(tx.createdAt))),
         sanitizeCsvCell(tx.metodoPago),
         sanitizeCsvCell(tx.totalFacturado),
         sanitizeCsvCell(tx.comisionEmpleado),
@@ -374,12 +372,7 @@ export class DatosService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    const desde = desdeStr
-      ? new Date(`${desdeStr}T00:00:00`)
-      : subDays(new Date(), 30);
-    const hasta = hastaStr
-      ? new Date(`${hastaStr}T23:59:59.999`)
-      : endOfDay(new Date());
+    const { desde, hasta } = rangoFechasReportePanama(desdeStr, hastaStr);
 
     const txs = await db.query.transacciones.findMany({
       where: and(

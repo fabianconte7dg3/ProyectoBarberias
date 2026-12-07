@@ -12,14 +12,12 @@ import {
   notasClinicas,
 } from '../database/schema';
 import { and, eq, gte, lte, desc, sql, inArray, count } from 'drizzle-orm';
+import { differenceInDays } from 'date-fns';
 import {
-  startOfMonth,
-  endOfDay,
-  differenceInDays,
-  subDays,
-  addDays,
-  format,
-} from 'date-fns';
+  formatDiaMesCortoPanama,
+  formatFechaPanama,
+  rangoFechasReportePanama,
+} from '../common/utils/panama-time.util';
 
 const EMPLEADO_REPORTE_COLUMNS = {
   id: true,
@@ -35,12 +33,7 @@ export class ReportesService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    const desde = desdeStr
-      ? new Date(`${desdeStr}T00:00:00`)
-      : subDays(new Date(), 30);
-    const hasta = hastaStr
-      ? new Date(`${hastaStr}T23:59:59.999`)
-      : endOfDay(new Date());
+    const { desde, hasta } = rangoFechasReportePanama(desdeStr, hastaStr);
 
     if (differenceInDays(hasta, desde) > 365) {
       throw new BadRequestException(
@@ -108,11 +101,12 @@ export class ReportesService {
       }
     >();
 
-    // Inicializar mapa diario con todas las fechas del rango
-    const curr = new Date(desde);
-    while (curr <= hasta) {
-      const ymd = format(curr, 'yyyy-MM-dd');
-      const label = format(curr, 'd MMM');
+    // Inicializar mapa diario con todas las fechas del rango (en hora de Panamá)
+    let currMs = desde.getTime();
+    while (currMs <= hasta.getTime()) {
+      const currDate = new Date(currMs);
+      const ymd = formatFechaPanama(currDate);
+      const label = formatDiaMesCortoPanama(currDate);
       tendenciaDiariaMap.set(ymd, {
         fecha: ymd,
         label,
@@ -120,7 +114,7 @@ export class ReportesService {
         productos: 0,
         total: 0,
       });
-      curr.setDate(curr.getDate() + 1);
+      currMs += 86400000;
     }
 
     for (const tx of txsPeriodo) {
@@ -131,10 +125,10 @@ export class ReportesService {
       else if (tx.metodoPago === 'mixto') desgloseMetodosPago.mixto += monto;
 
       // Agregación de Tendencia Diaria
-      const txFechaKey = format(new Date(tx.createdAt), 'yyyy-MM-dd');
+      const txFechaKey = formatFechaPanama(new Date(tx.createdAt));
       let puntoDiario = tendenciaDiariaMap.get(txFechaKey);
       if (!puntoDiario) {
-        const label = format(new Date(tx.createdAt), 'd MMM');
+        const label = formatDiaMesCortoPanama(new Date(tx.createdAt));
         puntoDiario = {
           fecha: txFechaKey,
           label,
@@ -387,17 +381,15 @@ export class ReportesService {
       .from(pacientes)
       .where(eq(pacientes.activo, true));
 
-    const en7Dias = addDays(new Date(), 7);
+    const ahora = new Date();
+    const en7Dias = new Date(ahora.getTime() + 7 * 86400000);
     const [{ total: proximasRevisionesCount }] = await db
       .select({ total: count() })
       .from(notasClinicas)
       .where(
         and(
-          gte(
-            notasClinicas.proximaRevisionEn,
-            format(new Date(), 'yyyy-MM-dd'),
-          ),
-          lte(notasClinicas.proximaRevisionEn, format(en7Dias, 'yyyy-MM-dd')),
+          gte(notasClinicas.proximaRevisionEn, formatFechaPanama(ahora)),
+          lte(notasClinicas.proximaRevisionEn, formatFechaPanama(en7Dias)),
         ),
       );
 
@@ -439,12 +431,7 @@ export class ReportesService {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
-    const desde = desdeStr
-      ? new Date(`${desdeStr}T00:00:00`)
-      : subDays(new Date(), 30);
-    const hasta = hastaStr
-      ? new Date(`${hastaStr}T23:59:59.999`)
-      : endOfDay(new Date());
+    const { desde, hasta } = rangoFechasReportePanama(desdeStr, hastaStr);
 
     const [empleado] = await db.query.usuarios.findMany({
       where: and(eq(usuarios.tenantId, tenantId), eq(usuarios.id, empleadoId)),
@@ -512,11 +499,12 @@ export class ReportesService {
       }
     >();
 
-    // Inicializar días
-    const curr = new Date(desde);
-    while (curr <= hasta) {
-      const ymd = format(curr, 'yyyy-MM-dd');
-      const label = format(curr, 'd MMM');
+    // Inicializar días (en hora de Panamá)
+    let currMs = desde.getTime();
+    while (currMs <= hasta.getTime()) {
+      const currDate = new Date(currMs);
+      const ymd = formatFechaPanama(currDate);
+      const label = formatDiaMesCortoPanama(currDate);
       resumenDiarioMap.set(ymd, {
         fecha: ymd,
         label,
@@ -525,7 +513,7 @@ export class ReportesService {
         comision: 0,
         propina: 0,
       });
-      curr.setDate(curr.getDate() + 1);
+      currMs += 86400000;
     }
 
     const esSoloPreneurODueno =
@@ -583,12 +571,12 @@ export class ReportesService {
       comisionTotal += comisionTx;
       propinaTotal += propinaTx;
 
-      const ymd = format(new Date(tx.createdAt), 'yyyy-MM-dd');
+      const ymd = formatFechaPanama(new Date(tx.createdAt));
       let p = resumenDiarioMap.get(ymd);
       if (!p) {
         p = {
           fecha: ymd,
-          label: format(new Date(tx.createdAt), 'd MMM'),
+          label: formatDiaMesCortoPanama(new Date(tx.createdAt)),
           citas: 0,
           facturado: 0,
           comision: 0,

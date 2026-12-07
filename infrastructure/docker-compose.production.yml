@@ -76,6 +76,8 @@ services:
       context: ../apps/api
     container_name: volumetrix_prod_api
     restart: unless-stopped
+    environment:
+      TZ: America/Panama
     env_file:
       - .env.production
     depends_on:

@@ -9,7 +9,10 @@ import { eq } from 'drizzle-orm';
 import { runInTenantScope } from '../database/tenant/tenant.utils';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AGENDA_ACTUALIZADA } from '../common/events/agenda-actualizada.event';
-import { format } from 'date-fns';
+import {
+  PANAMA_TIME_ZONE,
+  formatFechaPanama,
+} from '../common/utils/panama-time.util';
 
 @Processor('CITAS_QUEUE', {
   concurrency: 5,
@@ -89,6 +92,7 @@ export class CitasProcessor extends WorkerHost {
     const strHora = fecha.toLocaleTimeString('es-ES', {
       hour: '2-digit',
       minute: '2-digit',
+      timeZone: PANAMA_TIME_ZONE,
     });
     // No promete un flujo de respuesta numérica (1/2) — el webhook del bot no lo conecta
     // a esta cita específica. La confirmación real llega por separado vía el job
@@ -141,7 +145,7 @@ export class CitasProcessor extends WorkerHost {
       this.eventEmitter.emit(AGENDA_ACTUALIZADA, {
         tenantId,
         empleadoId: cita.empleadoId,
-        fecha: format(new Date(cita.inicioEstimado), 'yyyy-MM-dd'),
+        fecha: formatFechaPanama(new Date(cita.inicioEstimado)),
       });
 
       if (cita.clienteId) {
@@ -243,8 +247,11 @@ export class CitasProcessor extends WorkerHost {
     const strHora = fecha.toLocaleTimeString('es-ES', {
       hour: '2-digit',
       minute: '2-digit',
+      timeZone: PANAMA_TIME_ZONE,
     });
-    const strFecha = fecha.toLocaleDateString('es-ES');
+    const strFecha = fecha.toLocaleDateString('es-ES', {
+      timeZone: PANAMA_TIME_ZONE,
+    });
     const linkConfirmar = `${process.env.WEB_URL || 'http://localhost:3000'}/${slug}/confirmar-cita?citaId=${cita.id}&token=${cita.tokenCliente}`;
 
     const mensaje = `Hola ${cita.cliente.nombreCompleto || ''}, confirma tu cita para *${nombreServicio}* con ${cita.empleado.nombreCompleto} el ${strFecha} a las ${strHora}.\n\nConfirma aquí: ${linkConfirmar}\n\nSi no confirmas a tiempo, el horario se liberará automáticamente.`;
@@ -288,7 +295,7 @@ export class CitasProcessor extends WorkerHost {
     this.eventEmitter.emit(AGENDA_ACTUALIZADA, {
       tenantId,
       empleadoId: cita.empleadoId,
-      fecha: format(new Date(cita.inicioEstimado), 'yyyy-MM-dd'),
+      fecha: formatFechaPanama(new Date(cita.inicioEstimado)),
     });
 
     if (cliente?.telefonoWhatsapp) {

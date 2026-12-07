@@ -49,6 +49,8 @@ services:
       context: ../apps/api
     container_name: volumetrix_staging_api
     restart: unless-stopped
+    environment:
+      TZ: America/Panama
     env_file:
       - .env.staging
     depends_on:
