@@ -206,4 +206,69 @@ describe('Cálculo de comisiones en TransaccionesService', () => {
     );
     expect(filas).toHaveLength(1);
   });
+
+  it('cobrarCita y cobrarGrupo acumulan totalAsistencias y totalGastado en el cliente sin duplicar por idempotencia ni combos', async () => {
+    const clienteLocal = await crearClienteFixture(tenant.id);
+    const otroTenant = await crearTenantFixture();
+    const clienteOtroTenant = await crearClienteFixture(otroTenant.id);
+
+    // 1. Cobro individual ($20.00) con retry idempotente
+    const cita1 = await crearCitaFixture(tenant.id, empleado.id, {
+      servicioId: servicio.id,
+      clienteId: clienteLocal.id,
+    });
+    const idemKey = crypto.randomUUID();
+    await runInTenantScope(appDb, tenant.id, () =>
+      transaccionesService.cobrarCita(cita1.id, {
+        metodoPago: 'efectivo',
+        idempotencyKey: idemKey,
+      }),
+    );
+    await runInTenantScope(appDb, tenant.id, () =>
+      transaccionesService.cobrarCita(cita1.id, {
+        metodoPago: 'efectivo',
+        idempotencyKey: idemKey,
+      }),
+    );
+
+    // 2. Cobro grupal de 2 citas ($20 + $20 = $40)
+    const empleado2 = await crearEmpleadoFixture(tenant.id, {
+      porcentajeComision: '25',
+    });
+    const grupoId = crypto.randomUUID();
+    await crearCitaFixture(tenant.id, empleado.id, {
+      servicioId: servicio.id,
+      clienteId: clienteLocal.id,
+      grupoReservaId: grupoId,
+    });
+    await crearCitaFixture(tenant.id, empleado2.id, {
+      servicioId: servicio.id,
+      clienteId: clienteLocal.id,
+      grupoReservaId: grupoId,
+    });
+    await runInTenantScope(appDb, tenant.id, () =>
+      transaccionesService.cobrarGrupo(grupoId, { metodoPago: 'mixto' }),
+    );
+
+    const [clienteActualizado] = await runInTenantScope(
+      appDb,
+      tenant.id,
+      (tx) =>
+        tx
+          .select()
+          .from(schema.clientes)
+          .where(eq(schema.clientes.id, clienteLocal.id)),
+    );
+    expect(clienteActualizado.totalAsistencias).toBe(3);
+    expect(clienteActualizado.totalGastado).toBe('60.00');
+
+    const [otroCliente] = await runInTenantScope(appDb, otroTenant.id, (tx) =>
+      tx
+        .select()
+        .from(schema.clientes)
+        .where(eq(schema.clientes.id, clienteOtroTenant.id)),
+    );
+    expect(otroCliente.totalAsistencias).toBe(0);
+    expect(otroCliente.totalGastado).toBe('0.00');
+  });
 });

@@ -11,6 +11,7 @@ import {
 } from '../database/tenant/tenant-context';
 import {
   citas,
+  clientes,
   transacciones,
   usuarios,
   detallesTransaccion,
@@ -18,7 +19,7 @@ import {
   combos,
   comboServicios,
 } from '../database/schema';
-import { eq, and, inArray, desc } from 'drizzle-orm';
+import { eq, and, inArray, desc, sql, ne } from 'drizzle-orm';
 import { CobrarCitaDto } from './dto/cobrar-cita.dto';
 import { YappyService } from '../yappy/yappy.service';
 import type { IYappyInitResponse } from '../yappy/adapters/yappy.port';
@@ -211,6 +212,30 @@ export class TransaccionesService {
 
     // 2. Procesar Cita (si aplica)
     if (citaId) {
+      await db
+        .select({ id: citas.id })
+        .from(citas)
+        .where(and(eq(citas.id, citaId), eq(citas.tenantId, tenantId)))
+        .for('update');
+
+      if (dto.idempotencyKey) {
+        const txExistentePostLock = await db.query.transacciones.findFirst({
+          where: and(
+            eq(transacciones.tenantId, tenantId),
+            eq(transacciones.idempotencyKey, idempotencyKey),
+          ),
+          with: {
+            detalles: true,
+          },
+        });
+        if (txExistentePostLock) {
+          return {
+            ...txExistentePostLock,
+            idempotent: true,
+          };
+        }
+      }
+
       const citaEncontrada = await db.query.citas.findFirst({
         where: and(eq(citas.id, citaId), eq(citas.tenantId, tenantId)),
         with: {
@@ -239,10 +264,40 @@ export class TransaccionesService {
       }
 
       const txExistenteCita = await db.query.transacciones.findFirst({
-        where: eq(transacciones.citaId, citaId),
+        where: and(
+          eq(transacciones.tenantId, tenantId),
+          eq(transacciones.citaId, citaId),
+        ),
       });
 
       if (txExistenteCita) {
+        throw new ConflictException(
+          'Ya existe un cobro registrado para esta cita.',
+        );
+      }
+
+      if (cita.grupoReservaId) {
+        const txExistenteGrupo = await db.query.transacciones.findFirst({
+          where: and(
+            eq(transacciones.tenantId, tenantId),
+            eq(transacciones.grupoReservaId, cita.grupoReservaId),
+          ),
+        });
+        if (txExistenteGrupo) {
+          throw new ConflictException(
+            'Ya existe un cobro grupal registrado para esta cita.',
+          );
+        }
+      }
+
+      const detalleExistenteCita =
+        await db.query.detallesTransaccion?.findFirst({
+          where: and(
+            eq(detallesTransaccion.tenantId, tenantId),
+            eq(detallesTransaccion.citaId, citaId),
+          ),
+        });
+      if (detalleExistenteCita) {
         throw new ConflictException(
           'Ya existe un cobro registrado para esta cita.',
         );
@@ -364,11 +419,36 @@ export class TransaccionesService {
       );
     }
 
-    if (cita && dto.metodoPago !== 'yappy') {
-      await db
+    // Yappy en modo manual queda confirmado en el acto (no recibe IPN); solo
+    // Yappy Comercial espera webhook para cerrar la cita, sumar totales y facturar.
+    const pagoCompletado =
+      dto.metodoPago !== 'yappy' || yappyData?.modo === 'manual';
+
+    if (cita && pagoCompletado) {
+      const [citaActualizada] = await db
         .update(citas)
         .set({ estado: 'completada' })
-        .where(eq(citas.id, cita.id));
+        .where(
+          and(
+            eq(citas.id, cita.id),
+            eq(citas.tenantId, tenantId),
+            ne(citas.estado, 'completada'),
+          ),
+        )
+        .returning({ id: citas.id, clienteId: citas.clienteId });
+
+      if (citaActualizada?.clienteId) {
+        await this.incrementarTotalesClientes(
+          db,
+          tenantId,
+          new Map([
+            [
+              citaActualizada.clienteId,
+              { asistencias: 1, gastado: totalFacturado },
+            ],
+          ]),
+        );
+      }
 
       this.dgiService
         .emitirFacturaAsync(
@@ -426,6 +506,31 @@ export class TransaccionesService {
       return { ...txExistenteKey, idempotent: true };
     }
 
+    // Bloqueo pesimista sobre las citas del grupo en orden determinístico para
+    // serializar cobros concurrentes con distinto idempotencyKey (o efectivo tras Yappy).
+    await db
+      .select({ id: citas.id })
+      .from(citas)
+      .where(
+        and(
+          eq(citas.grupoReservaId, grupoReservaId),
+          eq(citas.tenantId, tenantId),
+        ),
+      )
+      .orderBy(citas.id)
+      .for('update');
+
+    const txExistentePostLock = await db.query.transacciones.findFirst({
+      where: and(
+        eq(transacciones.tenantId, tenantId),
+        eq(transacciones.idempotencyKey, idempotencyKey),
+      ),
+      with: { detalles: true },
+    });
+    if (txExistentePostLock) {
+      return { ...txExistentePostLock, idempotent: true };
+    }
+
     const citasDelGrupo = await db.query.citas.findMany({
       where: and(
         eq(citas.grupoReservaId, grupoReservaId),
@@ -455,11 +560,38 @@ export class TransaccionesService {
       }
     }
 
+    const txExistenteGrupo = await db.query.transacciones.findFirst({
+      where: and(
+        eq(transacciones.tenantId, tenantId),
+        eq(transacciones.grupoReservaId, grupoReservaId),
+      ),
+    });
+    if (txExistenteGrupo) {
+      throw new ConflictException(
+        'Ya existe un cobro registrado para este grupo.',
+      );
+    }
+
     const citaIds = citasDelGrupo.map((c) => c.id);
     const txExistenteCita = await db.query.transacciones.findFirst({
-      where: inArray(transacciones.citaId, citaIds),
+      where: and(
+        eq(transacciones.tenantId, tenantId),
+        inArray(transacciones.citaId, citaIds),
+      ),
     });
     if (txExistenteCita) {
+      throw new ConflictException(
+        'Ya existe un cobro registrado para una de las citas de este grupo.',
+      );
+    }
+
+    const detalleExistenteCita = await db.query.detallesTransaccion?.findFirst({
+      where: and(
+        eq(detallesTransaccion.tenantId, tenantId),
+        inArray(detallesTransaccion.citaId, citaIds),
+      ),
+    });
+    if (detalleExistenteCita) {
       throw new ConflictException(
         'Ya existe un cobro registrado para una de las citas de este grupo.',
       );
@@ -522,11 +654,49 @@ export class TransaccionesService {
       );
     }
 
-    if (dto.metodoPago !== 'yappy') {
-      await db
+    // Yappy en modo manual queda confirmado en el acto (no recibe IPN).
+    const pagoCompletado =
+      dto.metodoPago !== 'yappy' || yappyData?.modo === 'manual';
+
+    if (pagoCompletado) {
+      const citasActualizadas = await db
         .update(citas)
         .set({ estado: 'completada' })
-        .where(inArray(citas.id, citaIds));
+        .where(
+          and(
+            inArray(citas.id, citaIds),
+            eq(citas.tenantId, tenantId),
+            ne(citas.estado, 'completada'),
+          ),
+        )
+        .returning({ id: citas.id, clienteId: citas.clienteId });
+
+      const idsActualizadas = new Set(citasActualizadas.map((c) => c.id));
+      const totalesPorCliente = new Map<
+        string,
+        { asistencias: number; gastado: number }
+      >();
+      const clientePorCitaId = new Map<string, string>();
+      for (const cita of citasActualizadas) {
+        if (!cita.clienteId) continue;
+        clientePorCitaId.set(cita.id, cita.clienteId);
+        const actual = totalesPorCliente.get(cita.clienteId) ?? {
+          asistencias: 0,
+          gastado: 0,
+        };
+        actual.asistencias += 1;
+        totalesPorCliente.set(cita.clienteId, actual);
+      }
+      for (const det of lineasDetalle) {
+        if (!det.citaId || !idsActualizadas.has(det.citaId)) continue;
+        const clienteId = clientePorCitaId.get(det.citaId);
+        if (!clienteId) continue;
+        const actual = totalesPorCliente.get(clienteId);
+        if (actual) {
+          actual.gastado += det.subtotal;
+        }
+      }
+      await this.incrementarTotalesClientes(db, tenantId, totalesPorCliente);
 
       this.dgiService
         .emitirFacturaAsync(
@@ -544,6 +714,25 @@ export class TransaccionesService {
       yappyData,
       detalles: lineasDetalle,
     };
+  }
+
+  private async incrementarTotalesClientes(
+    db: TenantDb,
+    tenantId: string,
+    totalesPorCliente: Map<string, { asistencias: number; gastado: number }>,
+  ) {
+    for (const [clienteId, { asistencias, gastado }] of totalesPorCliente) {
+      if (asistencias <= 0 && gastado <= 0) continue;
+      await db
+        .update(clientes)
+        .set({
+          totalAsistencias: sql`${clientes.totalAsistencias} + ${asistencias}`,
+          totalGastado: sql`${clientes.totalGastado} + ${gastado.toFixed(2)}`,
+        })
+        .where(
+          and(eq(clientes.id, clienteId), eq(clientes.tenantId, tenantId)),
+        );
+    }
   }
 
   private async insertarDetalles(

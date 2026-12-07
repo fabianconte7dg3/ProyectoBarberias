@@ -7,7 +7,7 @@ import {
 import { YappyService } from './yappy.service';
 import { DgiService } from '../dgi/dgi.service';
 import { TenantContext } from '../database/tenant/tenant-context';
-import { citas, transacciones } from '../database/schema';
+import { citas, clientes, transacciones } from '../database/schema';
 
 // Replica exacta de encrypt() en yappy.service.ts (no exportada) para poder generar
 // ciphertext válido de prueba con la misma clave que usará el servicio bajo test.
@@ -144,21 +144,40 @@ describe('YappyService', () => {
       query: {
         yappyConfig: { findFirst: jest.Mock };
         transacciones: { findFirst: jest.Mock };
+        citas: { findFirst: jest.Mock; findMany: jest.Mock };
+        detallesTransaccion: { findMany: jest.Mock };
       };
       update: jest.Mock;
     };
 
     beforeEach(() => {
+      const makeUpdateWhere = (returningRows: unknown[] = []) => {
+        const p: any = Promise.resolve(undefined);
+        p.returning = jest.fn().mockResolvedValue(returningRows);
+        return p;
+      };
       tx = {
         execute: jest.fn().mockResolvedValue({ rows: [] }),
         query: {
           yappyConfig: { findFirst: jest.fn() },
           transacciones: { findFirst: jest.fn() },
+          citas: { findFirst: jest.fn(), findMany: jest.fn() },
+          detallesTransaccion: { findMany: jest.fn().mockResolvedValue([]) },
         },
-        update: jest.fn().mockReturnValue({
-          set: jest.fn().mockReturnValue({
-            where: jest.fn().mockResolvedValue(undefined),
-          }),
+        update: jest.fn().mockImplementation((table: unknown) => {
+          const defaultRows =
+            table === transacciones
+              ? []
+              : table === citas
+                ? [{ id: 'cita-1', clienteId: null }]
+                : [];
+          return {
+            set: jest.fn().mockReturnValue({
+              where: jest
+                .fn()
+                .mockImplementation(() => makeUpdateWhere(defaultRows)),
+            }),
+          };
         }),
       };
       db = {
@@ -212,14 +231,22 @@ describe('YappyService', () => {
         modo: 'comercial',
         secretKeyCifrada: encryptForTest(secretKey),
       });
-      tx.query.transacciones.findFirst.mockResolvedValue({
-        id: 'tx-1',
-        tenantId: TENANT_ID,
-        citaId: 'cita-1',
-        totalFacturado: '25.00',
-        rucCliente: null,
-        nombreFiscalCliente: null,
-      });
+      tx.update.mockImplementationOnce(() => ({
+        set: jest.fn().mockReturnValue({
+          where: jest.fn().mockReturnValue({
+            returning: jest.fn().mockResolvedValue([
+              {
+                id: 'tx-1',
+                tenantId: TENANT_ID,
+                citaId: 'cita-1',
+                totalFacturado: '25.00',
+                rucCliente: null,
+                nombreFiscalCliente: null,
+              },
+            ]),
+          }),
+        }),
+      }));
 
       const validHash = crypto
         .createHmac('sha256', secretKey)
@@ -235,8 +262,8 @@ describe('YappyService', () => {
       );
 
       expect(result).toEqual({ success: true });
-      expect(tx.update).toHaveBeenCalledWith(citas);
       expect(tx.update).toHaveBeenCalledWith(transacciones);
+      expect(tx.update).toHaveBeenCalledWith(citas);
       expect(dgiService.emitirFacturaAsync).toHaveBeenCalledWith(
         TENANT_ID,
         'tx-1',
@@ -274,6 +301,122 @@ describe('YappyService', () => {
       );
 
       expect(tx.update).toHaveBeenCalledWith(citas);
+      expect(dgiService.emitirFacturaAsync).not.toHaveBeenCalled();
+    });
+
+    it('processIpn con status E reclama atómicamente, actualiza clientes y no duplica si otro IPN ya reclamó', async () => {
+      mockOrderResolvesToTenant();
+      const secretKey = 'llave-correcta';
+      tx.query.yappyConfig.findFirst.mockResolvedValue({
+        modo: 'comercial',
+        secretKeyCifrada: encryptForTest(secretKey),
+      });
+      // Reclamo atómico de transacciones devuelve la fila
+      tx.update
+        .mockImplementationOnce(() => ({
+          set: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              returning: jest.fn().mockResolvedValue([
+                {
+                  id: 'tx-1',
+                  tenantId: TENANT_ID,
+                  citaId: 'cita-1',
+                  totalFacturado: '25.00',
+                  rucCliente: null,
+                  nombreFiscalCliente: null,
+                  yappyWebhookReceivedAt: new Date(),
+                },
+              ]),
+            }),
+          }),
+        }))
+        // Update citas devuelve cita actualizada con clienteId
+        .mockImplementationOnce(() => ({
+          set: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              returning: jest
+                .fn()
+                .mockResolvedValue([{ id: 'cita-1', clienteId: 'cli-1' }]),
+            }),
+          }),
+        }));
+
+      const validHash = crypto
+        .createHmac('sha256', secretKey)
+        .update('order-1Edominio.com')
+        .digest('hex');
+
+      await service.processIpn(
+        'order-1',
+        'E',
+        validHash,
+        'dominio.com',
+        db as any,
+      );
+
+      expect(tx.update).toHaveBeenCalledWith(clientes);
+      expect(dgiService.emitirFacturaAsync).toHaveBeenCalledTimes(1);
+
+      // Segundo webhook idéntico/concurrente: el UPDATE ... WHERE yappyWebhookReceivedAt IS NULL devuelve []
+      tx.update.mockClear();
+      dgiService.emitirFacturaAsync.mockClear();
+      mockOrderResolvesToTenant();
+
+      await service.processIpn(
+        'order-1',
+        'E',
+        validHash,
+        'dominio.com',
+        db as any,
+      );
+
+      // Solo se intentó el UPDATE atómico sobre transacciones (devolvió []); nunca tocó citas ni clientes ni DGI
+      expect(tx.update).toHaveBeenCalledTimes(1);
+      expect(tx.update).toHaveBeenCalledWith(transacciones);
+      expect(tx.update).not.toHaveBeenCalledWith(citas);
+      expect(tx.update).not.toHaveBeenCalledWith(clientes);
+      expect(dgiService.emitirFacturaAsync).not.toHaveBeenCalled();
+    });
+
+    it('si falla la actualización dentro de la transacción tras reclamar, no emite DGI y propaga para rollback', async () => {
+      mockOrderResolvesToTenant();
+      const secretKey = 'llave-correcta';
+      tx.query.yappyConfig.findFirst.mockResolvedValue({
+        modo: 'comercial',
+        secretKeyCifrada: encryptForTest(secretKey),
+      });
+      tx.update
+        .mockImplementationOnce(() => ({
+          set: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              returning: jest.fn().mockResolvedValue([
+                {
+                  id: 'tx-1',
+                  tenantId: TENANT_ID,
+                  citaId: 'cita-1',
+                  totalFacturado: '25.00',
+                },
+              ]),
+            }),
+          }),
+        }))
+        .mockImplementationOnce(() => ({
+          set: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              returning: jest.fn().mockRejectedValue(new Error('DB error')),
+            }),
+          }),
+        }));
+
+      const validHash = crypto
+        .createHmac('sha256', secretKey)
+        .update('order-1Edominio.com')
+        .digest('hex');
+
+      await expect(
+        service.processIpn('order-1', 'E', validHash, 'dominio.com', db as any),
+      ).rejects.toThrow('DB error');
+
       expect(dgiService.emitirFacturaAsync).not.toHaveBeenCalled();
     });
   });

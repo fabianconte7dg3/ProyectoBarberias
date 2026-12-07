@@ -13,7 +13,7 @@ import { YappyService } from '../yappy/yappy.service';
 import { DgiService } from '../dgi/dgi.service';
 import { ProductosService } from '../productos/productos.service';
 import { TenantContext } from '../database/tenant/tenant-context';
-import { citas } from '../database/schema';
+import { citas, clientes } from '../database/schema';
 
 function makeInsertChain() {
   return jest.fn((vals: any) => {
@@ -60,17 +60,36 @@ describe('TransaccionesService', () => {
     dgiService = { emitirFacturaAsync: jest.fn().mockResolvedValue(undefined) };
     productosService = { descontarStockAtomico: jest.fn() };
 
+    const makeForChain = () => ({
+      for: jest.fn().mockResolvedValue([]),
+      orderBy: jest.fn().mockReturnValue({
+        for: jest.fn().mockResolvedValue([]),
+      }),
+    });
+
     db = {
       query: {
         transacciones: { findFirst: jest.fn() },
         citas: { findFirst: jest.fn(), findMany: jest.fn() },
         usuarios: { findFirst: jest.fn() },
+        detallesTransaccion: { findFirst: jest.fn() },
       },
+      select: jest.fn().mockReturnValue({
+        from: jest.fn().mockReturnValue({
+          where: jest.fn().mockImplementation(makeForChain),
+        }),
+      }),
       insert: jest.fn(() => ({ values: makeInsertChain() })),
       update: jest.fn().mockReturnValue({
-        set: jest
-          .fn()
-          .mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+        set: jest.fn().mockReturnValue({
+          where: jest.fn().mockImplementation(() => {
+            const p: any = Promise.resolve(undefined);
+            p.returning = jest
+              .fn()
+              .mockResolvedValue([{ id: CITA_ID, clienteId: 'cli-1' }]);
+            return p;
+          }),
+        }),
       }),
     };
 
@@ -197,7 +216,11 @@ describe('TransaccionesService', () => {
     expect(result.detalles).toHaveLength(2);
   });
 
-  it('con método de pago yappy no marca la cita como completada ni emite factura DGI todavía (espera webhook)', async () => {
+  it('con método de pago yappy comercial no marca la cita como completada ni emite factura DGI todavía (espera webhook)', async () => {
+    yappyService.initiatePayment.mockResolvedValueOnce({
+      modo: 'comercial',
+      orderId: 'yp-1',
+    });
     db.query.transacciones.findFirst.mockResolvedValue(undefined);
     db.query.citas.findFirst.mockResolvedValue(baseCita());
 
@@ -205,7 +228,26 @@ describe('TransaccionesService', () => {
 
     expect(yappyService.initiatePayment).toHaveBeenCalled();
     expect(db.update).not.toHaveBeenCalledWith(citas);
+    expect(db.update).not.toHaveBeenCalledWith(clientes);
     expect(dgiService.emitirFacturaAsync).not.toHaveBeenCalled();
+  });
+
+  it('con método de pago yappy manual completa la cita, suma totales del cliente y emite factura DGI', async () => {
+    yappyService.initiatePayment.mockResolvedValueOnce({
+      modo: 'manual',
+      orderId: 'yp-manual-1',
+      numeroPersonal: '6111-2222',
+    });
+    db.query.transacciones.findFirst.mockResolvedValue(undefined);
+    db.query.citas.findFirst.mockResolvedValue(
+      baseCita({ clienteId: 'cli-1' }),
+    );
+
+    await service.cobrarCita(CITA_ID, { metodoPago: 'yappy' } as any);
+
+    expect(db.update).toHaveBeenCalledWith(citas);
+    expect(db.update).toHaveBeenCalledWith(clientes);
+    expect(dgiService.emitirFacturaAsync).toHaveBeenCalled();
   });
 
   it('rechaza una venta de mostrador sin cita y sin productos adicionales', async () => {
@@ -358,5 +400,133 @@ describe('TransaccionesService', () => {
         propinaEmpleado: -1,
       } as any),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('cobrarCita actualiza totalAsistencias (+1) y totalGastado (+totalFacturado) del cliente, sin duplicar en reintento idempotente', async () => {
+    db.query.transacciones.findFirst.mockResolvedValueOnce(undefined);
+    db.query.citas.findFirst.mockResolvedValueOnce(
+      baseCita({ clienteId: 'cli-1' }),
+    );
+
+    await service.cobrarCita(CITA_ID, {
+      metodoPago: 'efectivo',
+      idempotencyKey: 'idem-cli-1',
+    } as any);
+
+    expect(db.update).toHaveBeenCalledWith(clientes);
+
+    // Reintento idempotente: no vuelve a actualizar clientes
+    db.update.mockClear();
+    db.query.transacciones.findFirst.mockResolvedValueOnce({
+      id: 'tx-1',
+      detalles: [],
+    });
+
+    const retry = await service.cobrarCita(CITA_ID, {
+      metodoPago: 'efectivo',
+      idempotencyKey: 'idem-cli-1',
+    } as any);
+
+    expect(retry.idempotent).toBe(true);
+    expect(db.update).not.toHaveBeenCalled();
+  });
+
+  it('cobrarGrupo acumula asistencias y gasto por cliente sin duplicar líneas de combo ni en pago Yappy comercial pendiente', async () => {
+    db.query.transacciones.findFirst.mockResolvedValueOnce(undefined);
+    db.query.citas.findMany.mockResolvedValueOnce([
+      baseCita({
+        id: 'c1',
+        clienteId: 'cli-1',
+        comboId: 'combo-1',
+        combo: {
+          servicios: [
+            { servicioId: 's1', precioAsignado: '15.00' },
+            { servicioId: 's2', precioAsignado: '10.00' },
+          ],
+        },
+      }),
+      baseCita({
+        id: 'c2',
+        clienteId: 'cli-1',
+        servicio: { id: 's3', precioBase: '20.00' },
+      }),
+    ]);
+    db.update.mockReturnValueOnce({
+      set: jest.fn().mockReturnValue({
+        where: jest.fn().mockReturnValue({
+          returning: jest.fn().mockResolvedValue([
+            { id: 'c1', clienteId: 'cli-1' },
+            { id: 'c2', clienteId: 'cli-1' },
+          ]),
+        }),
+      }),
+    });
+
+    await service.cobrarGrupo('grupo-1', { metodoPago: 'efectivo' } as any);
+
+    const clienteUpdates = db.update.mock.calls.filter(
+      (call: unknown[]) => call[0] === clientes,
+    );
+    expect(clienteUpdates).toHaveLength(1);
+
+    // Yappy comercial pendiente no actualiza clientes ni completa citas
+    db.update.mockClear();
+    yappyService.initiatePayment.mockResolvedValueOnce({
+      modo: 'comercial',
+      orderId: 'yp-com-1',
+    });
+    db.query.transacciones.findFirst.mockResolvedValueOnce(undefined);
+    db.query.citas.findMany.mockResolvedValueOnce([
+      baseCita({ id: 'c3', clienteId: 'cli-1' }),
+    ]);
+
+    await service.cobrarGrupo('grupo-2', { metodoPago: 'yappy' } as any);
+    expect(db.update).not.toHaveBeenCalledWith(clientes);
+    expect(db.update).not.toHaveBeenCalledWith(citas);
+
+    // Yappy manual en grupo sí completa citas, actualiza clientes y emite DGI
+    db.update.mockClear();
+    dgiService.emitirFacturaAsync.mockClear();
+    yappyService.initiatePayment.mockResolvedValueOnce({
+      modo: 'manual',
+      orderId: 'yp-man-2',
+      numeroPersonal: '6111-2222',
+    });
+    db.query.transacciones.findFirst.mockResolvedValueOnce(undefined);
+    db.query.citas.findMany.mockResolvedValueOnce([
+      baseCita({ id: 'c4', clienteId: 'cli-1' }),
+    ]);
+    db.update.mockReturnValueOnce({
+      set: jest.fn().mockReturnValue({
+        where: jest.fn().mockReturnValue({
+          returning: jest
+            .fn()
+            .mockResolvedValue([{ id: 'c4', clienteId: 'cli-1' }]),
+        }),
+      }),
+    });
+
+    await service.cobrarGrupo('grupo-3', { metodoPago: 'yappy' } as any);
+    expect(db.update).toHaveBeenCalledWith(citas);
+    expect(db.update).toHaveBeenCalledWith(clientes);
+    expect(dgiService.emitirFacturaAsync).toHaveBeenCalled();
+  });
+
+  it('cobrarGrupo rechaza con ConflictException si ya existe una transacción para el grupo (ej. efectivo tras Yappy)', async () => {
+    db.query.transacciones.findFirst
+      .mockResolvedValueOnce(undefined) // fast-path idempotencyKey
+      .mockResolvedValueOnce(undefined) // post-lock idempotencyKey
+      .mockResolvedValueOnce({ id: 'tx-yappy-existente' }); // txExistenteGrupo
+    db.query.citas.findMany.mockResolvedValueOnce([
+      baseCita({ id: 'c1', clienteId: 'cli-1' }),
+    ]);
+
+    await expect(
+      service.cobrarGrupo('grupo-dup', {
+        metodoPago: 'efectivo',
+        idempotencyKey: 'otra-key',
+      } as any),
+    ).rejects.toThrow(ConflictException);
+    expect(db.insert).not.toHaveBeenCalled();
   });
 });
