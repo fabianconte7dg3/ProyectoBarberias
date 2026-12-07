@@ -6,10 +6,27 @@ import { useParams, useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import {
-  Lock, AlertTriangle, CheckCircle2,
-  Receipt, ShieldAlert, Sparkles, RefreshCw
+  Lock,
+  Receipt,
+  RefreshCw,
+  DollarSign,
+  Hash,
+  Scale,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
 } from 'lucide-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { Button } from '@/components/ui/button';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { StatCard } from '@/components/ui/stat-card';
+import { Alert } from '@/components/ui/alert';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 
 interface BalanceState {
   fecha: string;
@@ -17,15 +34,18 @@ interface BalanceState {
   cantidadTransaccionesEfectivo: number;
 }
 
+type PasoCaja = 'conteo' | 'revision';
+
 export default function AdminCajaPage() {
   const params = useParams();
   const router = useRouter();
   const tenantSlug = params.tenantSlug as string;
 
   const [balance, setBalance] = useState<BalanceState | null>(null);
+  const [paso, setPaso] = useState<PasoCaja>('conteo');
   const [efectivoDeclarado, setEfectivoDeclarado] = useState<string>('');
   const [notasAdmin, setNotasAdmin] = useState<string>('');
-  
+
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -34,7 +54,6 @@ export default function AdminCajaPage() {
   const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug, requiredRole: 'admin' });
   const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
-  // Cargar datos al montar una vez verificada la sesión del tenant
   useEffect(() => {
     if (!canRender) return;
     fetchBalance();
@@ -64,9 +83,9 @@ export default function AdminCajaPage() {
   if (diferenciaCentavos > 0) estadoCaja = 'sobrante';
   if (diferenciaCentavos < 0) estadoCaja = 'faltante';
 
-  const handleCerrarCaja = async (e: React.FormEvent) => {
+  const handleContinuarRevision = (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || !balance) return;
+    if (!balance) return;
 
     if (efectivoDeclarado === '') {
       setError('Por favor ingrese el monto de efectivo contado en caja.');
@@ -75,6 +94,26 @@ export default function AdminCajaPage() {
 
     if (parseFloat(efectivoDeclarado) < 0) {
       setError('El monto de efectivo contado no puede ser negativo.');
+      return;
+    }
+
+    setError('');
+    setPaso('revision');
+  };
+
+  const handleCerrarCaja = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting || !balance) return;
+
+    if (efectivoDeclarado === '') {
+      setError('Por favor ingrese el monto de efectivo contado en caja.');
+      setPaso('conteo');
+      return;
+    }
+
+    if (parseFloat(efectivoDeclarado) < 0) {
+      setError('El monto de efectivo contado no puede ser negativo.');
+      setPaso('conteo');
       return;
     }
 
@@ -102,210 +141,301 @@ export default function AdminCajaPage() {
     }
   };
 
-  if (!canRender || loading) {
+  if (!canRender) {
     return (
-      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
-        <div className="flex items-center gap-3 text-muted-foreground">
-          <RefreshCw className="animate-spin" size={24} />
-          <span className="font-semibold text-sm">Cargando balance de caja en tiempo real...</span>
-        </div>
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 text-sm font-medium text-muted-foreground">
+        Verificando sesión...
       </div>
     );
   }
 
+  const initialSkeleton = loading && !balance;
+
   return (
     <div className="min-h-screen min-w-0 bg-background text-foreground flex flex-col font-sans">
-
       <AdminPageHeader title="Caja" description="Auditoría financiera diaria · Exclusivo Administración">
-        <button
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
           onClick={fetchBalance}
-          className="flex items-center gap-2 px-3 py-1.5 text-xs font-semibold bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded-lg transition-colors"
+          disabled={loading || submitting}
         >
-          <RefreshCw size={14} />
+          <RefreshCw className={loading ? 'animate-spin' : ''} />
           <span>Actualizar</span>
-        </button>
+        </Button>
       </AdminPageHeader>
 
-      {/* Main Content */}
-      <main className="flex-1 min-w-0 max-w-4xl w-full mx-auto p-6 space-y-6">
-        
+      <main className="flex-1 min-w-0 max-w-4xl w-full mx-auto p-4 sm:p-6 space-y-6">
         {error && (
-          <div className="p-4 bg-destructive/10 border border-destructive/30 rounded-2xl text-destructive text-sm font-medium flex items-center gap-3">
-            <AlertTriangle size={20} className="shrink-0" />
-            <span>{error}</span>
-          </div>
+          <Alert variant="destructive" title="Atención">
+            {error}
+          </Alert>
         )}
 
         {successMsg && (
-          <div className="p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-emerald-600 dark:text-emerald-400 text-sm font-medium flex items-center gap-3">
-            <CheckCircle2 size={20} className="shrink-0" />
-            <span>{successMsg}</span>
-          </div>
+          <Alert variant="success" title="Cierre completado">
+            {successMsg}
+          </Alert>
         )}
 
-        {/* Tarjetas de Balance Generales */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          
-          <div className="bg-card border border-border p-5 rounded-2xl shadow-xs space-y-1">
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider block">
-              Efectivo Esperado (Sistema)
-            </span>
-            <div className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 font-mono">
-              ${(balance?.efectivoEsperado || 0).toFixed(2)}
+        {initialSkeleton ? (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Skeleton className="h-28 w-full rounded-xl" />
+              <Skeleton className="h-28 w-full rounded-xl" />
             </div>
-            <span className="text-[11px] text-muted-foreground block pt-1">
-              Sumatoria de cobros en efectivo y mixto del día
-            </span>
+            <Skeleton className="h-64 w-full rounded-xl" />
           </div>
-
-          <div className="bg-card border border-border p-5 rounded-2xl shadow-xs space-y-1">
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider block">
-              Transacciones en Efectivo
-            </span>
-            <div className="text-3xl font-extrabold text-foreground font-mono">
-              {balance?.cantidadTransaccionesEfectivo || 0}
-            </div>
-            <span className="text-[11px] text-muted-foreground block pt-1">
-              Operaciones registradas hoy
-            </span>
-          </div>
-
-          <div className="bg-card border border-border p-5 rounded-2xl shadow-xs space-y-1">
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider block">
-              Estado de Cuadre
-            </span>
-            <div className="flex items-center gap-2">
-              {estadoCaja === 'cuadrado' && (
-                <span className="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-xs font-bold flex items-center gap-1.5">
-                  <CheckCircle2 size={14} />
-                  <span>CUADRADO</span>
+        ) : !balance ? (
+          <EmptyState
+            icon={<Receipt />}
+            title="No se pudo cargar el balance de caja"
+            description="Verifica tu conexión e intenta nuevamente antes de realizar el arqueo."
+            action={
+              <Button type="button" variant="outline" size="sm" onClick={fetchBalance}>
+                Reintentar
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            {/* Indicador de pasos */}
+            <nav aria-label="Pasos del arqueo de caja" className="grid grid-cols-2 gap-3">
+              <div
+                className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm ${
+                  paso === 'conteo'
+                    ? 'border-primary-border bg-primary-soft text-foreground font-semibold'
+                    : 'border-border bg-surface text-muted-foreground'
+                }`}
+              >
+                <span
+                  className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular ${
+                    paso === 'conteo'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-success-soft text-success border border-success-border'
+                  }`}
+                >
+                  {paso === 'revision' ? <CheckCircle2 className="size-3.5" /> : '1'}
                 </span>
-              )}
-              {estadoCaja === 'faltante' && (
-                <span className="px-3 py-1 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-xs font-bold flex items-center gap-1.5">
-                  <AlertTriangle size={14} />
-                  <span>FALTANTE (-${Math.abs(Number(diferencia)).toFixed(2)})</span>
+                <span className="truncate">1. Contar efectivo</span>
+              </div>
+
+              <div
+                className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm ${
+                  paso === 'revision'
+                    ? 'border-primary-border bg-primary-soft text-foreground font-semibold'
+                    : 'border-border bg-surface text-muted-foreground'
+                }`}
+              >
+                <span
+                  className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular ${
+                    paso === 'revision'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-card text-muted-foreground border border-border'
+                  }`}
+                >
+                  2
                 </span>
-              )}
-              {estadoCaja === 'sobrante' && (
-                <span className="px-3 py-1 rounded-full bg-secondary/10 text-secondary dark:text-secondary border border-secondary/20 text-xs font-bold flex items-center gap-1.5">
-                  <Sparkles size={14} />
-                  <span>SOBRANTE (+${Math.abs(Number(diferencia)).toFixed(2)})</span>
-                </span>
-              )}
-            </div>
-            <span className="text-[11px] text-muted-foreground block pt-1">
-              Diferencia: ${diferencia}
-            </span>
-          </div>
+                <span className="truncate">2. Diferencia y cierre</span>
+              </div>
+            </nav>
 
-        </div>
-
-        {/* Formulario de Arqueo Físico */}
-        <form onSubmit={handleCerrarCaja} className="bg-card border border-border rounded-2xl p-6 shadow-sm space-y-6">
-          <div className="border-b border-border pb-4">
-            <h2 className="text-base font-bold flex items-center gap-2">
-              <Receipt size={18} className="text-emerald-500" />
-              <span>Conteo de Efectivo Físico en Gaveta</span>
-            </h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Ingrese el monto total en billetes y monedas contado al momento del cierre.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            
-            {/* Input Efectivo Declarado */}
-            <div>
-              <label className="text-xs font-semibold text-foreground uppercase tracking-wider block mb-2">
-                Efectivo Contado Declarado ($)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                placeholder="0.00"
-                value={efectivoDeclarado}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === '' || Number(val) >= 0) setEfectivoDeclarado(val);
-                }}
-                className="w-full px-4 py-3 bg-secondary/30 border border-border rounded-xl text-xl font-bold font-mono focus:border-emerald-500 focus:outline-hidden"
+            {/* Tarjetas de resumen */}
+            <div className={`grid grid-cols-1 gap-4 ${paso === 'revision' ? 'md:grid-cols-3' : 'md:grid-cols-2'}`}>
+              <StatCard
+                variant="card"
+                label="Efectivo esperado (sistema)"
+                value={`$${(balance.efectivoEsperado || 0).toFixed(2)}`}
+                hint="Cobros en efectivo y mixto del día"
+                icon={<DollarSign />}
               />
+
+              <StatCard
+                variant="card"
+                label="Transacciones en efectivo"
+                value={balance.cantidadTransaccionesEfectivo || 0}
+                hint="Operaciones registradas hoy"
+                icon={<Hash />}
+              />
+
+              {paso === 'revision' && (
+                <StatCard
+                  variant="card"
+                  label="Estado de cuadre"
+                  value={
+                    <div className="pt-0.5">
+                      {estadoCaja === 'cuadrado' && (
+                        <Badge variant="success" dot>
+                          CUADRADO
+                        </Badge>
+                      )}
+                      {estadoCaja === 'faltante' && (
+                        <Badge variant="destructive" dot className="tabular">
+                          FALTANTE (-${Math.abs(Number(diferencia)).toFixed(2)})
+                        </Badge>
+                      )}
+                      {estadoCaja === 'sobrante' && (
+                        <Badge variant="warning" dot className="tabular">
+                          SOBRANTE (+${Math.abs(Number(diferencia)).toFixed(2)})
+                        </Badge>
+                      )}
+                    </div>
+                  }
+                  hint={<span className="tabular">Diferencia: ${diferencia}</span>}
+                  icon={<Scale />}
+                />
+              )}
             </div>
 
-            {/* Visualizador de Comparación en Vivo */}
-            <div className="bg-secondary/40 p-4 rounded-xl border border-border flex flex-col justify-center space-y-2">
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-muted-foreground">Esperado según Sistema:</span>
-                <span className="font-mono font-bold">${(balance?.efectivoEsperado || 0).toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between items-center text-xs">
-                <span className="text-muted-foreground">Declarado Físicamente:</span>
-                <span className="font-mono font-bold">${(parseFloat(efectivoDeclarado) || 0).toFixed(2)}</span>
-              </div>
-              <div className="border-t border-border pt-2 flex justify-between items-center text-sm font-bold">
-                <span>Diferencia de Arqueo:</span>
-                <span className={`font-mono text-base ${
-                  diferenciaCentavos === 0 
-                    ? 'text-emerald-600 dark:text-emerald-400' 
-                    : diferenciaCentavos < 0 
-                    ? 'text-rose-600 dark:text-rose-400' 
-                    : 'text-secondary dark:text-secondary'
-                }`}>
-                  {diferenciaCentavos > 0 ? `+$${diferencia}` : `$${diferencia}`}
-                </span>
-              </div>
-            </div>
+            {paso === 'conteo' ? (
+              <Card>
+                <form onSubmit={handleContinuarRevision}>
+                  <CardHeader className="border-b border-border pb-4">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Receipt className="size-4 text-primary" />
+                        <CardTitle>Conteo de efectivo físico en gaveta</CardTitle>
+                      </div>
+                      <CardDescription className="mt-1">
+                        Paso 1 de 2 · Ingrese el monto total en billetes y monedas contado al momento del cierre.
+                      </CardDescription>
+                    </div>
+                  </CardHeader>
 
-          </div>
+                  <CardContent className="space-y-4 py-5">
+                    <Field
+                      label="Efectivo contado declarado ($)"
+                      hint="Podrás revisar la diferencia contra el sistema y añadir notas en el siguiente paso."
+                      required
+                    >
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="0.00"
+                        value={efectivoDeclarado}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '' || Number(val) >= 0) setEfectivoDeclarado(val);
+                          if (error) setError('');
+                        }}
+                        className="h-12 text-lg font-semibold tabular"
+                      />
+                    </Field>
+                  </CardContent>
 
-          {/* Advertencia de Auditoría ante Descuadre */}
-          {diferenciaCentavos !== 0 && efectivoDeclarado !== '' && (
-            <div className="p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-700 dark:text-amber-300 text-xs flex items-start gap-3">
-              <ShieldAlert size={18} className="shrink-0 mt-0.5" />
-              <div>
-                <span className="font-bold block mb-0.5">Alerta de Descuadre Financiero</span>
-                Se registrará una entrada inmutable de auditoría (con IP y navegador) notificando la discrepancia de <strong className="font-mono">${diferencia}</strong> al sistema.
-              </div>
-            </div>
-          )}
+                  <CardFooter className="flex-col-reverse sm:flex-row">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => router.push(`/${tenantSlug}/admin/agenda`)}
+                      className="w-full sm:w-auto"
+                    >
+                      Cancelar
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={efectivoDeclarado === ''}
+                      className="w-full sm:w-auto"
+                    >
+                      <span>Ver diferencia</span>
+                      <ArrowRight />
+                    </Button>
+                  </CardFooter>
+                </form>
+              </Card>
+            ) : (
+              <Card>
+                <form onSubmit={handleCerrarCaja}>
+                  <CardHeader className="border-b border-border pb-4">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Scale className="size-4 text-primary" />
+                        <CardTitle>Revisión de diferencia y cierre de caja</CardTitle>
+                      </div>
+                      <CardDescription className="mt-1">
+                        Paso 2 de 2 · Verifica el arqueo antes de generar el registro inmutable.
+                      </CardDescription>
+                    </div>
+                  </CardHeader>
 
-          {/* Notas de Admin */}
-          <div>
-            <label className="text-xs font-semibold text-muted-foreground block mb-1">
-              Notas o Justificación de la Administración (Opcional)
-            </label>
-            <textarea
-              rows={3}
-              placeholder="Ej. Faltante de $0.50 en monedas por falta de cambio durante el turno..."
-              value={notasAdmin}
-              onChange={(e) => setNotasAdmin(e.target.value)}
-              className="w-full px-3 py-2 bg-secondary/30 border border-border rounded-xl text-xs focus:border-emerald-500 focus:outline-hidden"
-            />
-          </div>
+                  <CardContent className="space-y-5 py-5">
+                    <div className="rounded-xl border border-border bg-surface p-4 space-y-2.5">
+                      <div className="flex justify-between items-center text-sm">
+                        <span className="text-muted-foreground">Esperado según sistema</span>
+                        <span className="font-semibold text-foreground tabular">
+                          ${(balance.efectivoEsperado || 0).toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center text-sm">
+                        <span className="text-muted-foreground">Declarado físicamente</span>
+                        <span className="font-semibold text-foreground tabular">
+                          ${(parseFloat(efectivoDeclarado) || 0).toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="border-t border-border pt-2.5 flex justify-between items-center text-base font-bold">
+                        <span>Diferencia de arqueo</span>
+                        <span
+                          className={`tabular ${
+                            diferenciaCentavos === 0
+                              ? 'text-success'
+                              : diferenciaCentavos < 0
+                                ? 'text-destructive'
+                                : 'text-warning'
+                          }`}
+                        >
+                          {diferenciaCentavos > 0 ? `+$${diferencia}` : `$${diferencia}`}
+                        </span>
+                      </div>
+                    </div>
 
-          {/* Acciones */}
-          <div className="flex items-center justify-end gap-4 pt-2">
-            <button
-              type="button"
-              onClick={() => router.push(`/${tenantSlug}/admin/agenda`)}
-              className="px-5 py-2.5 text-sm font-medium hover:bg-secondary hover:text-secondary-foreground rounded-xl transition-colors"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="flex items-center gap-2 px-6 py-2.5 text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-all shadow-md active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
-            >
-              <Lock size={16} />
-              <span>{submitting ? 'Guardando Arqueo Inmutable...' : 'Realizar Arqueo y Cerrar Caja'}</span>
-            </button>
-          </div>
+                    {diferenciaCentavos !== 0 && (
+                      <Alert variant="warning" title="Alerta de descuadre financiero">
+                        Se registrará una entrada inmutable de auditoría (con IP y navegador) notificando la discrepancia
+                        de <strong className="tabular">${diferencia}</strong> al sistema.
+                      </Alert>
+                    )}
 
-        </form>
+                    <Field label="Notas o justificación de la administración (opcional)">
+                      <Textarea
+                        rows={3}
+                        placeholder="Ej. Faltante de $0.50 en monedas por falta de cambio durante el turno..."
+                        value={notasAdmin}
+                        onChange={(e) => setNotasAdmin(e.target.value)}
+                      />
+                    </Field>
+                  </CardContent>
 
+                  <CardFooter className="flex-col-reverse sm:flex-row">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={submitting}
+                      onClick={() => {
+                        setError('');
+                        setPaso('conteo');
+                      }}
+                      className="w-full sm:w-auto"
+                    >
+                      <ArrowLeft />
+                      <span>Volver a contar</span>
+                    </Button>
+                    <Button
+                      type="submit"
+                      loading={submitting}
+                      disabled={Boolean(successMsg)}
+                      className="w-full sm:w-auto"
+                    >
+                      {!submitting && <Lock />}
+                      <span>{submitting ? 'Guardando arqueo...' : 'Realizar arqueo y cerrar caja'}</span>
+                    </Button>
+                  </CardFooter>
+                </form>
+              </Card>
+            )}
+          </>
+        )}
       </main>
     </div>
   );

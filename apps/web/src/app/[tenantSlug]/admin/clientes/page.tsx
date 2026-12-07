@@ -7,8 +7,47 @@ import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import {
-  Search, Plus, UserCheck, MessageSquare, Edit, Ban, RefreshCw, X,
+  Search,
+  Plus,
+  UserCheck,
+  MessageSquare,
+  Edit,
+  Ban,
+  Users,
+  ShieldCheck,
+  Award,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Field } from '@/components/ui/field';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { StatCard } from '@/components/ui/stat-card';
+import { Avatar } from '@/components/ui/avatar';
+import { Alert } from '@/components/ui/alert';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
+} from '@/components/ui/table';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogBody,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { ToastProvider, useToast } from '@/components/ui/toast';
 
 interface Cliente {
   id: string;
@@ -24,10 +63,11 @@ interface Cliente {
   createdAt: string;
 }
 
-export default function AdminClientesPage() {
+function AdminClientesContent() {
   const params = useParams();
   const router = useRouter();
   const tenantSlug = params.tenantSlug as string;
+  const toast = useToast();
 
   const [clientesList, setClientesList] = useState<Cliente[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,8 +77,7 @@ export default function AdminClientesPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filtroMkt, setFiltroMkt] = useState<'todos' | 'ley81' | 'strikes' | 'bloqueados'>('todos');
 
-  // Modal Crear Cliente (la edición y el resto del perfil viven en su propia
-  // página — ver admin/clientes/[clienteId]/page.tsx, Fase 6-D)
+  // Modal Crear Cliente
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formNombre, setFormNombre] = useState('');
   const [formTelefono, setFormTelefono] = useState('');
@@ -46,17 +85,13 @@ export default function AdminClientesPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
 
-  // Fase 2.3: fechas de inasistencia por cliente (respalda el badge de strikes) —
-  // ver Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §5
+  // Fechas de inasistencia por cliente
   const [inasistenciasPorCliente, setInasistenciasPorCliente] = useState<Record<string, { fecha: string }[]>>({});
   const [inasistenciasAbiertoParaCliente, setInasistenciasAbiertoParaCliente] = useState<string | null>(null);
 
-  // 1. Guard de autenticación — usa hook centralizado para validar tenantSlug y evitar
-  //    cierre de sesión por storage events o errores de red.
   const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug });
   const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
-  // Cargar datos al montar una vez verificada la sesión del tenant
   useEffect(() => {
     if (!canRender) return;
     loadClientes();
@@ -121,6 +156,7 @@ export default function AdminClientesPage() {
       });
 
       setIsModalOpen(false);
+      toast.success('Cliente registrado', 'El cliente fue agregado al directorio.');
       loadClientes();
     } catch (err) {
       console.error('Error guardando cliente:', err);
@@ -136,9 +172,13 @@ export default function AdminClientesPage() {
         method: 'PATCH',
         body: JSON.stringify({ bloqueado: !c.bloqueado }),
       });
+      toast.success(
+        c.bloqueado ? 'Cliente desbloqueado' : 'Cliente bloqueado',
+        c.nombreCompleto || c.telefonoWhatsapp,
+      );
       loadClientes();
     } catch (err) {
-      alert(mensajeDeError(err) || 'Error al cambiar estado de bloqueo.');
+      toast.error('No se pudo cambiar el estado', mensajeDeError(err) || 'Error al cambiar estado de bloqueo.');
     }
   };
 
@@ -148,16 +188,19 @@ export default function AdminClientesPage() {
         method: 'PATCH',
         body: JSON.stringify({ aceptaMarketing: !c.aceptaMarketing }),
       });
+      toast.success(
+        'Preferencia Ley 81 actualizada',
+        !c.aceptaMarketing ? 'Opt-In autorizado.' : 'Opt-In revocado.',
+      );
       loadClientes();
     } catch (err) {
-      alert(mensajeDeError(err) || 'Error al actualizar preferencia Ley 81.');
+      toast.error('Error al actualizar Ley 81', mensajeDeError(err) || 'Error al actualizar preferencia Ley 81.');
     }
   };
 
-  // Filtrado de Lista
   const filteredClientes = clientesList.filter((c) => {
     const search = searchTerm.toLowerCase();
-    const matchesSearch = 
+    const matchesSearch =
       (c.nombreCompleto || '').toLowerCase().includes(search) ||
       c.telefonoWhatsapp.includes(search) ||
       (c.emailFacturacion || '').toLowerCase().includes(search);
@@ -171,7 +214,6 @@ export default function AdminClientesPage() {
     return true;
   });
 
-  // Métricas Rápidas
   const totalClientes = clientesList.length;
   const optInMktCount = clientesList.filter((c) => c.aceptaMarketing).length;
   const clientesFielesCount = clientesList.filter((c) => Number(c.totalGastado || 0) >= 50).length;
@@ -179,378 +221,428 @@ export default function AdminClientesPage() {
 
   if (!canRender) {
     return (
-      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 text-sm font-semibold text-muted-foreground">
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 text-sm font-medium text-muted-foreground">
         Verificando sesión...
       </div>
     );
   }
 
+  const initialSkeleton = loading && clientesList.length === 0;
+
   return (
     <div className="min-h-screen min-w-0 bg-background text-foreground flex flex-col font-sans">
-
       <AdminPageHeader
         title="Clientes"
         description="Directorio de clientes, historial de consumo (LTV), ausencias y consentimientos Ley 81"
       >
-        <button
-          onClick={handleOpenCreateModal}
-          className="px-4 py-2 bg-primary text-primary-foreground font-bold rounded-xl text-xs flex items-center justify-center gap-2 hover:opacity-90 transition-opacity shadow-xs"
-        >
-          <Plus size={16} />
-          <span>Registrar Nuevo Cliente</span>
-        </button>
+        <Button type="button" size="sm" onClick={handleOpenCreateModal}>
+          <Plus />
+          <span>Registrar nuevo cliente</span>
+        </Button>
       </AdminPageHeader>
 
-      {/* Main Content */}
       <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6">
-        
-        {/* El error de carga se seteaba pero no se mostraba en ninguna parte: si
-            /clientes fallaba, el admin veía un directorio vacío sin explicación. */}
         {error && (
-          <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-xl text-destructive text-xs font-medium flex items-center justify-between gap-3">
-            <span>{error}</span>
-            <button
-              onClick={() => void (async () => { await loadClientes(); })()}
-              className="px-3 py-1.5 rounded-lg bg-destructive/10 hover:bg-destructive/20 font-bold shrink-0"
-            >
-              Reintentar
-            </button>
-          </div>
+          <Alert variant="destructive" title="No se pudo cargar el directorio">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{error}</span>
+              <Button type="button" variant="outline" size="sm" onClick={loadClientes}>
+                Reintentar
+              </Button>
+            </div>
+          </Alert>
         )}
 
-        {loading && clientesList.length === 0 ? (
-          <div className="py-12 flex flex-col items-center justify-center gap-3 text-muted-foreground">
-            <RefreshCw className="animate-spin text-primary" size={24} />
-            <span className="font-semibold text-xs">Cargando directorio de clientes...</span>
+        {initialSkeleton ? (
+          <div className="space-y-6">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <Skeleton className="h-24 w-full rounded-xl" />
+              <Skeleton className="h-24 w-full rounded-xl" />
+              <Skeleton className="h-24 w-full rounded-xl" />
+              <Skeleton className="h-24 w-full rounded-xl" />
+            </div>
+            <Skeleton className="h-16 w-full rounded-xl" />
+            <div className="space-y-3">
+              <Skeleton className="h-16 w-full rounded-xl" />
+              <Skeleton className="h-16 w-full rounded-xl" />
+              <Skeleton className="h-16 w-full rounded-xl" />
+              <Skeleton className="h-16 w-full rounded-xl" />
+            </div>
           </div>
         ) : (
           <>
-            {/* TARJETAS KPI TOP */}
+            {/* KPIs */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <div className="bg-card border border-border p-4 rounded-2xl shadow-xs space-y-1">
-                <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">Total Clientes</span>
-                <div className="text-2xl font-extrabold text-foreground font-mono">{totalClientes}</div>
-                <span className="text-[10px] text-muted-foreground block">Registrados en sistema</span>
-              </div>
+              <StatCard
+                variant="card"
+                label="Total clientes"
+                value={totalClientes}
+                hint="Registrados en sistema"
+                icon={<Users />}
+              />
 
-              <div className="bg-card border border-border p-4 rounded-2xl shadow-xs space-y-1">
-                <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">Clientes VIP (LTV &gt; $50)</span>
-                <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 font-mono">{clientesFielesCount}</div>
-                <span className="text-[10px] text-muted-foreground block">Alto valor de consumo</span>
-              </div>
+              <StatCard
+                variant="card"
+                label="Clientes VIP (LTV > $50)"
+                value={clientesFielesCount}
+                hint="Alto valor de consumo"
+                icon={<Award />}
+              />
 
-              <div className="bg-card border border-border p-4 rounded-2xl shadow-xs space-y-1">
-                <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">Opt-In Ley 81</span>
-                <div className="text-2xl font-extrabold text-secondary dark:text-secondary font-mono">{optInMktCount}</div>
-                <span className="text-[10px] text-muted-foreground block">Autorizan mensajería</span>
-              </div>
+              <StatCard
+                variant="card"
+                label="Opt-In Ley 81"
+                value={optInMktCount}
+                hint="Autorizan mensajería"
+                icon={<ShieldCheck />}
+              />
 
-              <div className="bg-card border border-border p-4 rounded-2xl shadow-xs space-y-1">
-                <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">Con Ausencias</span>
-                <div className="text-2xl font-extrabold text-rose-500 font-mono">{clientesStrikesCount}</div>
-                <span className="text-[10px] text-muted-foreground block">Con strikes registrados</span>
-              </div>
+              <StatCard
+                variant="card"
+                label="Con ausencias"
+                value={
+                  <span className={clientesStrikesCount > 0 ? 'text-warning' : undefined}>
+                    {clientesStrikesCount}
+                  </span>
+                }
+                hint="Con strikes registrados"
+                icon={<AlertTriangle className={clientesStrikesCount > 0 ? 'text-warning' : undefined} />}
+              />
             </div>
 
-            {/* BUSCADOR Y FILTROS */}
-            <div className="bg-card border border-border p-4 rounded-2xl shadow-xs flex flex-col md:flex-row items-center justify-between gap-4">
-              
-              {/* Buscador */}
-              <div className="relative w-full md:w-80">
-                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Buscar por nombre, WhatsApp o email..."
-                  className="w-full pl-9 pr-4 py-2 bg-secondary/50 border border-border rounded-xl text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                />
-              </div>
+            {/* Buscador y filtros */}
+            <Card>
+              <CardContent className="p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+                <div className="w-full md:w-80">
+                  <Input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Buscar por nombre, WhatsApp o email..."
+                    aria-label="Buscar clientes"
+                    leadingIcon={<Search />}
+                    trailingIcon={
+                      searchTerm ? (
+                        <button
+                          type="button"
+                          onClick={() => setSearchTerm('')}
+                          aria-label="Limpiar búsqueda"
+                          className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground hover:bg-surface-hover hover:text-foreground cursor-pointer"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      ) : undefined
+                    }
+                  />
+                </div>
 
-              {/* Filtros de Píldoras */}
-              <div className="flex items-center gap-2 overflow-x-auto w-full md:w-auto text-xs font-bold">
-                <button
-                  onClick={() => setFiltroMkt('todos')}
-                  className={`px-3 py-1.5 rounded-xl transition-all whitespace-nowrap ${
-                    filtroMkt === 'todos' ? 'bg-primary text-primary-foreground' : 'bg-secondary/60 text-foreground hover:bg-secondary hover:text-secondary-foreground'
-                  }`}
-                >
-                  Todos ({totalClientes})
-                </button>
-                <button
-                  onClick={() => setFiltroMkt('ley81')}
-                  className={`px-3 py-1.5 rounded-xl transition-all whitespace-nowrap ${
-                    filtroMkt === 'ley81' ? 'bg-secondary text-secondary-foreground' : 'bg-secondary/60 text-foreground hover:bg-secondary hover:text-secondary-foreground'
-                  }`}
-                >
-                  Opt-In Ley 81 ({optInMktCount})
-                </button>
-                <button
-                  onClick={() => setFiltroMkt('strikes')}
-                  className={`px-3 py-1.5 rounded-xl transition-all whitespace-nowrap ${
-                    filtroMkt === 'strikes' ? 'bg-amber-500 text-white' : 'bg-secondary/60 text-foreground hover:bg-secondary hover:text-secondary-foreground'
-                  }`}
-                >
-                  Con Ausencias ({clientesStrikesCount})
-                </button>
-                <button
-                  onClick={() => setFiltroMkt('bloqueados')}
-                  className={`px-3 py-1.5 rounded-xl transition-all whitespace-nowrap ${
-                    filtroMkt === 'bloqueados' ? 'bg-rose-600 text-white' : 'bg-secondary/60 text-foreground hover:bg-secondary hover:text-secondary-foreground'
-                  }`}
-                >
-                  Bloqueados
-                </button>
-              </div>
+                <div className="flex items-center gap-2 overflow-x-auto pb-0.5 md:pb-0">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={filtroMkt === 'todos' ? 'default' : 'outline'}
+                    onClick={() => setFiltroMkt('todos')}
+                  >
+                    Todos ({totalClientes})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={filtroMkt === 'ley81' ? 'default' : 'outline'}
+                    onClick={() => setFiltroMkt('ley81')}
+                  >
+                    Opt-In Ley 81 ({optInMktCount})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={filtroMkt === 'strikes' ? 'default' : 'outline'}
+                    onClick={() => setFiltroMkt('strikes')}
+                  >
+                    Con ausencias ({clientesStrikesCount})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={filtroMkt === 'bloqueados' ? 'default' : 'outline'}
+                    onClick={() => setFiltroMkt('bloqueados')}
+                  >
+                    Bloqueados
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
 
-            </div>
+            {/* Lista de Clientes: tabla en escritorio, tarjetas en móvil */}
+            {filteredClientes.length === 0 ? (
+              <EmptyState
+                icon={<Users />}
+                title={
+                  clientesList.length === 0
+                    ? 'Aún no hay clientes registrados'
+                    : 'No se encontraron clientes con este filtro'
+                }
+                description={
+                  clientesList.length === 0
+                    ? 'Registra tu primer cliente para llevar historial de citas, consumo y consentimiento Ley 81.'
+                    : 'Prueba modificando el término de búsqueda o seleccionando "Todos".'
+                }
+                action={
+                  clientesList.length === 0 ? (
+                    <Button type="button" size="sm" onClick={handleOpenCreateModal}>
+                      <Plus />
+                      <span>Registrar nuevo cliente</span>
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setSearchTerm('');
+                        setFiltroMkt('todos');
+                      }}
+                    >
+                      Limpiar filtros
+                    </Button>
+                  )
+                }
+              />
+            ) : (
+              <Table mobileCards>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Cliente</TableHead>
+                    <TableHead>WhatsApp y contacto</TableHead>
+                    <TableHead className="text-center">Asistencias</TableHead>
+                    <TableHead className="text-right">Consumo (LTV)</TableHead>
+                    <TableHead className="text-center">Strikes</TableHead>
+                    <TableHead className="text-center">Ley 81 Opt-In</TableHead>
+                    <TableHead className="text-right">Acciones</TableHead>
+                  </TableRow>
+                </TableHeader>
 
-            {/* TABLA EJECUTIVA DE CLIENTES */}
-            <div className="bg-card border border-border rounded-2xl shadow-xs overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm border-collapse">
-                  <thead>
-                    <tr className="border-b border-border bg-secondary/30 text-xs uppercase text-muted-foreground font-semibold">
-                      <th className="py-3 px-4">Cliente</th>
-                      <th className="py-3 px-4">WhatsApp & Contacto</th>
-                      <th className="py-3 px-4 text-center">Asistencias</th>
-                      <th className="py-3 px-4 text-right">Consumo (LTV)</th>
-                      <th className="py-3 px-4 text-center">Strikes</th>
-                      <th className="py-3 px-4 text-center">Ley 81 Opt-In</th>
-                      <th className="py-3 px-4 text-right">Acciones</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {filteredClientes.map((c) => {
-                      const initial = (c.nombreCompleto || 'C').charAt(0).toUpperCase();
-                      const cleanPhone = c.telefonoWhatsapp.replace(/[^0-9]/g, '');
+                <TableBody>
+                  {filteredClientes.map((c) => {
+                    const cleanPhone = c.telefonoWhatsapp.replace(/[^0-9]/g, '');
+                    const displayName = c.nombreCompleto || 'Cliente Registrado';
 
-                      return (
-                        <tr key={c.id} className="hover:bg-secondary/30 transition-colors">
-                          
-                          {/* Cliente Name & Avatar */}
-                          <td className="py-3.5 px-4">
-                            <div className="flex items-center gap-3">
-                              <div className="w-9 h-9 rounded-full bg-primary/10 border border-primary/20 text-primary font-bold flex items-center justify-center text-sm shrink-0">
-                                {initial}
-                              </div>
-                              <div>
-                                <span className="font-bold text-foreground block">{c.nombreCompleto || 'Cliente Registrado'}</span>
-                                {c.notasPreferencia && (
-                                  <span className="text-[11px] text-muted-foreground italic truncate max-w-xs block">
-                                    &ldquo;{c.notasPreferencia}&rdquo;
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* WhatsApp & Email */}
-                          <td className="py-3.5 px-4">
-                            <div className="space-y-0.5">
-                              <a
-                                href={`https://wa.me/${cleanPhone}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="font-mono text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1.5"
+                    return (
+                      <TableRow key={c.id}>
+                        <TableCell label="Cliente">
+                          <div className="flex items-center justify-end md:justify-start gap-3 min-w-0">
+                            <Avatar name={displayName} size="md" className="hidden md:inline-flex" />
+                            <div className="min-w-0 text-right md:text-left">
+                              <button
+                                type="button"
+                                onClick={() => router.push(`/${tenantSlug}/admin/clientes/${c.id}`)}
+                                className="font-semibold text-foreground hover:text-primary transition-colors text-left truncate max-w-full cursor-pointer"
                               >
-                                <MessageSquare size={13} />
-                                <span>{c.telefonoWhatsapp}</span>
-                              </a>
-                              {c.emailFacturacion && (
-                                <span className="text-[11px] text-muted-foreground block font-mono">
-                                  {c.emailFacturacion}
+                                {displayName}
+                              </button>
+                              {c.notasPreferencia && (
+                                <span className="text-xs text-muted-foreground truncate max-w-[220px] md:max-w-xs block">
+                                  &ldquo;{c.notasPreferencia}&rdquo;
                                 </span>
                               )}
                             </div>
-                          </td>
+                          </div>
+                        </TableCell>
 
-                          {/* Asistencias */}
-                          <td className="py-3.5 px-4 text-center font-mono font-bold text-foreground">
-                            {c.totalAsistencias}
-                          </td>
+                        <TableCell label="WhatsApp">
+                          <div className="space-y-0.5">
+                            <a
+                              href={`https://wa.me/${cleanPhone}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline tabular"
+                            >
+                              <MessageSquare className="size-3.5 shrink-0" />
+                              <span>{c.telefonoWhatsapp}</span>
+                            </a>
+                            {c.emailFacturacion && (
+                              <span className="text-xs text-muted-foreground block truncate max-w-[200px] md:max-w-none">
+                                {c.emailFacturacion}
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
 
-                          {/* Consumo (LTV) */}
-                          <td className="py-3.5 px-4 text-right font-mono font-extrabold text-emerald-600 dark:text-emerald-400">
-                            ${Number(c.totalGastado || 0).toFixed(2)}
-                          </td>
+                        <TableCell label="Asistencias" className="md:text-center font-semibold tabular">
+                          {c.totalAsistencias}
+                        </TableCell>
 
-                          {/* Strikes */}
-                          <td className="py-3.5 px-4 text-center relative">
-                            {c.ausenciasStrikes > 0 ? (
+                        <TableCell label="Consumo (LTV)" className="md:text-right font-semibold text-success tabular">
+                          ${Number(c.totalGastado || 0).toFixed(2)}
+                        </TableCell>
+
+                        <TableCell label="Strikes" className="md:text-center relative">
+                          {c.ausenciasStrikes > 0 ? (
+                            <div className="inline-block relative">
                               <button
                                 type="button"
                                 onClick={() => handleVerInasistencias(c.id)}
                                 title="Ver fechas de inasistencia"
-                                className={`px-2 py-0.5 rounded-full text-xs font-extrabold border cursor-pointer hover:opacity-80 ${
-                                  c.ausenciasStrikes >= 3
-                                    ? 'bg-rose-500/10 text-rose-500 border-rose-500/20'
-                                    : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-                                }`}
+                                className="cursor-pointer"
                               >
-                                {c.ausenciasStrikes} {c.ausenciasStrikes === 1 ? 'strike' : 'strikes'}
+                                <Badge
+                                  variant={c.ausenciasStrikes >= 3 ? 'destructive' : 'warning'}
+                                  dot
+                                  className="tabular"
+                                >
+                                  {c.ausenciasStrikes} {c.ausenciasStrikes === 1 ? 'strike' : 'strikes'}
+                                </Badge>
                               </button>
-                            ) : (
-                              <span className="text-xs text-muted-foreground font-mono">0</span>
-                            )}
 
-                            {inasistenciasAbiertoParaCliente === c.id && (
-                              <div className="absolute z-20 right-0 mt-1 w-56 bg-card border border-border rounded-xl shadow-xl p-3 text-left animate-in fade-in zoom-in-95">
-                                <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-1.5">Fechas de inasistencia</p>
-                                {!inasistenciasPorCliente[c.id] ? (
-                                  <p className="text-xs text-muted-foreground">Cargando...</p>
-                                ) : inasistenciasPorCliente[c.id].length === 0 ? (
-                                  <p className="text-xs text-muted-foreground">Sin registros.</p>
-                                ) : (
-                                  <ul className="space-y-1">
-                                    {inasistenciasPorCliente[c.id].map((i, idx) => (
-                                      <li key={idx} className="text-xs font-mono text-foreground">
-                                        {new Date(i.fecha).toLocaleDateString('es-PA', { day: '2-digit', month: 'short', year: 'numeric' })}
-                                      </li>
-                                    ))}
-                                  </ul>
-                                )}
-                              </div>
-                            )}
-                          </td>
-
-                          {/* Toggle Ley 81 */}
-                          <td className="py-3.5 px-4 text-center">
-                            <button
-                              onClick={() => handleToggleMarketingDirect(c)}
-                              className={`px-2.5 py-1 rounded-xl text-xs font-extrabold border transition-colors ${
-                                c.aceptaMarketing
-                                  ? 'bg-secondary/10 text-secondary dark:text-secondary border-secondary/20 hover:bg-secondary/20'
-                                  : 'bg-secondary text-secondary-foreground border-border hover:bg-secondary/80'
-                              }`}
-                              title="Haz clic para cambiar permiso Ley 81"
-                            >
-                              {c.aceptaMarketing ? 'AUTORIZADO' : 'NO OPT-IN'}
-                            </button>
-                          </td>
-
-                          {/* Acciones */}
-                          <td className="py-3.5 px-4 text-right">
-                            <div className="flex items-center justify-end gap-2">
-                              <button
-                                onClick={() => router.push(`/${tenantSlug}/admin/clientes/${c.id}`)}
-                                className="p-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-secondary-foreground transition-colors"
-                                title="Ver Perfil"
-                              >
-                                <Edit size={14} />
-                              </button>
-                              <button
-                                onClick={() => handleToggleBloqueo(c)}
-                                className={`p-1.5 rounded-lg border transition-colors ${
-                                  c.bloqueado
-                                    ? 'bg-rose-500 text-white border-rose-600 hover:opacity-90'
-                                    : 'bg-secondary hover:bg-rose-500/10 text-secondary-foreground hover:text-rose-500 border-border'
-                                }`}
-                                title={c.bloqueado ? 'Desbloquear Cliente' : 'Bloquear Cliente'}
-                              >
-                                <Ban size={14} />
-                              </button>
+                              {inasistenciasAbiertoParaCliente === c.id && (
+                                <div className="absolute z-20 right-0 mt-1.5 w-52 max-w-[calc(100vw-3rem)] bg-popover border border-border rounded-xl shadow-lg p-3 text-left">
+                                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+                                    Fechas de inasistencia
+                                  </p>
+                                  {!inasistenciasPorCliente[c.id] ? (
+                                    <p className="text-xs text-muted-foreground">Cargando...</p>
+                                  ) : inasistenciasPorCliente[c.id].length === 0 ? (
+                                    <p className="text-xs text-muted-foreground">Sin registros.</p>
+                                  ) : (
+                                    <ul className="space-y-1">
+                                      {inasistenciasPorCliente[c.id].map((i, idx) => (
+                                        <li key={idx} className="text-xs text-foreground tabular">
+                                          {new Date(i.fecha).toLocaleDateString('es-PA', {
+                                            day: '2-digit',
+                                            month: 'short',
+                                            year: 'numeric',
+                                          })}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </div>
+                              )}
                             </div>
-                          </td>
+                          ) : (
+                            <span className="text-xs text-muted-foreground tabular">0</span>
+                          )}
+                        </TableCell>
 
-                        </tr>
-                      );
-                    })}
+                        <TableCell label="Ley 81 Opt-In" className="md:text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleMarketingDirect(c)}
+                            title="Haz clic para cambiar permiso Ley 81"
+                            className="cursor-pointer"
+                          >
+                            <Badge variant={c.aceptaMarketing ? 'primary' : 'neutral'}>
+                              {c.aceptaMarketing ? 'AUTORIZADO' : 'NO OPT-IN'}
+                            </Badge>
+                          </button>
+                        </TableCell>
 
-                    {filteredClientes.length === 0 && !loading && (
-                      <tr>
-                        <td colSpan={7} className="py-8 text-center text-xs text-muted-foreground space-y-1">
-                          <p className="font-semibold text-sm text-foreground">No se encontraron clientes con este filtro.</p>
-                          <p className="text-muted-foreground">Prueba modificando el término de búsqueda o seleccionando &ldquo;Todos&rdquo;.</p>
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                        <TableCell label="Acciones" className="md:text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-sm"
+                              onClick={() => router.push(`/${tenantSlug}/admin/clientes/${c.id}`)}
+                              title="Ver perfil"
+                              aria-label={`Ver perfil de ${displayName}`}
+                            >
+                              <Edit />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant={c.bloqueado ? 'destructive' : 'outline'}
+                              size="icon-sm"
+                              onClick={() => handleToggleBloqueo(c)}
+                              title={c.bloqueado ? 'Desbloquear cliente' : 'Bloquear cliente'}
+                              aria-label={
+                                c.bloqueado ? `Desbloquear a ${displayName}` : `Bloquear a ${displayName}`
+                              }
+                            >
+                              <Ban />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            )}
           </>
         )}
-
       </main>
 
-      {/* MODAL CREAR CLIENTE — la edición y el resto del perfil viven en su
-          propia página (admin/clientes/[clienteId]/page.tsx, Fase 6-D) */}
-      {isModalOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-card border border-border w-full max-w-md rounded-2xl shadow-xl p-6 space-y-4 animate-in fade-in zoom-in-95 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 className="text-base font-bold flex items-center gap-2">
-                <UserCheck size={18} className="text-primary" />
-                <span>Registrar Nuevo Cliente</span>
-              </h2>
-              <button onClick={() => setIsModalOpen(false)} className="p-1 rounded-lg hover:bg-secondary hover:text-secondary-foreground text-muted-foreground">
-                <X size={18} />
-              </button>
-            </div>
+      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <UserCheck className="size-4 text-primary" />
+              <span>Registrar nuevo cliente</span>
+            </DialogTitle>
+            <DialogDescription>
+              Agrega un cliente al directorio para llevar su historial de consumo y citas.
+            </DialogDescription>
+          </DialogHeader>
 
-            <form onSubmit={handleSaveCliente} className="space-y-4">
-              <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground block mb-1">Nombre Completo</label>
-                <input
+          <form onSubmit={handleSaveCliente}>
+            <DialogBody className="space-y-4">
+              <Field label="Nombre completo">
+                <Input
                   type="text"
                   value={formNombre}
                   onChange={(e) => setFormNombre(e.target.value)}
                   placeholder="Ej. Juan Pérez"
-                  className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-xl text-xs font-semibold"
                 />
-              </div>
+              </Field>
 
-              <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground block mb-1">WhatsApp / Teléfono *</label>
-                <input
+              <Field label="WhatsApp / Teléfono" required>
+                <Input
                   type="text"
                   required
                   value={formTelefono}
                   onChange={(e) => setFormTelefono(e.target.value)}
                   placeholder="+50766001122"
-                  className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-xl text-xs font-mono font-semibold"
+                  className="tabular"
                 />
-              </div>
+              </Field>
 
-              <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground block mb-1">Notas / Preferencias</label>
-                <textarea
+              <Field label="Notas / Preferencias">
+                <Textarea
                   rows={3}
                   value={formNotas}
                   onChange={(e) => setFormNotas(e.target.value)}
                   placeholder="Ej. Preferencias de atención, horarios habituales, indicaciones..."
-                  className="w-full p-3 bg-secondary/50 border border-border rounded-xl text-xs font-semibold"
                 />
-              </div>
+              </Field>
 
-              {formError && (
-                <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-xl text-destructive text-xs font-medium">
-                  {formError}
-                </div>
-              )}
+              {formError && <Alert variant="destructive">{formError}</Alert>}
+            </DialogBody>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 bg-secondary hover:bg-secondary/80 text-secondary-foreground text-xs font-bold rounded-xl"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 bg-primary text-primary-foreground text-xs font-bold rounded-xl hover:opacity-90 transition-opacity"
-                >
-                  {saving ? 'Guardando...' : 'Guardar Cliente'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => setIsModalOpen(false)}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" loading={saving}>
+                {saving ? 'Guardando...' : 'Guardar cliente'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
+  );
+}
+
+export default function AdminClientesPage() {
+  return (
+    <ToastProvider>
+      <AdminClientesContent />
+    </ToastProvider>
   );
 }

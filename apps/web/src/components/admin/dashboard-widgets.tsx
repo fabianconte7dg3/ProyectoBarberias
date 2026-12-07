@@ -1,5 +1,7 @@
 import React from 'react';
 import { Award, Scissors, PawPrint, CalendarClock, ShieldAlert, Package } from 'lucide-react';
+import { Card } from '@/components/ui/card';
+import { StatCard } from '@/components/ui/stat-card';
 
 /**
  * Motor de widgets destacados del dashboard (Fase 2.2 — ver
@@ -24,89 +26,133 @@ interface WidgetProps {
   terminologiaServicio: string;
 }
 
-function WidgetCard({ icon, titulo, children }: { icon: React.ReactNode; titulo: string; children: React.ReactNode }) {
+const RANK_BAR_COLORS = [
+  'var(--chart-1, var(--primary))',
+  'var(--chart-2, color-mix(in srgb, var(--primary) 54%, var(--background)))',
+  'var(--chart-4, color-mix(in srgb, var(--primary) 28%, var(--background)))',
+];
+
+function ListWidgetCard({ icon, titulo, children }: { icon: React.ReactNode; titulo: string; children: React.ReactNode }) {
   return (
-    <div className="bg-card border border-border rounded-2xl p-4 shadow-xs space-y-2">
-      <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-        {icon}
-        <span>{titulo}</span>
+    <Card variant="surface" className="p-3.5 sm:p-4 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-medium text-muted-foreground">{titulo}</span>
+        <span
+          aria-hidden="true"
+          className="flex size-7 items-center justify-center rounded-lg border border-primary-border bg-primary-soft text-primary [&_svg]:size-3.5"
+        >
+          {icon}
+        </span>
       </div>
       {children}
-    </div>
+    </Card>
   );
 }
 
 function ProduccionEmpleadoWidget({ data, terminologiaEmpleado }: WidgetProps) {
   const top = [...data.rendimientoEmpleados].sort((a, b) => b.totalFacturado - a.totalFacturado).slice(0, 3);
+  const maxFacturado = Math.max(...top.map((e) => e.totalFacturado), 1);
   return (
-    <WidgetCard icon={<Award size={14} className="text-amber-500" />} titulo={`Top ${terminologiaEmpleado}s`}>
+    <ListWidgetCard icon={<Award />} titulo={`Top ${terminologiaEmpleado}s`}>
       {top.length === 0 ? (
-        <p className="text-xs text-muted-foreground italic">Sin datos en este período.</p>
+        <p className="text-xs text-muted-foreground">Sin datos en este período.</p>
       ) : (
-        <div className="space-y-1.5">
-          {top.map((e) => (
-            <div key={e.empleadoId} className="flex justify-between items-center text-xs">
-              <span className="font-semibold text-foreground truncate">{e.nombreCompleto}</span>
-              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">${e.totalFacturado.toFixed(2)}</span>
+        <div className="space-y-2">
+          {top.map((e, idx) => (
+            <div key={e.empleadoId} className="space-y-1">
+              <div className="flex justify-between items-center gap-2 text-xs">
+                <span className="font-medium text-foreground truncate">{e.nombreCompleto}</span>
+                <span className="font-semibold text-foreground tabular shrink-0">${e.totalFacturado.toFixed(2)}</span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden" aria-hidden="true">
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{
+                    width: `${Math.max(8, Math.round((e.totalFacturado / maxFacturado) * 100))}%`,
+                    backgroundColor: RANK_BAR_COLORS[idx % RANK_BAR_COLORS.length],
+                  }}
+                />
+              </div>
             </div>
           ))}
         </div>
       )}
-    </WidgetCard>
+    </ListWidgetCard>
   );
 }
 
 function TopServiciosWidget({ data, terminologiaServicio }: WidgetProps) {
   const top = [...data.topServicios].slice(0, 3);
+  const maxRecaudado = Math.max(...top.map((s) => s.totalRecaudado), 1);
   return (
-    <WidgetCard icon={<Scissors size={14} className="text-primary" />} titulo={`Top ${terminologiaServicio}s`}>
+    <ListWidgetCard icon={<Scissors />} titulo={`Top ${terminologiaServicio}s`}>
       {top.length === 0 ? (
-        <p className="text-xs text-muted-foreground italic">Sin datos en este período.</p>
+        <p className="text-xs text-muted-foreground">Sin datos en este período.</p>
       ) : (
-        <div className="space-y-1.5">
-          {top.map((s) => (
-            <div key={s.servicioId} className="flex justify-between items-center text-xs">
-              <span className="font-semibold text-foreground truncate">{s.nombre}</span>
-              <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 shrink-0">${s.totalRecaudado.toFixed(2)}</span>
+        <div className="space-y-2">
+          {top.map((s, idx) => (
+            <div key={s.servicioId} className="space-y-1">
+              <div className="flex justify-between items-center gap-2 text-xs">
+                <span className="font-medium text-foreground truncate">{s.nombre}</span>
+                <span className="font-semibold text-foreground tabular shrink-0">${s.totalRecaudado.toFixed(2)}</span>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden" aria-hidden="true">
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{
+                    width: `${Math.max(8, Math.round((s.totalRecaudado / maxRecaudado) * 100))}%`,
+                    backgroundColor: RANK_BAR_COLORS[idx % RANK_BAR_COLORS.length],
+                  }}
+                />
+              </div>
             </div>
           ))}
         </div>
       )}
-    </WidgetCard>
+    </ListWidgetCard>
   );
 }
 
 function PacientesActivosWidget({ data }: WidgetProps) {
   return (
-    <WidgetCard icon={<PawPrint size={14} className="text-indigo-500" />} titulo="Pacientes Activos">
-      <p className="text-3xl font-extrabold text-foreground">{data.pacientesActivosCount ?? 0}</p>
-    </WidgetCard>
+    <StatCard
+      label="Pacientes activos"
+      value={data.pacientesActivosCount ?? 0}
+      icon={<PawPrint className="text-primary" />}
+    />
   );
 }
 
 function RevisionesProximasWidget({ data }: WidgetProps) {
   const count = data.proximasRevisionesCount ?? 0;
   return (
-    <WidgetCard icon={<CalendarClock size={14} className="text-rose-500" />} titulo="Próximas Revisiones (7 días)">
-      <p className={`text-3xl font-extrabold ${count > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-foreground'}`}>{count}</p>
-    </WidgetCard>
+    <StatCard
+      label="Próximas revisiones (7 días)"
+      value={<span className={count > 0 ? 'text-destructive' : undefined}>{count}</span>}
+      icon={<CalendarClock className={count > 0 ? 'text-destructive' : undefined} />}
+    />
   );
 }
 
 function ClientesEnRiesgoWidget({ data }: WidgetProps) {
+  const count = data.clientesStrikes.length;
   return (
-    <WidgetCard icon={<ShieldAlert size={14} className="text-amber-500" />} titulo="Clientes en Riesgo">
-      <p className="text-3xl font-extrabold text-foreground">{data.clientesStrikes.length}</p>
-    </WidgetCard>
+    <StatCard
+      label="Clientes en riesgo"
+      value={<span className={count > 0 ? 'text-warning' : undefined}>{count}</span>}
+      icon={<ShieldAlert className={count > 0 ? 'text-warning' : undefined} />}
+    />
   );
 }
 
 function StockBajoWidget({ data }: WidgetProps) {
   const count = data.productosStockBajoCount ?? 0;
   return (
-    <WidgetCard icon={<Package size={14} className="text-amber-500" />} titulo="Productos con Stock Bajo">
-      <p className={`text-3xl font-extrabold ${count > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-foreground'}`}>{count}</p>
-    </WidgetCard>
+    <StatCard
+      label="Productos con stock bajo"
+      value={<span className={count > 0 ? 'text-warning' : undefined}>{count}</span>}
+      icon={<Package className={count > 0 ? 'text-warning' : undefined} />}
+    />
   );
 }
 
