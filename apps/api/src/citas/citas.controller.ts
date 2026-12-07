@@ -182,7 +182,7 @@ export class CitasController {
 
   @Roles('admin', 'recepcion', 'empleado')
   @Post(':id/cancelar')
-  async cancelarCita(@Param('id') id: string) {
-    return this.citasService.cancelarPorCliente(id);
+  async cancelarCita(@Param('id') id: string, @Req() req: Request) {
+    return this.citasService.cancelarPorCliente(id, (req as any).user);
   }
 }

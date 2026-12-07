@@ -46,6 +46,36 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AGENDA_ACTUALIZADA } from '../common/events/agenda-actualizada.event';
 import { format } from 'date-fns';
 
+const CITA_PUBLIC_SELECT = {
+  id: citas.id,
+  tenantId: citas.tenantId,
+  clienteId: citas.clienteId,
+  empleadoId: citas.empleadoId,
+  servicioId: citas.servicioId,
+  comboId: citas.comboId,
+  pacienteId: citas.pacienteId,
+  grupoReservaId: citas.grupoReservaId,
+  inicioEstimado: citas.inicioEstimado,
+  finEstimado: citas.finEstimado,
+  inicioReal: citas.inicioReal,
+  finReal: citas.finReal,
+  origen: citas.origen,
+  estado: citas.estado,
+  idempotencyKey: citas.idempotencyKey,
+  notas: citas.notas,
+  confirmada: citas.confirmada,
+  confirmacionSolicitadaEn: citas.confirmacionSolicitadaEn,
+  createdAt: citas.createdAt,
+} as const;
+
+function omitirTokensCita<T extends Record<string, any>>(
+  cita: T,
+): Omit<T, 'tokenCliente' | 'tokenExpiraEn'> {
+  if (!cita) return cita;
+  const { tokenCliente: _tc, tokenExpiraEn: _te, ...publica } = cita;
+  return publica;
+}
+
 @Injectable()
 export class CitasService {
   constructor(
@@ -306,15 +336,15 @@ export class CitasService {
           ...camposConfirmacion,
         })
         .onConflictDoNothing({ target: citas.idempotencyKey })
-        .returning();
+        .returning(CITA_PUBLIC_SELECT);
 
       if (!nuevaCita) {
         // Hubo conflicto de idempotencia, devolvemos la existente
         const [citaExistente] = await db
-          .select()
+          .select(CITA_PUBLIC_SELECT)
           .from(citas)
           .where(eq(citas.idempotencyKey, idempotencyKey));
-        return { cita: citaExistente, isExisting: true };
+        return { cita: omitirTokensCita(citaExistente), isExisting: true };
       }
 
       this.emitirAgendaActualizada(tenantId, resolvedEmpleadoId, inicio);
@@ -325,7 +355,7 @@ export class CitasService {
         horasAntesConfirmacion,
       );
 
-      return { cita: nuevaCita, isExisting: false };
+      return { cita: omitirTokensCita(nuevaCita), isExisting: false };
     } catch (error: any) {
       const code = error.code || error.cause?.code;
 
@@ -339,7 +369,7 @@ export class CitasService {
   }
 
   private async encolarJobsCita(
-    nuevaCita: typeof citas.$inferSelect,
+    nuevaCita: Pick<typeof citas.$inferSelect, 'id' | 'confirmada'>,
     tenantId: string,
     inicio: Date,
     horasAntesConfirmacion: number,
@@ -436,10 +466,16 @@ export class CitasService {
       (_, i) => `${idempotencyKeyBase}_${i}`,
     );
 
-    let nuevasCitas: (typeof citas.$inferSelect)[];
+    let nuevasCitas: Omit<
+      typeof citas.$inferSelect,
+      'tokenCliente' | 'tokenExpiraEn'
+    >[];
     try {
       nuevasCitas = await db.transaction(async (tx: any) => {
-        const resultados: (typeof citas.$inferSelect)[] = [];
+        const resultados: Omit<
+          typeof citas.$inferSelect,
+          'tokenCliente' | 'tokenExpiraEn'
+        >[] = [];
         for (let i = 0; i < data.citas.length; i++) {
           const citaData = data.citas[i];
           const duracionMinutos = await this.resolverDuracionMinutos(
@@ -476,7 +512,7 @@ export class CitasService {
               idempotencyKey: idempotencyKeys[i],
               ...camposConfirmacion,
             })
-            .returning();
+            .returning(CITA_PUBLIC_SELECT);
 
           resultados.push(nuevaCita);
         }
@@ -494,12 +530,12 @@ export class CitasService {
       if (code === '23505') {
         // Reintento con el mismo idempotencyKeyBase: el grupo ya fue creado antes.
         const existentes = await db
-          .select()
+          .select(CITA_PUBLIC_SELECT)
           .from(citas)
           .where(inArray(citas.idempotencyKey, idempotencyKeys));
         if (existentes.length === data.citas.length) {
           return {
-            citas: existentes,
+            citas: existentes.map(omitirTokensCita),
             grupoReservaId: existentes[0].grupoReservaId,
             isExisting: true,
           };
@@ -523,7 +559,11 @@ export class CitasService {
       );
     }
 
-    return { citas: nuevasCitas, grupoReservaId, isExisting: false };
+    return {
+      citas: nuevasCitas.map(omitirTokensCita),
+      grupoReservaId,
+      isExisting: false,
+    };
   }
 
   /**
@@ -693,7 +733,7 @@ export class CitasService {
         .update(citas)
         .set({ estado: nuevoEstado })
         .where(eq(citas.id, citaId))
-        .returning();
+        .returning(CITA_PUBLIC_SELECT);
 
       if (!cita) throw new NotFoundException('Cita no encontrada');
 
@@ -735,7 +775,7 @@ export class CitasService {
         );
       }
 
-      return cita;
+      return omitirTokensCita(cita);
     });
   }
 
@@ -768,7 +808,7 @@ export class CitasService {
       }
 
       if (cita.confirmada) {
-        return cita;
+        return omitirTokensCita(cita);
       }
 
       if (cita.estado !== 'programada') {
@@ -781,47 +821,18 @@ export class CitasService {
         .update(citas)
         .set({ confirmada: true })
         .where(eq(citas.id, citaId))
-        .returning();
+        .returning(CITA_PUBLIC_SELECT);
 
       await this.citasQueue.remove(`liberar_${citaId}`).catch(() => {});
 
-      return citaConfirmada;
+      return omitirTokensCita(citaConfirmada);
     });
   }
 
   /**
-   * Cliente cancela por su cuenta sin strike.
+   * Cancela una cita dentro del tenant de la sesión actual sin aplicar strike.
    */
-  async cancelarPorCliente(citaId: string) {
-    // Es public, usamos SECURITY DEFINER para buscar el tenant de la cita
-    const result = await this.db.execute(
-      sql`SELECT get_tenant_for_cita(${citaId}) as tenant_id`,
-    );
-    const tenantId = result.rows[0]?.tenant_id as string | undefined;
-
-    if (!tenantId) throw new NotFoundException('Cita no encontrada');
-
-    // Y luego hacemos el update bajo su tenant scope para validar RLS
-    return await runInTenantScope(this.db, tenantId, async (tx) => {
-      const [citaCancelada] = await tx
-        .update(citas)
-        .set({ estado: 'cancelada' })
-        .where(eq(citas.id, citaId))
-        .returning();
-
-      if (citaCancelada) {
-        await this.citasQueue.remove(`recordatorio_${citaId}`).catch(() => {});
-        await this.citasQueue.remove(`retraso_${citaId}`).catch(() => {});
-        await this.citasQueue.remove(`confirmacion_${citaId}`).catch(() => {});
-        await this.citasQueue.remove(`liberar_${citaId}`).catch(() => {});
-        this.emitirAgendaActualizada(
-          citaCancelada.tenantId,
-          citaCancelada.empleadoId,
-          new Date(citaCancelada.inicioEstimado),
-        );
-      }
-
-      return citaCancelada;
-    });
+  async cancelarPorCliente(citaId: string, user?: any) {
+    return this.cambiarEstado(citaId, 'cancelada', user);
   }
 }

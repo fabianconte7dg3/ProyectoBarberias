@@ -10,6 +10,7 @@ describe('CitasController', () => {
     crearCita: jest.Mock;
     obtenerCitasAgenda: jest.Mock;
     crearCitasGrupales: jest.Mock;
+    cancelarPorCliente: jest.Mock;
   };
   let db: { execute: jest.Mock; transaction: jest.Mock };
   let tx: { execute: jest.Mock };
@@ -21,6 +22,7 @@ describe('CitasController', () => {
       crearCita: jest.fn(),
       obtenerCitasAgenda: jest.fn(),
       crearCitasGrupales: jest.fn(),
+      cancelarPorCliente: jest.fn(),
     };
     tx = { execute: jest.fn().mockResolvedValue({ rows: [] }) };
     db = {
@@ -83,5 +85,21 @@ describe('CitasController', () => {
       fechaStr: '2026-07-26',
       empleadoId: 'empleado-1',
     });
+  });
+
+  it('cancelarCita pasa el id y el usuario autenticado de la sesión al servicio', async () => {
+    const cancelada = { id: 'cita-1', estado: 'cancelada' };
+    citasService.cancelarPorCliente.mockResolvedValue(cancelada);
+    const req = {
+      user: { userId: 'emp-1', rol: 'empleado', tenantId: TENANT_ID },
+    } as any;
+
+    const result = await controller.cancelarCita('cita-1', req);
+
+    expect(citasService.cancelarPorCliente).toHaveBeenCalledWith(
+      'cita-1',
+      req.user,
+    );
+    expect(result).toEqual(cancelada);
   });
 });
