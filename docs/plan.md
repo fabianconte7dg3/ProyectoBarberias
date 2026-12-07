@@ -1330,4 +1330,12 @@ Reemplaza la dirección de `05-diseno-y-ux/Plan_Rediseno_Visual_Stitch.md`. Regl
 - [x] Textos e iconos dinámicos por industria en panel y reserva pública
 - [x] Cálculo de planes y métricas en Super Admin (migración 0026)
 - [x] Aplicación automática de migraciones nuevas en scripts de despliegue
-- [ ] Reserva publica de veterinaria: pedir la mascota
+- [x] Reserva publica de veterinaria: pedir la mascota
+
+## Fase 14 — Mascota en la reserva y mejoras de uso ✅ Completo
+
+- [x] La reserva publica pide la mascota (veterinaria) o el paciente (clinica) y se ve en agenda y cobro
+- [x] Una cita cobrada no cambia de estado; cualquier cliente en espera puede pasar a atencion
+- [x] `/[slug]` lleva a la reserva; paginas de no encontrado y de error; titulo con el nombre del negocio
+- [x] Editar combos; lista de clientes por tramos; refresco en vivo de bloqueos de varios dias
+- [x] Limites de peticiones por IP real detras del proxy y validacion de rutas
