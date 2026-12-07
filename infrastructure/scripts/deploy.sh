@@ -4,9 +4,9 @@
 # desplego un entorno real (ver docs/02-arquitectura-y-db/
 # Plan_Fase4_Infraestructura.md, seccion 8): instalar Docker, generar
 # .env.<entorno> con secretos aleatorios, build + up de docker compose, y
-# aplicar migraciones solo la primera vez (DB vacia). Correr de nuevo el
-# script en un servidor ya desplegado es seguro: no pisa el .env existente
-# ni re-aplica migraciones si la DB ya tiene tablas.
+# aplicar migraciones completas en DB vacia o idempotentes (>= 0024) si ya tiene tablas.
+# Correr de nuevo el script en un servidor ya desplegado es seguro: no pisa el
+# .env existente ni re-ejecuta el bootstrap inicial si la DB ya tiene tablas.
 #
 # Uso: ./deploy.sh <production|staging> <dominio>
 # Ejemplo: ./deploy.sh production midominio.com
@@ -149,7 +149,7 @@ if [[ "$STATUS" != "healthy" ]]; then
   exit 1
 fi
 
-# --- 5. Migraciones, solo si la DB esta vacia (primer deploy real) ---
+# --- 5. Migraciones: bootstrap completo si la DB esta vacia, o idempotentes desde 0024 si ya existe ---
 DB_NAME="$(grep '^POSTGRES_DB=' "$ENV_FILE" | cut -d= -f2)"
 DB_NAME="${DB_NAME:-volumetrix}"
 TABLE_COUNT="$(docker exec -i "$PG_CONTAINER" psql -U postgres -d "$DB_NAME" -tAc \
@@ -159,7 +159,16 @@ if [[ "${TABLE_COUNT:-0}" -eq 0 ]]; then
   echo "==> DB vacia, aplicando migraciones..."
   CONTAINER="$PG_CONTAINER" DB="$DB_NAME" "$SCRIPT_DIR/apply-migrations.sh"
 else
-  echo "==> DB ya tiene $TABLE_COUNT tablas, se omiten migraciones (no es el primer deploy)."
+  echo "==> DB ya tiene $TABLE_COUNT tablas, aplicando migraciones idempotentes desde 0024..."
+  MIGRATIONS_DIR="$(cd "$INFRA_DIR/../apps/api/src/database/migrations" && pwd)"
+  while IFS= read -r migration_file; do
+    base_name="$(basename "$migration_file")"
+    num_prefix="${base_name%%_*}"
+    if [[ "$num_prefix" =~ ^[0-9]+$ ]] && (( 10#$num_prefix >= 24 )); then
+      echo "==> Aplicando $base_name"
+      docker exec -i "$PG_CONTAINER" psql -U postgres -d "$DB_NAME" -v ON_ERROR_STOP=1 -f - < "$migration_file"
+    fi
+  done < <(find "$MIGRATIONS_DIR" -maxdepth 1 -name '*.sql' | LC_ALL=C sort)
 fi
 
 # --- 6. Resumen final ---
