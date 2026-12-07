@@ -79,7 +79,7 @@ function ActivarContent() {
             onClick={() => router.push(`/${tenantSlug}/admin/login`)}
             className="w-full py-3 bg-primary text-primary-foreground text-xs font-bold rounded-xl hover:opacity-90 transition-opacity flex items-center justify-center gap-2 shadow-xs"
           >
-            <span>Ir a Iniciar Sesión en la Barbería</span>
+            <span>Ir a Iniciar Sesión</span>
             <ArrowRight size={16} />
           </button>
         </div>

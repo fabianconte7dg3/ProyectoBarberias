@@ -42,7 +42,7 @@ export function BookingSidebarSummary({ servicioNombre, duracionMinutos, precio,
         </div>
       ) : (
         <div className="p-3 border border-dashed border-border rounded-xl">
-          <p className="text-sm text-muted-foreground italic">Selecciona un {terminologiaServicio.toLowerCase()}...</p>
+          <p className="text-sm text-muted-foreground italic">Elige tu {terminologiaServicio.toLowerCase()}...</p>
         </div>
       )}
 
@@ -59,7 +59,7 @@ export function BookingSidebarSummary({ servicioNombre, duracionMinutos, precio,
         </div>
       ) : (
         <div className="p-3 border border-dashed border-border rounded-xl">
-          <p className="text-sm text-muted-foreground italic">Elige un {terminologiaEmpleado.toLowerCase()}...</p>
+          <p className="text-sm text-muted-foreground italic">Elige tu {terminologiaEmpleado.toLowerCase()}...</p>
         </div>
       )}
 

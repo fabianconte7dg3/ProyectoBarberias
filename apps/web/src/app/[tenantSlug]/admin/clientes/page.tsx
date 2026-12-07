@@ -262,7 +262,7 @@ export default function AdminClientesPage() {
                 <button
                   onClick={() => setFiltroMkt('todos')}
                   className={`px-3 py-1.5 rounded-xl transition-all whitespace-nowrap ${
-                    filtroMkt === 'todos' ? 'bg-primary text-primary-foreground' : 'bg-secondary/60 text-muted-foreground hover:bg-secondary'
+                    filtroMkt === 'todos' ? 'bg-primary text-primary-foreground' : 'bg-secondary/60 text-foreground hover:bg-secondary hover:text-secondary-foreground'
                   }`}
                 >
                   Todos ({totalClientes})
@@ -270,7 +270,7 @@ export default function AdminClientesPage() {
                 <button
                   onClick={() => setFiltroMkt('ley81')}
                   className={`px-3 py-1.5 rounded-xl transition-all whitespace-nowrap ${
-                    filtroMkt === 'ley81' ? 'bg-secondary text-secondary-foreground' : 'bg-secondary/60 text-muted-foreground hover:bg-secondary'
+                    filtroMkt === 'ley81' ? 'bg-secondary text-secondary-foreground' : 'bg-secondary/60 text-foreground hover:bg-secondary hover:text-secondary-foreground'
                   }`}
                 >
                   Opt-In Ley 81 ({optInMktCount})
@@ -278,7 +278,7 @@ export default function AdminClientesPage() {
                 <button
                   onClick={() => setFiltroMkt('strikes')}
                   className={`px-3 py-1.5 rounded-xl transition-all whitespace-nowrap ${
-                    filtroMkt === 'strikes' ? 'bg-amber-500 text-white' : 'bg-secondary/60 text-muted-foreground hover:bg-secondary'
+                    filtroMkt === 'strikes' ? 'bg-amber-500 text-white' : 'bg-secondary/60 text-foreground hover:bg-secondary hover:text-secondary-foreground'
                   }`}
                 >
                   Con Ausencias ({clientesStrikesCount})
@@ -286,7 +286,7 @@ export default function AdminClientesPage() {
                 <button
                   onClick={() => setFiltroMkt('bloqueados')}
                   className={`px-3 py-1.5 rounded-xl transition-all whitespace-nowrap ${
-                    filtroMkt === 'bloqueados' ? 'bg-rose-600 text-white' : 'bg-secondary/60 text-muted-foreground hover:bg-secondary'
+                    filtroMkt === 'bloqueados' ? 'bg-rose-600 text-white' : 'bg-secondary/60 text-foreground hover:bg-secondary hover:text-secondary-foreground'
                   }`}
                 >
                   Bloqueados
@@ -411,7 +411,7 @@ export default function AdminClientesPage() {
                               className={`px-2.5 py-1 rounded-xl text-xs font-extrabold border transition-colors ${
                                 c.aceptaMarketing
                                   ? 'bg-secondary/10 text-secondary dark:text-secondary border-secondary/20 hover:bg-secondary/20'
-                                  : 'bg-secondary text-muted-foreground border-border hover:bg-secondary/80'
+                                  : 'bg-secondary text-secondary-foreground border-border hover:bg-secondary/80'
                               }`}
                               title="Haz clic para cambiar permiso Ley 81"
                             >
@@ -424,7 +424,7 @@ export default function AdminClientesPage() {
                             <div className="flex items-center justify-end gap-2">
                               <button
                                 onClick={() => router.push(`/${tenantSlug}/admin/clientes/${c.id}`)}
-                                className="p-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-muted-foreground hover:text-foreground transition-colors"
+                                className="p-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-secondary-foreground transition-colors"
                                 title="Ver Perfil"
                               >
                                 <Edit size={14} />
@@ -434,7 +434,7 @@ export default function AdminClientesPage() {
                                 className={`p-1.5 rounded-lg border transition-colors ${
                                   c.bloqueado
                                     ? 'bg-rose-500 text-white border-rose-600 hover:opacity-90'
-                                    : 'bg-secondary hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 border-border'
+                                    : 'bg-secondary hover:bg-rose-500/10 text-secondary-foreground hover:text-rose-500 border-border'
                                 }`}
                                 title={c.bloqueado ? 'Desbloquear Cliente' : 'Bloquear Cliente'}
                               >
@@ -474,7 +474,7 @@ export default function AdminClientesPage() {
                 <UserCheck size={18} className="text-primary" />
                 <span>Registrar Nuevo Cliente</span>
               </h2>
-              <button onClick={() => setIsModalOpen(false)} className="p-1 rounded-lg hover:bg-secondary text-muted-foreground">
+              <button onClick={() => setIsModalOpen(false)} className="p-1 rounded-lg hover:bg-secondary hover:text-secondary-foreground text-muted-foreground">
                 <X size={18} />
               </button>
             </div>
@@ -504,12 +504,12 @@ export default function AdminClientesPage() {
               </div>
 
               <div>
-                <label className="text-xs font-bold uppercase text-muted-foreground block mb-1">Notas / Preferencias de Corte</label>
+                <label className="text-xs font-bold uppercase text-muted-foreground block mb-1">Notas / Preferencias</label>
                 <textarea
                   rows={3}
                   value={formNotas}
                   onChange={(e) => setFormNotas(e.target.value)}
-                  placeholder="Ej. Prefiere degradado bajo con tijera arriba, bebe café sin azúcar..."
+                  placeholder="Ej. Preferencias de atención, horarios habituales, indicaciones..."
                   className="w-full p-3 bg-secondary/50 border border-border rounded-xl text-xs font-semibold"
                 />
               </div>
@@ -524,7 +524,7 @@ export default function AdminClientesPage() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 bg-secondary hover:bg-secondary/80 text-xs font-bold rounded-xl"
+                  className="px-4 py-2 bg-secondary hover:bg-secondary/80 text-secondary-foreground text-xs font-bold rounded-xl"
                 >
                   Cancelar
                 </button>

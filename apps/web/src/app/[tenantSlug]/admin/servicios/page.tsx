@@ -292,7 +292,7 @@ export default function AdminServiciosPage() {
             </div>
             <button
               onClick={loadData}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold bg-secondary hover:bg-secondary/80 rounded-xl transition-colors border border-border"
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded-xl transition-colors border border-border"
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
               <span>Actualizar</span>
@@ -312,7 +312,7 @@ export default function AdminServiciosPage() {
                   key={key}
                   onClick={() => setSortKey(key)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                    sortKey === key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'
+                    sortKey === key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-secondary-foreground'
                   }`}
                 >
                   {label}
@@ -329,7 +329,7 @@ export default function AdminServiciosPage() {
                         <Sparkles size={18} />
                       </div>
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide ${
-                        s.activo ? 'bg-emerald-500/10 text-emerald-600' : 'bg-secondary text-muted-foreground'
+                        s.activo ? 'bg-emerald-500/10 text-emerald-600' : 'bg-secondary text-secondary-foreground'
                       }`}>
                         {s.activo ? 'Activo' : 'Inactivo'}
                       </span>
@@ -349,7 +349,7 @@ export default function AdminServiciosPage() {
                   <div className="flex items-center gap-2 px-5 pb-5 pt-1">
                     <button
                       onClick={() => handleOpenModal(s)}
-                      className="flex-1 bg-secondary hover:bg-secondary/80 text-foreground px-3 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
+                      className="flex-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground px-3 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
                     >
                       <Edit size={14} />
                       <span>Editar</span>
@@ -375,7 +375,7 @@ export default function AdminServiciosPage() {
                   <Plus size={22} />
                 </div>
                 <h4 className="font-bold text-sm text-foreground group-hover:text-primary transition-colors">
-                  Nuevo {terminologiaServicio}
+                  Agregar {terminologiaServicio}
                 </h4>
               </button>
 
@@ -418,7 +418,7 @@ export default function AdminServiciosPage() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <input
                   type="text"
-                  placeholder="Nombre del combo (ej. Corte + Barba)"
+                  placeholder="Nombre del combo o paquete"
                   required
                   value={comboNombre}
                   onChange={(e) => setComboNombre(e.target.value)}
@@ -480,7 +480,7 @@ export default function AdminServiciosPage() {
                 <button
                   type="button"
                   onClick={() => { setIsNuevoComboOpen(false); setComboServiciosSel({}); }}
-                  className="px-3 py-1.5 text-xs hover:bg-secondary rounded-lg"
+                  className="px-3 py-1.5 text-xs hover:bg-secondary hover:text-secondary-foreground rounded-lg"
                 >
                   Cancelar
                 </button>
@@ -532,7 +532,7 @@ export default function AdminServiciosPage() {
           <div className="bg-card text-card-foreground border border-border w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-secondary/30">
               <h3 className="font-bold text-base">
-                {editingId ? `Editar ${terminologiaServicio}` : `Nuevo ${terminologiaServicio}`}
+                {editingId ? `Editar ${terminologiaServicio}` : `Agregar ${terminologiaServicio}`}
               </h3>
               <button onClick={() => setIsModalOpen(false)} className="p-1 text-muted-foreground hover:text-foreground">
                 <X size={18} />
@@ -545,7 +545,7 @@ export default function AdminServiciosPage() {
                 <input
                   type="text"
                   required
-                  placeholder={`ej. Corte Fade + Barba`}
+                  placeholder={`ej. ${terminologiaServicio} estándar`}
                   value={formNombre}
                   onChange={(e) => setFormNombre(e.target.value)}
                   className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-xl text-sm"
@@ -582,7 +582,7 @@ export default function AdminServiciosPage() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="flex-1 py-2.5 bg-secondary text-foreground text-xs font-semibold rounded-xl"
+                  className="flex-1 py-2.5 bg-secondary text-secondary-foreground text-xs font-semibold rounded-xl"
                 >
                   Cancelar
                 </button>

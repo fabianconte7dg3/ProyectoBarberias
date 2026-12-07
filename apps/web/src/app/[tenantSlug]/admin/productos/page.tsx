@@ -140,7 +140,7 @@ export default function AdminProductosPage() {
 
       <AdminPageHeader
         title="Productos"
-        description="Catálogo de ceras, pomadas, aceites y control de stock"
+        description="Catálogo de productos para mostrador y control de stock"
       >
         <button
           onClick={() => handleOpenModal()}
@@ -204,14 +204,14 @@ export default function AdminProductosPage() {
                         <span className={`px-2.5 py-1 rounded-full text-xs font-mono border ${
                           isLowStock 
                             ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20' 
-                            : 'bg-secondary text-foreground border-border'
+                            : 'bg-secondary text-secondary-foreground border-border'
                         }`}>
                           {p.stockActual} unidades {isLowStock && '(Stock Bajo)'}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-center">
                         <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
-                          p.activo ? 'bg-emerald-500/10 text-emerald-600' : 'bg-secondary text-muted-foreground'
+                          p.activo ? 'bg-emerald-500/10 text-emerald-600' : 'bg-secondary text-secondary-foreground'
                         }`}>
                           {p.activo ? 'Activo' : 'Inactivo'}
                         </span>
@@ -219,7 +219,7 @@ export default function AdminProductosPage() {
                       <td className="py-3 px-3 text-right space-x-2">
                         <button
                           onClick={() => handleOpenModal(p)}
-                          className="p-1.5 bg-secondary hover:bg-secondary/80 rounded-lg text-muted-foreground hover:text-foreground"
+                          className="p-1.5 bg-secondary hover:bg-secondary/80 rounded-lg text-secondary-foreground"
                           title="Editar"
                         >
                           <Edit size={16} />
@@ -239,7 +239,7 @@ export default function AdminProductosPage() {
                 {productos.length === 0 && !loading && (
                   <tr>
                     <td colSpan={6} className="py-8 text-center text-xs text-muted-foreground">
-                      No hay productos registrados en el catálogo. ¡Añade ceras o pomadas para vender en mostrador!
+                      No hay productos registrados en el catálogo. ¡Añade artículos para vender en mostrador!
                     </td>
                   </tr>
                 )}
@@ -269,7 +269,7 @@ export default function AdminProductosPage() {
                 <input
                   type="text"
                   required
-                  placeholder="ej. Cera Matte Pomade 100g"
+                  placeholder="ej. Producto o artículo de venta"
                   value={formNombre}
                   onChange={(e) => setFormNombre(e.target.value)}
                   className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-xl text-sm"
@@ -280,7 +280,7 @@ export default function AdminProductosPage() {
                 <label className="text-xs font-semibold text-muted-foreground block mb-1">Descripción Opcional</label>
                 <input
                   type="text"
-                  placeholder="Fijación fuerte, acabado mate"
+                  placeholder="Detalles, presentación o uso del producto"
                   value={formDescripcion}
                   onChange={(e) => setFormDescripcion(e.target.value)}
                   className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-xl text-sm"
@@ -343,7 +343,7 @@ export default function AdminProductosPage() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="flex-1 py-2.5 bg-secondary text-foreground text-xs font-semibold rounded-xl"
+                  className="flex-1 py-2.5 bg-secondary text-secondary-foreground text-xs font-semibold rounded-xl"
                 >
                   Cancelar
                 </button>

@@ -61,7 +61,7 @@ export default function ActivarAdminPage({ params }: { params: Promise<{ tenantS
           </div>
           <h1 className="text-2xl font-black tracking-tight text-white">Activa tu Cuenta de Administrador</h1>
           <p className="text-xs text-slate-400 font-medium">
-            Establece tu contraseña privada para acceder al panel de control de tu barbería ({tenantSlug}).
+            Establece tu contraseña privada para acceder al panel de control de tu negocio ({tenantSlug}).
           </p>
         </div>
 

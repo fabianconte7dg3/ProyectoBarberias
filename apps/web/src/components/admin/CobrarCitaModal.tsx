@@ -123,6 +123,18 @@ export function CobrarCitaModal({ cita, citasDelGrupo, isOpen, onClose, onSucces
     e.preventDefault();
     if (isLoading) return;
 
+    const efectivoNum = parseFloat(montoEfectivo);
+    if ((metodoPago === 'efectivo' || metodoPago === 'mixto') && Number.isFinite(efectivoNum) && efectivoNum < 0) {
+      setError('El efectivo ingresado no puede ser negativo');
+      return;
+    }
+
+    const propinaNum = parseFloat(propinaEmpleado);
+    if (Number.isFinite(propinaNum) && propinaNum < 0) {
+      setError('La propina no puede ser negativa');
+      return;
+    }
+
     if (metodoPago === 'efectivo' && efectivoCentavos < totalCentavos) {
       setError('El efectivo ingresado es menor al total del cobro');
       return;
@@ -194,7 +206,7 @@ export function CobrarCitaModal({ cita, citasDelGrupo, isOpen, onClose, onSucces
             <DollarSign size={20} className="text-emerald-500" />
             <span>Cobrar Cita & Productos</span>
           </div>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground">
+          <button onClick={onClose} className="p-1 rounded-lg hover:bg-secondary text-muted-foreground hover:text-secondary-foreground">
             <X size={20} />
           </button>
         </div>
@@ -258,7 +270,7 @@ export function CobrarCitaModal({ cita, citasDelGrupo, isOpen, onClose, onSucces
                       e.target.value = '';
                     }
                   }}
-                  className="px-2.5 py-1 bg-secondary border border-border rounded-lg text-xs font-semibold"
+                  className="px-2.5 py-1 bg-secondary text-secondary-foreground border border-border rounded-lg text-xs font-semibold"
                 >
                   <option value="">+ Añadir producto...</option>
                   {catalogProductos.map(p => (
@@ -280,7 +292,7 @@ export function CobrarCitaModal({ cita, citasDelGrupo, isOpen, onClose, onSucces
                       <button
                         type="button"
                         onClick={() => handleRemoveProducto(p.productoId)}
-                        className="p-1 bg-secondary hover:bg-secondary/80 rounded"
+                        className="p-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded"
                       >
                         <Minus size={12} />
                       </button>
@@ -288,7 +300,7 @@ export function CobrarCitaModal({ cita, citasDelGrupo, isOpen, onClose, onSucces
                       <button
                         type="button"
                         onClick={() => handleAddProducto(p.productoId)}
-                        className="p-1 bg-secondary hover:bg-secondary/80 rounded"
+                        className="p-1 bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded"
                       >
                         <Plus size={12} />
                       </button>
@@ -323,7 +335,7 @@ export function CobrarCitaModal({ cita, citasDelGrupo, isOpen, onClose, onSucces
                 className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-xs font-semibold ${
                   metodoPago === 'efectivo'
                     ? 'border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shadow-xs'
-                    : 'border-border hover:bg-secondary text-muted-foreground'
+                    : 'border-border hover:bg-secondary text-muted-foreground hover:text-secondary-foreground'
                 }`}
               >
                 <DollarSign size={20} />
@@ -336,7 +348,7 @@ export function CobrarCitaModal({ cita, citasDelGrupo, isOpen, onClose, onSucces
                 className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-xs font-semibold ${
                   metodoPago === 'yappy'
                     ? 'border-indigo-500 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                    : 'border-border hover:bg-secondary text-muted-foreground'
+                    : 'border-border hover:bg-secondary text-muted-foreground hover:text-secondary-foreground'
                 }`}
               >
                 <QrCode size={20} />
@@ -349,7 +361,7 @@ export function CobrarCitaModal({ cita, citasDelGrupo, isOpen, onClose, onSucces
                 className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-xs font-semibold ${
                   metodoPago === 'mixto'
                     ? 'border-secondary bg-secondary/10 text-secondary shadow-xs'
-                    : 'border-border hover:bg-secondary text-muted-foreground'
+                    : 'border-border hover:bg-secondary text-muted-foreground hover:text-secondary-foreground'
                 }`}
               >
                 <CreditCard size={20} />
@@ -368,11 +380,14 @@ export function CobrarCitaModal({ cita, citasDelGrupo, isOpen, onClose, onSucces
                 <input
                   type="number"
                   step="0.01"
-                  min={totalCobro}
-                  placeholder={totalCobro.toString()}
+                  min="0"
+                  placeholder={`Ej. ${totalCobro.toFixed(2)}`}
                   value={montoEfectivo}
-                  onChange={(e) => setMontoEfectivo(e.target.value)}
-                  className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm font-mono font-bold focus:border-emerald-500 focus:outline-hidden"
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === '' || Number(val) >= 0) setMontoEfectivo(val);
+                  }}
+                  className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm font-mono font-bold placeholder:font-normal placeholder:text-muted-foreground/60 focus:border-emerald-500 focus:outline-hidden"
                 />
               </div>
 
@@ -398,7 +413,10 @@ export function CobrarCitaModal({ cita, citasDelGrupo, isOpen, onClose, onSucces
               step="0.50"
               min="0"
               value={propinaEmpleado}
-              onChange={(e) => setPropinaEmpleado(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === '' || Number(val) >= 0) setPropinaEmpleado(val);
+              }}
               className="w-full px-3 py-2 bg-secondary/50 border border-border rounded-lg text-sm font-mono"
             />
           </div>
@@ -472,7 +490,7 @@ export function CobrarCitaModal({ cita, citasDelGrupo, isOpen, onClose, onSucces
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-3 px-4 bg-secondary hover:bg-secondary/80 text-foreground font-semibold rounded-xl text-sm transition-colors"
+              className="flex-1 py-3 px-4 bg-secondary hover:bg-secondary/80 text-secondary-foreground font-semibold rounded-xl text-sm transition-colors"
             >
               Cancelar
             </button>

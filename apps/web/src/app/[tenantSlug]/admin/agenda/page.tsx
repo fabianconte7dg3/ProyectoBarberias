@@ -206,7 +206,7 @@ export default function AdminAgendaPage() {
                 <span>No tienes citas agendadas para esta fecha.</span>
               ) : (
                 <>
-                  Tienes <strong className="text-primary font-bold">{citasFiltradas.length} {citasFiltradas.length === 1 ? 'cita' : 'citas'}</strong> agendadas.
+                  Tienes <strong className="text-primary font-bold">{citasFiltradas.length} {citasFiltradas.length === 1 ? 'cita agendada' : 'citas agendadas'}</strong>.
                   {proximaCita && (
                     <span className="ml-1 hidden sm:inline text-foreground font-semibold">
                       • Próxima: <strong className="text-primary">{horaProximaFormateada}</strong> ({proximaCita.clienteNombre})
@@ -230,7 +230,7 @@ export default function AdminAgendaPage() {
               className={`flex items-center gap-1 px-3 py-1 rounded-lg font-bold transition-all ${
                 soloMisCitas
                   ? 'bg-primary text-primary-foreground shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
+                  : 'text-secondary-foreground/80 hover:text-secondary-foreground'
               }`}
             >
               <User size={14} />
@@ -241,7 +241,7 @@ export default function AdminAgendaPage() {
               className={`flex items-center gap-1 px-3 py-1 rounded-lg font-bold transition-all ${
                 !soloMisCitas
                   ? 'bg-primary text-primary-foreground shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground'
+                  : 'text-secondary-foreground/80 hover:text-secondary-foreground'
               }`}
             >
               <Users size={14} />
@@ -262,7 +262,7 @@ export default function AdminAgendaPage() {
             className={`flex items-center gap-1 px-3 py-1 rounded-lg font-bold transition-all ${
               tipoVistaGrid === 'parrilla'
                 ? 'bg-card text-foreground font-bold shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
+                : 'text-secondary-foreground/80 hover:text-secondary-foreground'
             }`}
             title="Vista de parrilla por horas"
           >
@@ -275,7 +275,7 @@ export default function AdminAgendaPage() {
             className={`flex items-center gap-1 px-3 py-1 rounded-lg font-bold transition-all ${
               tipoVistaGrid === 'lista'
                 ? 'bg-card text-foreground font-bold shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
+                : 'text-secondary-foreground/80 hover:text-secondary-foreground'
             }`}
             title="Vista de lista secuencial de turnos"
           >

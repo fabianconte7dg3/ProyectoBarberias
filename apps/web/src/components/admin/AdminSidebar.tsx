@@ -84,7 +84,7 @@ export function AdminSidebar() {
             className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
               active
                 ? 'bg-primary text-primary-foreground'
-                : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+                : 'text-muted-foreground hover:text-secondary-foreground hover:bg-secondary'
             }`}
           >
             <Icon size={18} className="shrink-0" />
@@ -102,14 +102,14 @@ export function AdminSidebar() {
           handleCopyLink();
           onNavigate?.();
         }}
-        className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+        className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold text-muted-foreground hover:text-secondary-foreground hover:bg-secondary transition-colors"
       >
         {copiedLink ? <Check size={18} className="shrink-0 text-emerald-500" /> : <Link2 size={18} className="shrink-0" />}
         <span className="truncate">{copiedLink ? '¡Copiado!' : 'Copiar Link de Reservas'}</span>
       </button>
       <button
         onClick={handleLogout}
-        className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold text-muted-foreground hover:text-destructive hover:bg-secondary transition-colors"
+        className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
       >
         <LogOut size={18} className="shrink-0" />
         <span>Cerrar Sesión</span>
@@ -158,7 +158,8 @@ export function AdminSidebar() {
         <span className="text-base font-extrabold tracking-tight text-foreground">Volumetrix</span>
         <button
           onClick={() => setMobileOpen(true)}
-          className="p-2 text-muted-foreground hover:text-foreground bg-secondary rounded-xl border border-border"
+          className="p-2 text-secondary-foreground bg-secondary rounded-xl border border-border"
+          aria-label="Abrir menú"
           title="Abrir menú"
         >
           <Menu size={20} />
@@ -174,7 +175,8 @@ export function AdminSidebar() {
               {brand}
               <button
                 onClick={() => setMobileOpen(false)}
-                className="mr-3 p-2 text-muted-foreground hover:text-foreground bg-secondary rounded-xl border border-border shrink-0"
+                className="mr-3 p-2 text-secondary-foreground bg-secondary rounded-xl border border-border shrink-0"
+                aria-label="Cerrar menú"
                 title="Cerrar menú"
               >
                 <X size={18} />

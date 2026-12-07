@@ -71,6 +71,11 @@ export default function AdminCajaPage() {
       return;
     }
 
+    if (parseFloat(efectivoDeclarado) < 0) {
+      setError('El monto de efectivo contado no puede ser negativo.');
+      return;
+    }
+
     setSubmitting(true);
     setError('');
     setSuccessMsg('');
@@ -112,7 +117,7 @@ export default function AdminCajaPage() {
       <AdminPageHeader title="Caja" description="Auditoría financiera diaria · Exclusivo Administración">
         <button
           onClick={fetchBalance}
-          className="flex items-center gap-2 px-3 py-1.5 text-xs font-semibold bg-secondary hover:bg-secondary/80 rounded-lg transition-colors"
+          className="flex items-center gap-2 px-3 py-1.5 text-xs font-semibold bg-secondary hover:bg-secondary/80 text-secondary-foreground rounded-lg transition-colors"
         >
           <RefreshCw size={14} />
           <span>Actualizar</span>
@@ -219,7 +224,10 @@ export default function AdminCajaPage() {
                 min="0"
                 placeholder="0.00"
                 value={efectivoDeclarado}
-                onChange={(e) => setEfectivoDeclarado(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '' || Number(val) >= 0) setEfectivoDeclarado(val);
+                }}
                 className="w-full px-4 py-3 bg-secondary/30 border border-border rounded-xl text-xl font-bold font-mono focus:border-emerald-500 focus:outline-hidden"
               />
             </div>
@@ -280,7 +288,7 @@ export default function AdminCajaPage() {
             <button
               type="button"
               onClick={() => router.push(`/${tenantSlug}/admin/agenda`)}
-              className="px-5 py-2.5 text-sm font-medium hover:bg-secondary rounded-xl transition-colors"
+              className="px-5 py-2.5 text-sm font-medium hover:bg-secondary hover:text-secondary-foreground rounded-xl transition-colors"
             >
               Cancelar
             </button>

@@ -208,7 +208,7 @@ export default function MiSillaPage() {
               <span>Cola de {terminologiaCliente}s</span>
             </h2>
             {pendientes.length > 0 && (
-              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-secondary text-foreground border border-border">
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-secondary text-secondary-foreground border border-border">
                 {pendientes.length} Pendiente{pendientes.length !== 1 ? 's' : ''}
               </span>
             )}
@@ -296,7 +296,7 @@ export default function MiSillaPage() {
                     )}
                     <button
                       onClick={() => setMenuAbierto(menuAbierto === cita.id ? null : cita.id)}
-                      className="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                      className="p-2 rounded-lg hover:bg-secondary text-muted-foreground hover:text-secondary-foreground transition-colors"
                       title="Opciones"
                     >
                       <MoreVertical size={15} />
@@ -315,7 +315,7 @@ export default function MiSillaPage() {
                           </button>
                           <button
                             onClick={() => handleStatusChange(cita.id, 'cancelada')}
-                            className="w-full flex items-center gap-2 px-2 py-1.5 text-xs font-semibold rounded-lg text-muted-foreground hover:bg-secondary transition-colors"
+                            className="w-full flex items-center gap-2 px-2 py-1.5 text-xs font-semibold rounded-lg text-muted-foreground hover:bg-secondary hover:text-secondary-foreground transition-colors"
                           >
                             <XCircle size={14} />
                             <span>Cancelar</span>
@@ -339,34 +339,36 @@ export default function MiSillaPage() {
             </h2>
 
             <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-xs">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-secondary/60 border-b border-border font-bold uppercase text-muted-foreground text-[10px]">
-                    <th className="py-2.5 px-4">{terminologiaCliente}</th>
-                    <th className="py-2.5 px-4">{terminologiaServicio}</th>
-                    <th className="py-2.5 px-4">Hora</th>
-                    <th className="py-2.5 px-4 text-right">Total</th>
-                    <th className="py-2.5 px-4 text-right">Estado</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {completadas.map((c) => (
-                    <tr key={c.id} className="hover:bg-secondary/30">
-                      <td className="py-2.5 px-4 font-semibold">{c.clienteNombre}</td>
-                      <td className="py-2.5 px-4 text-muted-foreground">{c.comboNombre || c.servicioNombre}</td>
-                      <td className="py-2.5 px-4 font-mono">{format(new Date(c.inicioEstimado), 'hh:mm a')}</td>
-                      <td className="py-2.5 px-4 text-right font-mono font-bold">
-                        ${Number(c.comboPrecio ?? c.servicioPrecio ?? 0).toFixed(2)}
-                      </td>
-                      <td className="py-2.5 px-4 text-right">
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[10px] font-extrabold uppercase">
-                          Pagado
-                        </span>
-                      </td>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-secondary/60 border-b border-border font-bold uppercase text-foreground text-[10px]">
+                      <th className="py-2.5 px-2.5 sm:px-4">{terminologiaCliente}</th>
+                      <th className="py-2.5 px-2.5 sm:px-4">{terminologiaServicio}</th>
+                      <th className="py-2.5 px-2.5 sm:px-4 whitespace-nowrap">Hora</th>
+                      <th className="py-2.5 px-2.5 sm:px-4 text-right whitespace-nowrap">Total</th>
+                      <th className="py-2.5 px-2.5 sm:px-4 text-right whitespace-nowrap">Estado</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {completadas.map((c) => (
+                      <tr key={c.id} className="hover:bg-secondary/30">
+                        <td className="py-2.5 px-2.5 sm:px-4 font-semibold">{c.clienteNombre}</td>
+                        <td className="py-2.5 px-2.5 sm:px-4 text-muted-foreground">{c.comboNombre || c.servicioNombre}</td>
+                        <td className="py-2.5 px-2.5 sm:px-4 font-mono whitespace-nowrap">{format(new Date(c.inicioEstimado), 'hh:mm a')}</td>
+                        <td className="py-2.5 px-2.5 sm:px-4 text-right font-mono font-bold whitespace-nowrap">
+                          ${Number(c.comboPrecio ?? c.servicioPrecio ?? 0).toFixed(2)}
+                        </td>
+                        <td className="py-2.5 px-2.5 sm:px-4 text-right whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[10px] font-extrabold uppercase">
+                            Pagado
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}

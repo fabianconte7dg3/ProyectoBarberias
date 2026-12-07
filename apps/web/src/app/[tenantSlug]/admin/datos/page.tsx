@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
@@ -28,6 +28,7 @@ export default function AdminDatosPage() {
   // Estados de Formulario de Importación
   const [tipoImportacion, setTipoImportacion] = useState<TipoImportacion>('clientes');
   const [csvText, setCsvText] = useState('');
+  const csvTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [importing, setImporting] = useState(false);
   const [reporteResult, setReporteResult] = useState<ReporteImportacion | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
@@ -36,6 +37,31 @@ export default function AdminDatosPage() {
   const [exporting, setExporting] = useState(false);
 
   useAdminAuth({ tenantSlug, requiredRole: 'admin' });
+
+  const handleCsvPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = e.clipboardData?.getData('text');
+    if (pasted) {
+      const el = e.currentTarget;
+      const start = el.selectionStart ?? el.value.length;
+      const end = el.selectionEnd ?? el.value.length;
+      const next = el.value.slice(0, start) + pasted + el.value.slice(end);
+      e.preventDefault();
+      setCsvText(next);
+      requestAnimationFrame(() => {
+        if (csvTextareaRef.current) {
+          const caret = start + pasted.length;
+          csvTextareaRef.current.setSelectionRange(caret, caret);
+        }
+      });
+      return;
+    }
+
+    setTimeout(() => {
+      if (csvTextareaRef.current) {
+        setCsvText(csvTextareaRef.current.value);
+      }
+    }, 0);
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -122,14 +148,14 @@ export default function AdminDatosPage() {
             <div className="flex items-center gap-2">
               <button
                 onClick={() => descargarPlantilla('clientes')}
-                className="px-3 py-2 bg-secondary hover:bg-secondary/80 border border-border text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5"
+                className="px-3 py-2 bg-secondary hover:bg-secondary/80 border border-border text-secondary-foreground text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5"
               >
                 <Users size={14} className="text-primary" />
                 <span>Plantilla Clientes</span>
               </button>
               <button
                 onClick={() => descargarPlantilla('productos')}
-                className="px-3 py-2 bg-secondary hover:bg-secondary/80 border border-border text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5"
+                className="px-3 py-2 bg-secondary hover:bg-secondary/80 border border-border text-secondary-foreground text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5"
               >
                 <Package size={14} className="text-emerald-500" />
                 <span>Plantilla Productos</span>
@@ -189,10 +215,13 @@ export default function AdminDatosPage() {
                 Contenido CSV (Editar o Pegar directamente)
               </label>
               <textarea
+                ref={csvTextareaRef}
                 rows={5}
                 value={csvText}
                 onChange={(e) => setCsvText(e.target.value)}
-                placeholder="NombreCompleto,TelefonoWhatsApp,EmailFacturacion,NotasPreferencia,AceptaMarketing&#10;Juan Perez,+50766001122,juan@email.com,Prefiere degradado,SI"
+                onInput={(e) => setCsvText(e.currentTarget.value)}
+                onPaste={handleCsvPaste}
+                placeholder="NombreCompleto,TelefonoWhatsApp,EmailFacturacion,NotasPreferencia,AceptaMarketing&#10;Juan Perez,+50766001122,juan@email.com,Cliente frecuente,SI"
                 className="w-full p-3 bg-secondary/30 border border-border rounded-xl text-xs font-mono text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
               />
             </div>
@@ -285,7 +314,7 @@ export default function AdminDatosPage() {
               <span>3. Exportación Segura de Datos & Cumplimiento Normativo</span>
             </h2>
             <p className="text-xs text-muted-foreground pt-0.5">
-              Todos los archivos exportados incluyen sanitización anti-inyección de fórmulas en Excel (`OWASP CSV Injection`) y filtrado estricto para cumplimiento legal.
+              Todos los archivos exportados incluyen sanitización anti-inyección de fórmulas en Excel (OWASP CSV Injection) y filtrado estricto para cumplimiento legal.
             </p>
           </div>
 
@@ -326,7 +355,7 @@ export default function AdminDatosPage() {
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Filtra estrictamente a los clientes que autorizaron recibir comunicaciones comerciales (`aceptaMarketing`).
+                  Filtra estrictamente a los clientes que autorizaron recibir comunicaciones comerciales (<code>aceptaMarketing</code>).
                 </p>
               </div>
 

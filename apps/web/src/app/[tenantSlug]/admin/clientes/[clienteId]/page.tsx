@@ -60,9 +60,9 @@ const ESTADO_LABELS: Record<string, { label: string; className: string }> = {
   programada: { label: 'Pendiente', className: 'bg-amber-500/10 text-amber-600 border-amber-500/20' },
   en_curso: { label: 'En Sillón', className: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' },
   completada: { label: 'Completada', className: 'bg-blue-500/10 text-blue-600 border-blue-500/20' },
-  cancelada: { label: 'Cancelada', className: 'bg-secondary text-muted-foreground border-border' },
+  cancelada: { label: 'Cancelada', className: 'bg-secondary text-secondary-foreground border-border' },
   ausente_strike: { label: 'Ausente (Strike)', className: 'bg-rose-500/10 text-rose-600 border-rose-500/20' },
-  revision_manual: { label: 'Revisión Manual', className: 'bg-secondary text-muted-foreground border-border' },
+  revision_manual: { label: 'Revisión Manual', className: 'bg-secondary text-secondary-foreground border-border' },
 };
 
 type Tab = 'resumen' | 'historial' | 'pacientes' | 'notas';
@@ -310,7 +310,7 @@ export default function PerfilClientePage() {
         </div>
         <button
           onClick={() => router.push(`/${tenantSlug}/admin/clientes`)}
-          className="px-4 py-2 bg-secondary hover:bg-secondary/80 text-xs font-bold rounded-xl"
+          className="px-4 py-2 bg-secondary hover:bg-secondary/80 text-secondary-foreground text-xs font-bold rounded-xl"
         >
           Volver a Clientes
         </button>
@@ -356,7 +356,7 @@ export default function PerfilClientePage() {
             className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
               cliente.aceptaMarketing
                 ? 'bg-secondary/10 text-secondary border-secondary/20 hover:bg-secondary/20'
-                : 'bg-secondary text-muted-foreground border-border hover:bg-secondary/80'
+                : 'bg-secondary text-secondary-foreground border-border hover:bg-secondary/80'
             }`}
             title="Haz clic para cambiar permiso Ley 81"
           >
@@ -367,7 +367,7 @@ export default function PerfilClientePage() {
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
               cliente.bloqueado
                 ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 hover:bg-emerald-500/20'
-                : 'bg-secondary hover:bg-rose-500/10 text-muted-foreground hover:text-rose-500 border-border'
+                : 'bg-secondary hover:bg-rose-500/10 text-secondary-foreground hover:text-rose-500 border-border'
             }`}
           >
             <Ban size={14} />
@@ -465,7 +465,7 @@ export default function PerfilClientePage() {
                     key={t.key}
                     onClick={() => setTab(t.key)}
                     className={`flex items-center justify-between px-4 py-3 rounded-xl text-left text-sm font-semibold transition-colors ${
-                      active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                      active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-secondary-foreground'
                     }`}
                   >
                     <div className="flex items-center gap-3">
@@ -473,7 +473,7 @@ export default function PerfilClientePage() {
                       <span>{t.label}</span>
                     </div>
                     {t.badge !== undefined && (
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${active ? 'bg-primary-foreground/20' : 'bg-secondary'}`}>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${active ? 'bg-primary-foreground/20' : 'bg-secondary text-secondary-foreground'}`}>
                         {t.badge}
                       </span>
                     )}
@@ -493,7 +493,7 @@ export default function PerfilClientePage() {
                   {!editing && (
                     <button
                       onClick={() => setEditing(true)}
-                      className="px-3 py-1.5 bg-secondary hover:bg-secondary/80 text-xs font-bold rounded-xl"
+                      className="px-3 py-1.5 bg-secondary hover:bg-secondary/80 text-secondary-foreground text-xs font-bold rounded-xl"
                     >
                       Editar
                     </button>
@@ -527,7 +527,7 @@ export default function PerfilClientePage() {
                       <button
                         type="button"
                         onClick={() => { setEditing(false); setFormNombre(cliente.nombreCompleto || ''); setFormEmail(cliente.emailFacturacion || ''); setSaveError(''); }}
-                        className="px-4 py-2 bg-secondary hover:bg-secondary/80 text-xs font-bold rounded-xl flex items-center gap-1.5"
+                        className="px-4 py-2 bg-secondary hover:bg-secondary/80 text-secondary-foreground text-xs font-bold rounded-xl flex items-center gap-1.5"
                       >
                         <X size={14} />
                         <span>Cancelar</span>
@@ -651,7 +651,7 @@ export default function PerfilClientePage() {
                             <button
                               type="button"
                               onClick={() => handleVerHistorialClinico(p.id)}
-                              className="p-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-muted-foreground hover:text-foreground transition-colors"
+                              className="p-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-secondary-foreground transition-colors"
                               title="Ver historial clínico (metadata, sin contenido)"
                             >
                               <FileClock size={14} />
@@ -739,7 +739,7 @@ export default function PerfilClientePage() {
                   rows={6}
                   value={formNotas}
                   onChange={(e) => setFormNotas(e.target.value)}
-                  placeholder="Ej. Prefiere degradado bajo con tijera arriba, bebe café sin azúcar..."
+                  placeholder="Ej. Preferencias de atención, indicaciones especiales..."
                   className="w-full p-3 bg-secondary/50 border border-border rounded-xl text-xs font-semibold"
                 />
                 {saveError && (
