@@ -242,7 +242,13 @@ export default function AdminEmpleadosPage() {
 
                   <TableCell label="Acceso">
                     <Badge variant={u.activo ? 'success' : 'warning'} dot>
-                      {u.activo ? 'Activo (Con PIN)' : 'Pendiente de PIN'}
+                      {u.rol === 'admin'
+                        ? u.activo
+                          ? 'Activo'
+                          : 'Pendiente de activación'
+                        : u.activo
+                          ? 'Activo (Con PIN)'
+                          : 'Pendiente de PIN'}
                     </Badge>
                   </TableCell>
 
@@ -269,20 +275,20 @@ export default function AdminEmpleadosPage() {
                   </TableCell>
 
                   <TableCell label="Acciones">
-                    {u.rol !== 'admin' ? (
-                      <div className="flex items-center justify-end gap-2 flex-wrap">
-                        {u.rol === 'empleado' && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() =>
-                              setHorariosModalEmpleado({ id: u.id, nombre: u.nombreCompleto })
-                            }
-                          >
-                            <Clock aria-hidden="true" />
-                            <span>Horarios</span>
-                          </Button>
-                        )}
+                    <div className="flex items-center justify-end gap-2 flex-wrap">
+                      {(u.rol === 'empleado' || u.rol === 'admin') && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setHorariosModalEmpleado({ id: u.id, nombre: u.nombreCompleto })
+                          }
+                        >
+                          <Clock aria-hidden="true" />
+                          <span>Horarios</span>
+                        </Button>
+                      )}
+                      {u.rol !== 'admin' && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -294,12 +300,8 @@ export default function AdminEmpleadosPage() {
                           <KeyRound aria-hidden="true" />
                           <span>Resetear PIN</span>
                         </Button>
-                      </div>
-                    ) : (
-                      <div className="md:text-right">
-                        <span className="text-xs text-muted-foreground">—</span>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
