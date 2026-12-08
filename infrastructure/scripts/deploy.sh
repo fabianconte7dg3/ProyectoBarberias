@@ -54,7 +54,18 @@ else
   # valida el challenge HTTP-01 en el puerto 80 estandar, no en 8080. Se
   # genera este override una sola vez si no existe (mismo patron usado en
   # el deploy real de staging, ver Plan_Fase4_Infraestructura.md seccion 8).
-  OVERRIDE_FILE="docker-compose.staging.override.yml"
+  # Con PROXY_NETWORK, otro proxy inverso del servidor ya ocupa 80/443 y
+  # termina TLS: no se publica ningun puerto y Caddy atiende solo por HTTP
+  # dentro de esa red de Docker.
+  if [[ -z "${PROXY_NETWORK:-}" && -f "$ENV_FILE" ]]; then
+    PROXY_NETWORK="$(sed -n 's/^PROXY_NETWORK=//p' "$ENV_FILE")"
+  fi
+  if [[ -n "${PROXY_NETWORK:-}" ]]; then
+    export PROXY_NETWORK
+    OVERRIDE_FILE="docker-compose.staging.proxy.yml"
+  else
+    OVERRIDE_FILE="docker-compose.staging.override.yml"
+  fi
   if [[ ! -f "$OVERRIDE_FILE" ]]; then
     echo "==> Generando $OVERRIDE_FILE (remapea Caddy a los puertos 80/443 estandar)..."
     cat > "$OVERRIDE_FILE" <<'YAML'
@@ -100,8 +111,9 @@ else
   POSTGRES_PW="$(openssl rand -hex 24)"
   APP_USER_PW="$(openssl rand -hex 24)"
   JWT_SECRET="$(openssl rand -hex 32)"
-  APP_SECRET="$(openssl rand -hex 32)"
-  MFA_SECRET="$(openssl rand -hex 32)"
+  # Estas dos son claves AES-256: la API exige exactamente 32 caracteres.
+  APP_SECRET="$(openssl rand -hex 16)"
+  MFA_SECRET="$(openssl rand -hex 16)"
   WEBHOOK_SECRET="$(openssl rand -hex 32)"
   if [[ "$ENTORNO" == "production" ]]; then
     DB_HOST_PUERTO="pgbouncer:6432"
@@ -127,6 +139,16 @@ else
   )
   echo "==> $ENV_FILE generado. EVOLUTION_API_KEY quedo con el placeholder CAMBIAR_ESTO:"
   echo "    completalo a mano si vas a usar WhatsApp (ver docs/03-integraciones/WhatsApp_Evolution_API.md)."
+fi
+
+# Se guardan para que volver a correr el script no pierda la variante.
+if [[ -n "${PROXY_NETWORK:-}" ]]; then
+  for var in PROXY_NETWORK BACKUP_HOST_DIR; do
+    if [[ -n "${!var:-}" ]] && ! grep -q "^${var}=" "$ENV_FILE"; then
+      echo "${var}=${!var}" >> "$ENV_FILE"
+    fi
+  done
+  docker network inspect "$PROXY_NETWORK" &>/dev/null || docker network create "$PROXY_NETWORK" >/dev/null
 fi
 
 # --- 3. Build + levantar Postgres primero (migrar antes de arrancar la API) ---

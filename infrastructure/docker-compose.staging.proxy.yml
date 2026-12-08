@@ -1,0 +1,36 @@
+# Override de staging para un servidor que ya tiene un proxy inverso en 80/443.
+# Ese proxy termina TLS y reenvia todo el dominio a `volumetrix_staging_caddy:80`
+# por la red de Docker `PROXY_NETWORK`; Caddy solo reparte entre web y api.
+#
+# `BACKUP_HOST_DIR` (opcional, ruta absoluta) deja los respaldos en otro disco.
+services:
+  postgres:
+    volumes:
+      - ${BACKUP_HOST_DIR:-backup_data}:/var/lib/pgbackrest
+
+  backup:
+    volumes:
+      - ${BACKUP_HOST_DIR:-backup_data}:/var/lib/pgbackrest
+
+  api:
+    environment:
+      # Dos saltos: el proxy externo y Caddy.
+      TRUST_PROXY: "2"
+
+  web:
+    environment:
+      # El renderizado en servidor consulta la API por la red interna.
+      INTERNAL_API_URL: http://api:4000
+
+  caddy:
+    ports: !reset []
+    volumes:
+      - ./staging/Caddyfile.proxy:/etc/caddy/Caddyfile:ro
+    networks:
+      - default
+      - proxy
+
+networks:
+  proxy:
+    name: ${PROXY_NETWORK:?Define PROXY_NETWORK}
+    external: true

@@ -1358,3 +1358,14 @@ Fuera de alcance por ahora: avisos automáticos por WhatsApp (requieren plantill
 - [x] Guardar una foto opcional por mascota, reducida y sin datos de ubicación (migración 0028)
 - [x] Tomarla o elegirla desde la ficha; verla en la ficha, la lista de pacientes y Mi turno
 - [x] Mostrarla en el carnet del dueño, también al imprimir
+
+## Fase 17 — Despliegue del piloto
+
+Servidor propio que ya tiene un proxy inverso en los puertos 80 y 443, con un solo nombre de host.
+
+- [ ] Variante del entorno de staging detrás de un proxy existente (sin publicar puertos) en `deploy.sh`
+- [ ] Contenedores arriba en el servidor, con migraciones aplicadas y respaldos en un disco aparte
+- [ ] Nombre DDNS actualizado automáticamente
+- [ ] Certificado HTTPS y proxy hacia la aplicación, abierto primero solo a la red local
+- [ ] Alta del Super Admin y de los negocios del piloto
+- [ ] Prueba de punta a punta desde el teléfono, fuera de la red local

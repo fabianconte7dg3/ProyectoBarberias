@@ -60,7 +60,7 @@ const getTenantConfig = cache(async (slug: string): Promise<TenantFetchResult> =
       typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
         ? AbortSignal.timeout(3000)
         : undefined;
-    const res = await fetch(`${API_URL}/tenants/publico/${encodeURIComponent(slug)}`, {
+    const res = await fetch(`${process.env.INTERNAL_API_URL || API_URL}/tenants/publico/${encodeURIComponent(slug)}`, {
       cache: 'no-store',
       ...(signal ? { signal } : {}),
     });

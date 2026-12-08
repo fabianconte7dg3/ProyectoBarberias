@@ -1,0 +1,18 @@
+# Variante para ir detras de otro proxy inverso que ya termina TLS.
+{
+	auto_https off
+	servers {
+		# Conserva la IP real que anota el proxy externo en X-Forwarded-For.
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
+	handle_path /api/* {
+		reverse_proxy api:4000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
