@@ -441,10 +441,13 @@ describe('UsuariosService', () => {
       );
     }
 
-    it('findAll solicita selección explícita de columnas y omite password, pinAcceso, tokens y webauthnCredentialId', async () => {
+    it('findAll solicita selección explícita de columnas, omite credenciales y calcula tieneHorarioEfectivo con 2 consultas de horario', async () => {
       txDb.query.usuarios.findMany.mockImplementation((opts?: any) =>
         Promise.resolve([projectColumns(FULL_DB_ROW, opts?.columns)]),
       );
+      txDb.select
+        .mockReturnValueOnce(selectChainable([]))
+        .mockReturnValueOnce(selectChainable([{ activo: true }]));
 
       const result = await service.findAll();
 
@@ -459,14 +462,70 @@ describe('UsuariosService', () => {
           }),
         }),
       );
+      expect(txDb.select).toHaveBeenCalledTimes(2);
       expect(result).toHaveLength(1);
       expect(result[0].recibeReservas).toBe(true);
+      expect(result[0].tieneHorarioEfectivo).toBe(true);
       expect(result[0]).not.toHaveProperty('password');
       expect(result[0]).not.toHaveProperty('pinAcceso');
       expect(result[0]).not.toHaveProperty('tokenActivacion');
       expect(result[0]).not.toHaveProperty('tokenExpiraEn');
       expect(result[0]).not.toHaveProperty('webauthnCredentialId');
       expect(result[0].nombreCompleto).toBe('Barbero Uno');
+    });
+
+    it('findAll respeta la precedencia de horario-efectivo.util en tieneHorarioEfectivo (propio inactivo vence al local activo)', async () => {
+      const usuariosRows = [
+        { ...FULL_DB_ROW, id: 'u-propio-activo' },
+        { ...FULL_DB_ROW, id: 'u-propio-inactivo' },
+        { ...FULL_DB_ROW, id: 'u-hereda-local' },
+      ];
+      txDb.query.usuarios.findMany.mockImplementation((opts?: any) =>
+        Promise.resolve(
+          usuariosRows.map((row) => projectColumns(row, opts?.columns)),
+        ),
+      );
+      txDb.select
+        .mockReturnValueOnce(
+          selectChainable([
+            { empleadoId: 'u-propio-activo', activo: true },
+            { empleadoId: 'u-propio-inactivo', activo: false },
+          ]),
+        )
+        .mockReturnValueOnce(selectChainable([{ activo: true }]));
+
+      const result = await service.findAll();
+
+      expect(result).toEqual([
+        expect.objectContaining({
+          id: 'u-propio-activo',
+          tieneHorarioEfectivo: true,
+        }),
+        expect.objectContaining({
+          id: 'u-propio-inactivo',
+          tieneHorarioEfectivo: false,
+        }),
+        expect.objectContaining({
+          id: 'u-hereda-local',
+          tieneHorarioEfectivo: true,
+        }),
+      ]);
+
+      // Sin filas propias y sin local activo -> false
+      txDb.query.usuarios.findMany.mockResolvedValueOnce([
+        {
+          id: 'u-sin-horario',
+          nombreCompleto: 'Sin Horario',
+          rol: 'empleado',
+          activo: true,
+        },
+      ]);
+      txDb.select
+        .mockReturnValueOnce(selectChainable([]))
+        .mockReturnValueOnce(selectChainable([{ activo: false }]));
+
+      const sinHorarioRes = await service.findAll();
+      expect(sinHorarioRes[0].tieneHorarioEfectivo).toBe(false);
     });
 
     it('findOne solicita selección explícita de columnas y omite credenciales', async () => {

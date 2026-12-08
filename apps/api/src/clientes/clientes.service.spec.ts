@@ -1,9 +1,18 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
 import { ClientesService } from './clientes.service';
+import { CreateClienteDto } from './dto/create-cliente.dto';
+import { UpdateClienteDto } from './dto/update-cliente.dto';
 import { TenantContext } from '../database/tenant/tenant-context';
-import { eq } from 'drizzle-orm';
-import * as schema from '../database/schema';
+import { PgDialect } from 'drizzle-orm/pg-core';
+import { type SQL } from 'drizzle-orm';
+import {
+  digitosCandidatosTelefono,
+  normalizarTelefonoE164,
+  normalizarTelefonoParaWhatsapp,
+} from '../common/validators/telefono-whatsapp.validator';
 
 describe('ClientesService', () => {
   let service: ClientesService;
@@ -70,27 +79,30 @@ describe('ClientesService', () => {
   });
 
   describe('findOrCreatePublico', () => {
-    it('si el teléfono ya existe, busca por coincidencia exacta, no sobrescribe datos y devuelve solo { id }', async () => {
+    it('si el teléfono ya existe, busca por dígitos equivalentes, no sobrescribe datos y devuelve solo { id }', async () => {
       txDb.query.clientes.findFirst.mockResolvedValueOnce(CLIENTE_EXISTENTE);
 
       const result = await service.findOrCreatePublico({
         nombreCompleto: 'Intento Sobrescribir',
-        telefonoWhatsapp: '+50761234567',
+        telefonoWhatsapp: '6123-4567',
         notasPreferencia: 'Nota maliciosa',
       });
 
       expect(result).toEqual({ id: CLIENTE_EXISTENTE.id });
       expect(Object.keys(result)).toEqual(['id']);
-      expect(txDb.query.clientes.findFirst).toHaveBeenCalledWith({
-        where: eq(schema.clientes.telefonoWhatsapp, '+50761234567'),
-        columns: { id: true },
-      });
+      const callArg = txDb.query.clientes.findFirst.mock.calls[0][0];
+      expect(callArg.columns).toEqual({ id: true });
+      const rendered = new PgDialect().sqlToQuery(callArg.where as SQL);
+      expect(rendered.sql).toContain('regexp_replace');
+      expect(rendered.params).toEqual(
+        expect.arrayContaining(['50761234567', '61234567']),
+      );
       expect(txDb.query.clientes.findMany).not.toHaveBeenCalled();
       expect(txDb.insert).not.toHaveBeenCalled();
       expect(txDb.update).not.toHaveBeenCalled();
     });
 
-    it('si el cliente es nuevo, lo crea y devuelve únicamente { id } sin campos personales', async () => {
+    it('si el cliente es nuevo, lo crea en E.164 y devuelve únicamente { id } sin campos personales', async () => {
       txDb.query.clientes.findFirst.mockResolvedValueOnce(undefined);
       const returning = jest.fn().mockResolvedValueOnce([CLIENTE_EXISTENTE]);
       const values = jest.fn().mockReturnValue({ returning });
@@ -98,12 +110,15 @@ describe('ClientesService', () => {
 
       const result = await service.findOrCreatePublico({
         nombreCompleto: 'Cliente Nuevo',
-        telefonoWhatsapp: '+50769998888',
+        telefonoWhatsapp: '6999-8888',
       });
 
       expect(result).toEqual({ id: CLIENTE_EXISTENTE.id });
       expect(Object.keys(result)).toEqual(['id']);
       expect(txDb.insert).toHaveBeenCalledTimes(1);
+      expect(values).toHaveBeenCalledWith(
+        expect.objectContaining({ telefonoWhatsapp: '+50769998888' }),
+      );
     });
 
     it('si ocurre condición de carrera (23505) al insertar, resuelve por teléfono exacto y devuelve solo { id }', async () => {
@@ -198,6 +213,150 @@ describe('ClientesService', () => {
       ).rejects.toThrow(NotFoundException);
 
       expect(txDb.update).not.toHaveBeenCalled();
+    });
+
+    it('permite actualizar telefonoWhatsapp dentro de un savepoint en E.164 y lanza 409 claro si hay duplicado por dígitos o 23505', async () => {
+      txDb.query.clientes.findFirst
+        .mockResolvedValueOnce(CLIENTE_EXISTENTE) // findOne
+        .mockResolvedValueOnce(undefined); // findIdByTelefonoExacto
+
+      const returningOk = jest
+        .fn()
+        .mockResolvedValueOnce([
+          { ...CLIENTE_EXISTENTE, telefonoWhatsapp: '+50769998888' },
+        ]);
+      const whereOk = jest.fn().mockReturnValue({ returning: returningOk });
+      const setOk = jest.fn().mockReturnValue({ where: whereOk });
+      txDb.update.mockReturnValueOnce({ set: setOk });
+
+      const actualizado = await service.update(CLIENTE_EXISTENTE.id, {
+        telefonoWhatsapp: ' 6999-8888 ',
+      });
+
+      expect(actualizado.telefonoWhatsapp).toBe('+50769998888');
+      expect(txDb.transaction).toHaveBeenCalledTimes(1);
+      expect(setOk).toHaveBeenCalledWith(
+        expect.objectContaining({ telefonoWhatsapp: '+50769998888' }),
+      );
+
+      // Duplicado detectado por dígitos contra otro cliente -> 409 sin tocar update
+      txDb.query.clientes.findFirst
+        .mockResolvedValueOnce(CLIENTE_EXISTENTE)
+        .mockResolvedValueOnce({ id: 'otro-cliente-id' });
+      await expect(
+        service.update(CLIENTE_EXISTENTE.id, {
+          telefonoWhatsapp: '60009999',
+        }),
+      ).rejects.toThrow(ConflictException);
+
+      // Condición de carrera (23505) -> también 409
+      txDb.query.clientes.findFirst
+        .mockResolvedValueOnce(CLIENTE_EXISTENTE)
+        .mockResolvedValueOnce(undefined);
+      const returningDup = jest.fn().mockRejectedValueOnce({ code: '23505' });
+      const whereDup = jest.fn().mockReturnValue({ returning: returningDup });
+      const setDup = jest.fn().mockReturnValue({ where: whereDup });
+      txDb.update.mockReturnValueOnce({ set: setDup });
+
+      await expect(
+        service.update(CLIENTE_EXISTENTE.id, {
+          telefonoWhatsapp: '+50760009999',
+        }),
+      ).rejects.toThrow(ConflictException);
+    });
+  });
+
+  describe('validación y normalización unificada de teléfonos', () => {
+    it('CreateClienteDto normaliza a E.164 local PA, +507, 507 sin + e internacionales con +, y rechaza inválidos', async () => {
+      const casosValidos: Array<[string, string]> = [
+        ['61234567', '+50761234567'],
+        [' 6123-4567 ', '+50761234567'],
+        ['6123 4567', '+50761234567'],
+        ['+50761234567', '+50761234567'],
+        ['50761234567', '+50761234567'],
+        ['507 6123-4567', '+50761234567'],
+        ['+13055550199', '+13055550199'],
+      ];
+
+      for (const [entrada, esperado] of casosValidos) {
+        const dto = plainToInstance(CreateClienteDto, {
+          nombreCompleto: 'Ana',
+          telefonoWhatsapp: entrada,
+        });
+        expect(await validate(dto)).toHaveLength(0);
+        expect(dto.telefonoWhatsapp).toBe(esperado);
+        expect(normalizarTelefonoE164(entrada)).toBe(esperado);
+      }
+
+      for (const invalido of [
+        '123',
+        'abc',
+        '',
+        '   ',
+        '00000000',
+        '61234567abc',
+        '13055550199',
+      ]) {
+        const dto = plainToInstance(CreateClienteDto, {
+          nombreCompleto: 'Ana',
+          telefonoWhatsapp: invalido,
+        });
+        const errores = await validate(dto);
+        expect(errores.map((e) => e.property)).toContain('telefonoWhatsapp');
+      }
+    });
+
+    it('UpdateClienteDto permite editar otros campos sin enviar telefonoWhatsapp (clientes antiguos) y normaliza a E.164 si se envía', async () => {
+      const dtoSinTelefono = plainToInstance(UpdateClienteDto, {
+        nombreCompleto: 'Nombre Nuevo',
+      });
+      expect(await validate(dtoSinTelefono)).toHaveLength(0);
+
+      const dtoTelefonoInvalido = plainToInstance(UpdateClienteDto, {
+        telefonoWhatsapp: '123',
+      });
+      const errores = await validate(dtoTelefonoInvalido);
+      expect(errores.map((e) => e.property)).toContain('telefonoWhatsapp');
+
+      const dtoTelefonoValido = plainToInstance(UpdateClienteDto, {
+        telefonoWhatsapp: '6999-8888',
+      });
+      expect(await validate(dtoTelefonoValido)).toHaveLength(0);
+      expect(dtoTelefonoValido.telefonoWhatsapp).toBe('+50769998888');
+    });
+
+    it('genera candidatos equivalentes entre 507XXXXXXXX y local, y normaliza datos antiguos para WhatsApp', () => {
+      expect(digitosCandidatosTelefono('6123-4567')).toEqual(
+        expect.arrayContaining(['50761234567', '61234567']),
+      );
+      expect(digitosCandidatosTelefono('+50761234567')).toEqual(
+        expect.arrayContaining(['50761234567', '61234567']),
+      );
+      expect(normalizarTelefonoParaWhatsapp('6123-4567')).toBe('50761234567');
+      expect(normalizarTelefonoParaWhatsapp('264-1234')).toBe('5072641234');
+      expect(normalizarTelefonoParaWhatsapp('+13055550199')).toBe(
+        '13055550199',
+      );
+    });
+
+    it('findAll(q) busca también por dígitos limpios sin importar guiones ni prefijo', async () => {
+      txDb.query.clientes.findMany.mockResolvedValueOnce([]);
+      await service.findAll('6123-4567');
+
+      const callArg = txDb.query.clientes.findMany.mock.calls[0][0];
+      const rendered = new PgDialect().sqlToQuery(callArg.where as SQL);
+      expect(rendered.sql).toContain('regexp_replace');
+      expect(rendered.params).toContain('%61234567%');
+    });
+
+    it('findAll(q) usa translate(lower(...)) y normaliza el patrón para ignorar tildes, ñ y mayúsculas', async () => {
+      txDb.query.clientes.findMany.mockResolvedValueOnce([]);
+      await service.findAll('José Ñandú');
+
+      const callArg = txDb.query.clientes.findMany.mock.calls[0][0];
+      const rendered = new PgDialect().sqlToQuery(callArg.where as SQL);
+      expect(rendered.sql).toContain('translate(lower(');
+      expect(rendered.params).toContain('%jose nandu%');
     });
   });
 });

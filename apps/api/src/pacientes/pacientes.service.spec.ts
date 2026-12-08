@@ -4,7 +4,12 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { PacientesService } from './pacientes.service';
+import { type SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
+import {
+  PacientesService,
+  parsearNumeroExpedienteBusqueda,
+} from './pacientes.service';
 import { TenantContext } from '../database/tenant/tenant-context';
 
 describe('PacientesService - aislamiento multi-tenant y carnet', () => {
@@ -215,6 +220,7 @@ describe('PacientesService - aislamiento multi-tenant y carnet', () => {
           {
             id: PACIENTE_ID,
             nombre: 'Max',
+            numeroExpediente: 4,
             activo: true,
             camposPersonalizados: {
               especie: 'Perro',
@@ -242,6 +248,7 @@ describe('PacientesService - aislamiento multi-tenant y carnet', () => {
     expect(ficha.paciente).toMatchObject({
       id: PACIENTE_ID,
       nombre: 'Max',
+      numeroExpediente: 4,
       activo: true,
       tieneEnlaceCarnet: false,
       especie: 'Perro',
@@ -284,6 +291,7 @@ describe('PacientesService - aislamiento multi-tenant y carnet', () => {
           {
             id: PACIENTE_ID,
             nombre: 'Max II',
+            numeroExpediente: 4,
             activo: true,
             camposPersonalizados: {
               especie: 'Perro',
@@ -391,6 +399,7 @@ describe('PacientesService - aislamiento multi-tenant y carnet', () => {
           {
             id: PACIENTE_ID,
             nombre: 'Max',
+            numeroExpediente: 4,
             activo: true,
             camposPersonalizados: { especie: 'Perro' },
             carnetToken: null,
@@ -469,5 +478,77 @@ describe('PacientesService - aislamiento multi-tenant y carnet', () => {
     expect(regenerado.token).not.toBe(
       'token-existente-123456789012345678901234567890',
     );
+  });
+
+  it('buscarVeterinaria usa translate(lower(...)) y normaliza q para ignorar tildes, ñ y mayúsculas', async () => {
+    const whereCountMock = jest.fn().mockResolvedValue([{ total: 0 }]);
+    tenantDb.select
+      .mockReturnValueOnce(makeLimitSelectChain([{ industria: 'veterinaria' }]))
+      .mockReturnValueOnce({
+        from: jest.fn().mockReturnValue({
+          innerJoin: jest.fn().mockReturnValue({
+            where: whereCountMock,
+          }),
+        }),
+      });
+
+    const resultado = await service.buscarVeterinaria({ q: 'Simón Peña' });
+
+    expect(resultado).toEqual({ total: 0, items: [] });
+    const whereSql = whereCountMock.mock.calls[0][0] as SQL;
+    const rendered = new PgDialect().sqlToQuery(whereSql);
+    expect(rendered.sql).toContain('translate(lower(');
+    expect(rendered.sql).toContain("->>'microchip' ILIKE");
+    expect(rendered.params).toContain('%simon pena%');
+  });
+
+  it('parsearNumeroExpedienteBusqueda reconoce EXP-0007, exp7 y 7, e ignora 0 o teléfonos largos', () => {
+    expect(parsearNumeroExpedienteBusqueda('EXP-0007')).toBe(7);
+    expect(parsearNumeroExpedienteBusqueda('exp7')).toBe(7);
+    expect(parsearNumeroExpedienteBusqueda('  exp 0042  ')).toBe(42);
+    expect(parsearNumeroExpedienteBusqueda('7')).toBe(7);
+    expect(parsearNumeroExpedienteBusqueda('0')).toBeNull();
+    expect(parsearNumeroExpedienteBusqueda('EXP-0000')).toBeNull();
+    expect(parsearNumeroExpedienteBusqueda('50761110001')).toBeNull();
+    expect(parsearNumeroExpedienteBusqueda('+50761110001')).toBeNull();
+    expect(parsearNumeroExpedienteBusqueda('MC-007')).toBeNull();
+  });
+
+  it('buscarVeterinaria busca por expediente exacto y microchip escapando % y _ sin romper teléfonos largos', async () => {
+    const whereExpMock = jest.fn().mockResolvedValue([{ total: 0 }]);
+    tenantDb.select
+      .mockReturnValueOnce(makeLimitSelectChain([{ industria: 'veterinaria' }]))
+      .mockReturnValueOnce({
+        from: jest.fn().mockReturnValue({
+          innerJoin: jest.fn().mockReturnValue({
+            where: whereExpMock,
+          }),
+        }),
+      });
+
+    await service.buscarVeterinaria({ q: 'EXP-0007' });
+    const renderedExp = new PgDialect().sqlToQuery(
+      whereExpMock.mock.calls[0][0] as SQL,
+    );
+    expect(renderedExp.sql).toContain('"pacientes"."numero_expediente" =');
+    expect(renderedExp.params).toContain(7);
+
+    const whereChipMock = jest.fn().mockResolvedValue([{ total: 0 }]);
+    tenantDb.select
+      .mockReturnValueOnce(makeLimitSelectChain([{ industria: 'veterinaria' }]))
+      .mockReturnValueOnce({
+        from: jest.fn().mockReturnValue({
+          innerJoin: jest.fn().mockReturnValue({
+            where: whereChipMock,
+          }),
+        }),
+      });
+
+    await service.buscarVeterinaria({ q: '50761110001_ab%' });
+    const renderedChip = new PgDialect().sqlToQuery(
+      whereChipMock.mock.calls[0][0] as SQL,
+    );
+    expect(renderedChip.sql).not.toContain('"pacientes"."numero_expediente" =');
+    expect(renderedChip.params).toContain('%50761110001\\_ab\\%%');
   });
 });

@@ -7,6 +7,10 @@ import {
   Body,
   Param,
   Query,
+  Req,
+  Ip,
+  Headers,
+  ParseUUIDPipe,
   MessageEvent,
 } from '@nestjs/common';
 import { Observable } from 'rxjs';
@@ -15,6 +19,7 @@ import { HorariosService } from './horarios.service';
 import { UpsertHorarioSemanalDto } from './dto/upsert-horario-semanal.dto';
 import { CreateBloqueoDto } from './dto/create-bloqueo.dto';
 import { Roles } from '../common/decorators/roles.decorator';
+import type { AuthenticatedRequest } from '../common/types/authenticated-request.type';
 
 @Controller('horarios')
 export class HorariosController {
@@ -60,6 +65,22 @@ export class HorariosController {
   @Post('bloqueos')
   createBloqueo(@Body() dto: CreateBloqueoDto) {
     return this.horariosService.createBloqueo(dto);
+  }
+
+  @Roles('admin')
+  @Delete('bloqueos/:id')
+  deleteBloqueo(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: AuthenticatedRequest,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent: string,
+  ) {
+    return this.horariosService.deleteBloqueo(
+      id,
+      req.user.userId,
+      ip,
+      userAgent,
+    );
   }
 
   // Lectura abierta

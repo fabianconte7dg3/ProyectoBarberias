@@ -199,6 +199,16 @@ export function validarRangoEnHorarioEfectivo(
   return { valido: true };
 }
 
+export function tieneHorarioActivoEfectivo(
+  horariosEmpleado: ReadonlyArray<Pick<HorarioDiaEfectivo, 'activo'>>,
+  horariosLocal: ReadonlyArray<Pick<HorarioDiaEfectivo, 'activo'>>,
+): boolean {
+  if (horariosEmpleado.length > 0) {
+    return horariosEmpleado.some((h) => h.activo !== false);
+  }
+  return horariosLocal.some((h) => h.activo !== false);
+}
+
 /**
  * Regla única de herencia de horarios:
  * - Si el empleado tiene al menos una fila propia en `horarios`, manda la suya

@@ -529,4 +529,95 @@ describe('TransaccionesService', () => {
     ).rejects.toThrow(ConflictException);
     expect(db.insert).not.toHaveBeenCalled();
   });
+
+  it('cobro mixto exige parte en efectivo > 0 y < total + propina en cobrarCita y cobrarGrupo', async () => {
+    db.query.transacciones.findFirst.mockResolvedValue(undefined);
+    db.query.citas.findFirst.mockResolvedValue(baseCita()); // $25.00
+
+    await expect(
+      service.cobrarCita(CITA_ID, {
+        metodoPago: 'mixto',
+        montoEfectivoIngresado: 0,
+      } as any),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.cobrarCita(CITA_ID, {
+        metodoPago: 'mixto',
+        montoEfectivoIngresado: 25,
+      } as any),
+    ).rejects.toThrow(BadRequestException);
+
+    // Con propina de $5 (total + propina = $30), $25 en efectivo sí es válido (< 30)
+    const res = await service.cobrarCita(CITA_ID, {
+      metodoPago: 'mixto',
+      montoEfectivoIngresado: 25,
+      propinaEmpleado: 5,
+    } as any);
+    expect(res.montoEfectivoIngresado).toBe('25.00');
+    expect(res.totalFacturado).toBe('25.00');
+    expect(res.propinaEmpleado).toBe('5.00');
+
+    // En cobrarGrupo también valida contra total + propina
+    db.query.citas.findMany.mockResolvedValueOnce([
+      baseCita({ id: 'c1', clienteId: 'cli-1' }), // $25.00
+    ]);
+    await expect(
+      service.cobrarGrupo('grupo-mix-bad', {
+        metodoPago: 'mixto',
+        montoEfectivoIngresado: 30,
+        propinaEmpleado: 5,
+      } as any),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('Yappy inicia la orden por totalFacturado + propina en centavos exactos sin alterar transacciones ni DGI', async () => {
+    yappyService.initiatePayment.mockResolvedValue({
+      modo: 'comercial',
+      orderId: 'yp-propina',
+    });
+    db.query.transacciones.findFirst.mockResolvedValue(undefined);
+    db.query.citas.findFirst.mockResolvedValueOnce(
+      baseCita({ servicio: { id: 's1', precioBase: '15.10' } }),
+    );
+
+    const resCita = await service.cobrarCita(CITA_ID, {
+      metodoPago: 'yappy',
+      propinaEmpleado: 2.2,
+    } as any);
+
+    expect(yappyService.initiatePayment).toHaveBeenCalledWith(
+      TENANT_ID,
+      expect.any(String),
+      17.3,
+    );
+    expect(resCita.totalFacturado).toBe('15.10');
+    expect(resCita.propinaEmpleado).toBe('2.20');
+
+    yappyService.initiatePayment.mockClear();
+    db.query.citas.findMany.mockResolvedValueOnce([
+      baseCita({
+        id: 'c1',
+        servicio: { id: 's1', precioBase: '10.10' },
+      }),
+      baseCita({
+        id: 'c2',
+        servicio: { id: 's2', precioBase: '5.20' },
+      }),
+    ]);
+
+    const resGrupo = await service.cobrarGrupo('grupo-yappy-prop', {
+      metodoPago: 'yappy',
+      propinaEmpleado: 2.3,
+    } as any);
+
+    expect(yappyService.initiatePayment).toHaveBeenCalledWith(
+      TENANT_ID,
+      expect.any(String),
+      17.6,
+    );
+    expect(resGrupo.totalFacturado).toBe('15.30');
+    expect(resGrupo.propinaEmpleado).toBe('2.30');
+    expect(dgiService.emitirFacturaAsync).not.toHaveBeenCalled();
+  });
 });

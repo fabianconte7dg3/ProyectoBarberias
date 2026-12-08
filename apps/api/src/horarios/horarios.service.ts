@@ -3,6 +3,7 @@ import {
   BadRequestException,
   NotFoundException,
   Inject,
+  Optional,
   MessageEvent,
 } from '@nestjs/common';
 import {
@@ -10,7 +11,7 @@ import {
   type TenantDb,
 } from '../database/tenant/tenant-context';
 import * as schema from '../database/schema';
-import { eq, and, gt, lt, or, isNull, asc, sql, desc } from 'drizzle-orm';
+import { eq, and, gt, lt, ne, or, isNull, asc, sql, desc } from 'drizzle-orm';
 import {
   UpsertHorarioSemanalDto,
   DiaHorarioDto,
@@ -24,6 +25,7 @@ import {
   AGENDA_ACTUALIZADA,
   AgendaActualizadaPayload,
 } from '../common/events/agenda-actualizada.event';
+import { AuditService } from '../audit/audit.service';
 import {
   formatFechaPanama,
   inicioDiaPanama,
@@ -47,6 +49,7 @@ export class HorariosService {
   constructor(
     @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
     private readonly eventEmitter: EventEmitter2,
+    @Optional() private readonly auditService?: AuditService,
   ) {}
 
   // Helpers para validación de tiempo "HH:mm"
@@ -274,6 +277,77 @@ export class HorariosService {
     this.emitAgendaActualizadaRango(tenantId, dto.empleadoId, inicio, fin);
 
     return bloqueo;
+  }
+
+  async deleteBloqueo(
+    bloqueoId: string,
+    adminId?: string,
+    ipOrigen?: string,
+    userAgent?: string,
+  ) {
+    const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
+
+    const bloqueo = await db.query.bloqueosTemporales.findFirst({
+      where: and(
+        eq(schema.bloqueosTemporales.id, bloqueoId),
+        eq(schema.bloqueosTemporales.tenantId, tenantId),
+      ),
+    });
+
+    if (!bloqueo) {
+      throw new NotFoundException('Bloqueo no encontrado.');
+    }
+
+    if (bloqueo.tipo === 'lock_reserva') {
+      throw new BadRequestException(
+        'No se pueden eliminar bloqueos temporales de reserva en curso.',
+      );
+    }
+
+    const [eliminado] = await db
+      .delete(schema.bloqueosTemporales)
+      .where(
+        and(
+          eq(schema.bloqueosTemporales.id, bloqueoId),
+          eq(schema.bloqueosTemporales.tenantId, tenantId),
+          ne(schema.bloqueosTemporales.tipo, 'lock_reserva'),
+        ),
+      )
+      .returning();
+
+    if (!eliminado) {
+      throw new NotFoundException('Bloqueo no encontrado.');
+    }
+
+    await this.auditService?.logAction({
+      tenantId,
+      usuarioId: adminId,
+      tablaAfectada: 'bloqueos_temporales',
+      registroId: eliminado.id,
+      accion: 'eliminar_bloqueo',
+      payloadAntes: {
+        empleadoId: eliminado.empleadoId,
+        tipo: eliminado.tipo,
+        inicio: eliminado.inicio,
+        fin: eliminado.fin,
+        notas: eliminado.notas,
+      },
+      ipOrigen,
+      userAgent,
+    });
+
+    this.emitAgendaActualizadaRango(
+      tenantId,
+      eliminado.empleadoId,
+      eliminado.inicio,
+      eliminado.fin,
+    );
+
+    return {
+      success: true,
+      id: eliminado.id,
+    };
   }
 
   private emitAgendaActualizadaRango(

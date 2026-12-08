@@ -15,7 +15,8 @@ export class CajaService {
 
   /**
    * Obtiene el balance esperado en efectivo para el día actual.
-   * Solo considera las transacciones pagadas en efectivo, o la parte en efectivo de los pagos mixtos.
+   * Para pagos en `efectivo`, incluye totalFacturado + propinaEmpleado (suma exacta en centavos).
+   * Para pagos `mixto`, solo considera la parte declarada en efectivo (montoEfectivoIngresado).
    */
   async getBalanceDelDia() {
     const db = TenantContext.getDb();
@@ -31,19 +32,29 @@ export class CajaService {
       ),
     });
 
-    let efectivoEsperado = 0;
+    let ventasCentavos = 0;
+    let propinasCentavos = 0;
 
     for (const tx of txsDelDia) {
       if (tx.metodoPago === 'efectivo') {
-        efectivoEsperado += Number(tx.totalFacturado);
+        ventasCentavos += Math.round(Number(tx.totalFacturado) * 100);
+        propinasCentavos += Math.round(Number(tx.propinaEmpleado || 0) * 100);
       } else if (tx.metodoPago === 'mixto') {
-        efectivoEsperado += Number(tx.montoEfectivoIngresado || 0);
+        ventasCentavos += Math.round(
+          Number(tx.montoEfectivoIngresado || 0) * 100,
+        );
       }
     }
+
+    const ventasEfectivo = ventasCentavos / 100;
+    const propinasEfectivo = propinasCentavos / 100;
+    const efectivoEsperado = (ventasCentavos + propinasCentavos) / 100;
 
     return {
       fecha: hoy,
       efectivoEsperado,
+      ventasEfectivo,
+      propinasEfectivo,
       cantidadTransaccionesEfectivo: txsDelDia.length,
     };
   }
@@ -69,14 +80,15 @@ export class CajaService {
 
     const balance = await this.getBalanceDelDia();
 
-    // Determinar estado de la caja (esto normalmente es un trigger en postgres o lo podemos setear aquí si Postgres no lo hace)
-    // Según schema dice "diferencia se genera en Postgres" pero necesitamos el estado
-    // Determinar estado de la caja
-    let estado: 'cuadrado' | 'sobrante' | 'faltante' = 'cuadrado';
-    const diferencia = dto.efectivoDeclarado - balance.efectivoEsperado;
+    // Determinar estado de la caja en centavos enteros para evitar imprecisiones flotantes
+    const esperadoCentavos = Math.round(balance.efectivoEsperado * 100);
+    const declaradoCentavos = Math.round(dto.efectivoDeclarado * 100);
+    const diferenciaCentavos = declaradoCentavos - esperadoCentavos;
+    const diferencia = diferenciaCentavos / 100;
 
-    if (diferencia > 0) estado = 'sobrante';
-    if (diferencia < 0) estado = 'faltante';
+    let estado: 'cuadrado' | 'sobrante' | 'faltante' = 'cuadrado';
+    if (diferenciaCentavos > 0) estado = 'sobrante';
+    if (diferenciaCentavos < 0) estado = 'faltante';
 
     const [nuevoCierre] = await db
       .insert(cierresDeCaja)

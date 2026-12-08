@@ -16,9 +16,9 @@ import { runInTenantScope } from '../database/tenant/tenant.utils';
 import { TenantContext } from '../database/tenant/tenant-context';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import * as schema from '../database/schema';
-import { eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { getErrorMessage } from '../common/utils/pg-error.util';
+import { condicionCoincidenciaTelefonoDigitos } from '../common/validators/telefono-whatsapp.validator';
 
 interface EvolutionWebhookPayload {
   event?: unknown;
@@ -96,7 +96,12 @@ export class WhatsappController {
             await txDb
               .update(schema.clientes)
               .set({ ultimoMensajeRecibidoAt: new Date() })
-              .where(eq(schema.clientes.telefonoWhatsapp, telefono));
+              .where(
+                condicionCoincidenciaTelefonoDigitos(
+                  schema.clientes.telefonoWhatsapp,
+                  telefono,
+                ),
+              );
           } catch (error: unknown) {
             this.logger.error(
               `Error actualizando last interaction para ${telefono}: ${getErrorMessage(error)}`,

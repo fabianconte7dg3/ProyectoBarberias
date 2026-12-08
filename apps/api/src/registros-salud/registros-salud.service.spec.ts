@@ -406,7 +406,7 @@ describe('RegistrosSaludService', () => {
           { tipo: 'control', fecha: hoy, temperaturaC: 29.5 },
           { userId: EMPLEADO_ID, rol: 'recepcion' },
         ),
-      ).rejects.toThrow(BadRequestException);
+      ).rejects.toThrow('La temperatura debe estar entre 30 y 45 °C.');
     });
 
     it('deriva empleadoId siempre de la sesión al insertar', async () => {
@@ -470,6 +470,7 @@ describe('RegistrosSaludService', () => {
           registroId: 'r-rabia-nueva',
           pacienteId: 'pac-a',
           pacienteNombre: 'Firulais',
+          pacienteNumeroExpediente: 1,
           camposPersonalizados: { especie: 'Perro' },
           clienteNombre: 'Carlos',
           clienteTelefono: '+50760000001',
@@ -484,6 +485,7 @@ describe('RegistrosSaludService', () => {
           registroId: 'r-rabia-vieja',
           pacienteId: 'pac-a',
           pacienteNombre: 'Firulais',
+          pacienteNumeroExpediente: 1,
           camposPersonalizados: { especie: 'Perro' },
           clienteNombre: 'Carlos',
           clienteTelefono: '+50760000001',
@@ -499,6 +501,7 @@ describe('RegistrosSaludService', () => {
           registroId: 'r-sextuple',
           pacienteId: 'pac-a',
           pacienteNombre: 'Firulais',
+          pacienteNumeroExpediente: 1,
           camposPersonalizados: { especie: 'Perro' },
           clienteNombre: 'Carlos',
           clienteTelefono: '+50760000001',
@@ -514,6 +517,7 @@ describe('RegistrosSaludService', () => {
           registroId: 'r-drontal-cierre',
           pacienteId: 'pac-b',
           pacienteNombre: 'Mishi',
+          pacienteNumeroExpediente: 2,
           camposPersonalizados: { especie: 'Gato' },
           clienteNombre: 'Ana',
           clienteTelefono: '+50760000002',
@@ -528,6 +532,7 @@ describe('RegistrosSaludService', () => {
           registroId: 'r-drontal-previa',
           pacienteId: 'pac-b',
           pacienteNombre: 'Mishi',
+          pacienteNumeroExpediente: 2,
           camposPersonalizados: { especie: 'Gato' },
           clienteNombre: 'Ana',
           clienteTelefono: '+50760000002',
@@ -543,6 +548,7 @@ describe('RegistrosSaludService', () => {
           registroId: 'r-triple',
           pacienteId: 'pac-b',
           pacienteNombre: 'Mishi',
+          pacienteNumeroExpediente: 2,
           camposPersonalizados: { especie: 'Gato' },
           clienteNombre: 'Ana',
           clienteTelefono: '+50760000002',
@@ -567,12 +573,14 @@ describe('RegistrosSaludService', () => {
       expect(result[0]).toMatchObject({
         registroId: 'r-sextuple',
         pacienteNombre: 'Firulais',
+        pacienteNumeroExpediente: 1,
         proximaDosis: ayer,
         vencida: true,
       });
       expect(result[1]).toMatchObject({
         registroId: 'r-triple',
         pacienteNombre: 'Mishi',
+        pacienteNumeroExpediente: 2,
         proximaDosis: en20Dias,
         vencida: false,
       });
@@ -628,6 +636,7 @@ describe('RegistrosSaludService', () => {
             {
               id: PACIENTE_ID,
               nombre: 'Luna',
+              numeroExpediente: 7,
               camposPersonalizados: {
                 especie: 'Perro',
                 raza: 'Poodle',
@@ -684,6 +693,7 @@ describe('RegistrosSaludService', () => {
         negocio: { nombre: 'Vet Huellitas', telefono: '507-222-3333' },
         mascota: {
           nombre: 'Luna',
+          numeroExpediente: 7,
           especie: 'Perro',
           raza: 'Poodle',
           sexo: 'hembra',

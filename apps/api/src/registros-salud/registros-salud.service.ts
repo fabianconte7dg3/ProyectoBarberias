@@ -36,6 +36,7 @@ export interface ProximaDosisItem {
   registroId: string;
   pacienteId: string;
   pacienteNombre: string;
+  pacienteNumeroExpediente: number;
   especie: string | null;
   clienteNombre: string | null;
   clienteTelefono: string;
@@ -54,6 +55,7 @@ export interface CarnetPublicoResponse {
   };
   mascota: {
     nombre: string;
+    numeroExpediente: number;
     especie: string | null;
     raza: string | null;
     sexo: string | null;
@@ -304,6 +306,7 @@ export class RegistrosSaludService {
         registroId: schema.registrosSalud.id,
         pacienteId: schema.registrosSalud.pacienteId,
         pacienteNombre: schema.pacientes.nombre,
+        pacienteNumeroExpediente: schema.pacientes.numeroExpediente,
         camposPersonalizados: schema.pacientes.camposPersonalizados,
         clienteNombre: schema.clientes.nombreCompleto,
         clienteTelefono: schema.clientes.telefonoWhatsapp,
@@ -363,6 +366,7 @@ export class RegistrosSaludService {
         registroId: row.registroId,
         pacienteId: row.pacienteId,
         pacienteNombre: row.pacienteNombre,
+        pacienteNumeroExpediente: row.pacienteNumeroExpediente,
         especie: extraerCampoTexto(
           row.camposPersonalizados as Record<string, unknown>,
           'especie',
@@ -497,6 +501,7 @@ export class RegistrosSaludService {
         .select({
           id: schema.pacientes.id,
           nombre: schema.pacientes.nombre,
+          numeroExpediente: schema.pacientes.numeroExpediente,
           camposPersonalizados: schema.pacientes.camposPersonalizados,
           tieneFoto: sql<boolean>`EXISTS (SELECT 1 FROM pacientes_fotos pf
             WHERE pf.tenant_id = ${schema.pacientes.tenantId}
@@ -559,6 +564,7 @@ export class RegistrosSaludService {
         },
         mascota: {
           nombre: paciente.nombre,
+          numeroExpediente: paciente.numeroExpediente,
           especie: extraerCampoTexto(campos, 'especie'),
           raza: extraerCampoTexto(campos, 'raza'),
           sexo: extraerCampoTexto(campos, 'sexo'),
@@ -625,7 +631,7 @@ export class RegistrosSaludService {
         dto.temperaturaC > 45
       ) {
         throw new BadRequestException(
-          'La temperatura en °C debe estar entre 30 y 45.',
+          'La temperatura debe estar entre 30 y 45 °C.',
         );
       }
     }

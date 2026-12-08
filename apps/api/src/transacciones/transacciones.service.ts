@@ -175,6 +175,35 @@ export class TransaccionesService {
     }
   }
 
+  private validarCobroMixto(dto: CobrarCitaDto, totalFacturado: number) {
+    if (dto.metodoPago !== 'mixto') return;
+
+    const totalCobroCentavos =
+      Math.round(totalFacturado * 100) +
+      Math.round((dto.propinaEmpleado ?? 0) * 100);
+    const efectivoCentavos =
+      dto.montoEfectivoIngresado !== undefined &&
+      dto.montoEfectivoIngresado !== null
+        ? Math.round(dto.montoEfectivoIngresado * 100)
+        : 0;
+
+    if (efectivoCentavos <= 0 || efectivoCentavos >= totalCobroCentavos) {
+      throw new BadRequestException(
+        'En pago mixto, la parte en efectivo debe ser mayor a 0 y menor al total combinado (incluyendo propina).',
+      );
+    }
+  }
+
+  private calcularMontoYappy(
+    totalFacturado: number,
+    propinaEmpleado?: number,
+  ): number {
+    const centavos =
+      Math.round(totalFacturado * 100) +
+      Math.round((propinaEmpleado ?? 0) * 100);
+    return centavos / 100;
+  }
+
   async cobrarCita(
     citaId: string | null,
     dto: CobrarCitaDto,
@@ -369,6 +398,7 @@ export class TransaccionesService {
       (sum, l) => sum + l.subtotal,
       0,
     );
+    this.validarCobroMixto(dto, totalFacturado);
     const comisionEmpleadoTotal = lineasDetalle.reduce(
       (sum, l) => sum + l.comisionAplicada,
       0,
@@ -415,7 +445,7 @@ export class TransaccionesService {
       yappyData = await this.yappyService.initiatePayment(
         tenantId,
         yappyOrderId!,
-        totalFacturado,
+        this.calcularMontoYappy(totalFacturado, dto.propinaEmpleado),
       );
     }
 
@@ -606,6 +636,7 @@ export class TransaccionesService {
       (sum, l) => sum + l.subtotal,
       0,
     );
+    this.validarCobroMixto(dto, totalFacturado);
     const comisionEmpleadoTotal = lineasDetalle.reduce(
       (sum, l) => sum + l.comisionAplicada,
       0,
@@ -650,7 +681,7 @@ export class TransaccionesService {
       yappyData = await this.yappyService.initiatePayment(
         tenantId,
         yappyOrderId!,
-        totalFacturado,
+        this.calcularMontoYappy(totalFacturado, dto.propinaEmpleado),
       );
     }
 

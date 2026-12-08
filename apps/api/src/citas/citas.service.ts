@@ -232,17 +232,23 @@ export class CitasService {
     db: TenantDb,
     tenantId: string,
     pacienteId?: string,
+    clienteId?: string,
   ) {
     if (!pacienteId) return;
 
     const [paciente] = await db
-      .select({ id: pacientes.id })
+      .select({ id: pacientes.id, clienteId: pacientes.clienteId })
       .from(pacientes)
       .where(
         and(eq(pacientes.id, pacienteId), eq(pacientes.tenantId, tenantId)),
       );
     if (!paciente) {
       throw new NotFoundException('Paciente no encontrado.');
+    }
+    if (!clienteId || paciente.clienteId !== clienteId) {
+      throw new BadRequestException(
+        'El paciente seleccionado no pertenece al cliente de la cita.',
+      );
     }
   }
 
@@ -975,7 +981,12 @@ export class CitasService {
       );
     }
     if (!esPublica) {
-      await this.validarPacienteDelTenant(db, tenantId, data.pacienteId);
+      await this.validarPacienteDelTenant(
+        db,
+        tenantId,
+        data.pacienteId,
+        data.clienteId,
+      );
     }
 
     const duracionMinutos = await this.resolverDuracionMinutos(
@@ -1291,11 +1302,26 @@ export class CitasService {
       );
     }
 
-    const pacienteIdsUnicos = [
-      ...new Set(data.citas.map((c) => c.pacienteId).filter(Boolean)),
-    ];
-    for (const pacienteId of pacienteIdsUnicos) {
-      await this.validarPacienteDelTenant(db, tenantId, pacienteId);
+    if (!esPublica) {
+      const paresPacienteCliente = new Map<
+        string,
+        { pacienteId: string; clienteId?: string }
+      >();
+      for (const c of data.citas) {
+        if (!c.pacienteId) continue;
+        paresPacienteCliente.set(`${c.clienteId ?? ''}:${c.pacienteId}`, {
+          pacienteId: c.pacienteId,
+          clienteId: c.clienteId,
+        });
+      }
+      for (const par of paresPacienteCliente.values()) {
+        await this.validarPacienteDelTenant(
+          db,
+          tenantId,
+          par.pacienteId,
+          par.clienteId,
+        );
+      }
     }
 
     const configTenant = await this.resolverConfigTenant(db, tenantId);

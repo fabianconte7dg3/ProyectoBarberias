@@ -4,6 +4,7 @@ import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../database/schema';
 import { eq } from 'drizzle-orm';
+import { normalizarTelefonoParaWhatsapp } from '../common/validators/telefono-whatsapp.validator';
 
 @Injectable()
 export class WhatsappService {
@@ -49,7 +50,9 @@ export class WhatsappService {
 
       const url = `${config.evolutionServerUrl.replace(/\/$/, '')}/message/sendText/${config.evolutionInstanceName}`;
 
-      const cleanPhone = telefono.replace(/[^0-9]/g, '');
+      const cleanPhone =
+        normalizarTelefonoParaWhatsapp(telefono) ??
+        telefono.replace(/[^0-9]/g, '');
 
       this.logger.log(
         `Enviando mensaje a ${cleanPhone} vía Evolution API (${config.evolutionInstanceName})...`,

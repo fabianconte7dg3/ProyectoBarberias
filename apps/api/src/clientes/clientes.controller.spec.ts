@@ -3,6 +3,7 @@ import { NotFoundException } from '@nestjs/common';
 import { ClientesController } from './clientes.controller';
 import { ClientesService } from './clientes.service';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
+import { ROLES_KEY } from '../common/decorators/roles.decorator';
 
 describe('ClientesController', () => {
   let controller: ClientesController;
@@ -106,5 +107,20 @@ describe('ClientesController', () => {
 
     expect(result).toEqual({ id: CLIENTE_COMPLETO.id });
     expect(Object.keys(result)).toEqual(['id']);
+  });
+
+  it('permite POST /clientes a empleado (walk-in) pero restringe PATCH /clientes/:id a admin y recepcion', () => {
+    const getMethod = (name: keyof ClientesController) =>
+      Object.getOwnPropertyDescriptor(ClientesController.prototype, name)
+        ?.value as object;
+
+    const postRoles = Reflect.getMetadata(ROLES_KEY, getMethod('create'));
+    const patchRoles = Reflect.getMetadata(ROLES_KEY, getMethod('update'));
+
+    expect(postRoles).toEqual(
+      expect.arrayContaining(['admin', 'recepcion', 'empleado']),
+    );
+    expect(patchRoles).toEqual(['admin', 'recepcion']);
+    expect(patchRoles).not.toContain('empleado');
   });
 });

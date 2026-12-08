@@ -597,6 +597,56 @@ describe('CitasService - cancelarPorCliente', () => {
       expect(tenantDb.insert).not.toHaveBeenCalled();
     });
 
+    it('crearCita rechaza con 400 si pacienteId pertenece a otro cliente o falta clienteId', async () => {
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: CLIENTE_ID, bloqueado: false }]),
+        )
+        .mockReturnValueOnce(
+          makeSelectChain([
+            {
+              id: PACIENTE_ID,
+              clienteId: '99999999-9999-4999-8999-999999999999',
+            },
+          ]),
+        );
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            pacienteId: PACIENTE_ID,
+            inicioEstimado: inicioFuturo.toISOString(),
+            origen: 'manual_admin',
+          },
+          'idem-ct-pac-otro-cli',
+          false,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      tenantDb.select.mockReturnValueOnce(
+        makeSelectChain([{ id: PACIENTE_ID, clienteId: CLIENTE_ID }]),
+      );
+
+      await expect(
+        service.crearCita(
+          {
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            pacienteId: PACIENTE_ID,
+            inicioEstimado: inicioFuturo.toISOString(),
+            origen: 'manual_admin',
+          },
+          'idem-ct-pac-sin-cli',
+          false,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(tenantDb.insert).not.toHaveBeenCalled();
+    });
+
     it('crearCitasGrupales rechaza con 404 si clienteId, pacienteId o empleadoId son de otro negocio', async () => {
       tenantDb.select.mockReturnValueOnce(makeSelectChain([]));
       await expect(
@@ -616,6 +666,52 @@ describe('CitasService - cancelarPorCliente', () => {
           false,
         ),
       ).rejects.toThrow(NotFoundException);
+
+      expect(tenantDb.insert).not.toHaveBeenCalled();
+    });
+
+    it('crearCitasGrupales rechaza con 400 si algún pacienteId del grupo no pertenece al cliente de esa cita', async () => {
+      const OTRO_CLIENTE_ID = '99999999-9999-4999-8999-999999999999';
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: CLIENTE_ID, bloqueado: false }]),
+        )
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: OTRO_CLIENTE_ID, bloqueado: false }]),
+        )
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: PACIENTE_ID, clienteId: CLIENTE_ID }]),
+        )
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: PACIENTE_ID, clienteId: CLIENTE_ID }]),
+        );
+
+      await expect(
+        service.crearCitasGrupales(
+          {
+            citas: [
+              {
+                clienteId: CLIENTE_ID,
+                empleadoId: EMPLEADO_A,
+                servicioId: SERVICIO_ID,
+                pacienteId: PACIENTE_ID,
+                inicioEstimado: inicioFuturo.toISOString(),
+                origen: 'manual_admin',
+              },
+              {
+                clienteId: OTRO_CLIENTE_ID,
+                empleadoId: EMPLEADO_B,
+                servicioId: SERVICIO_ID,
+                pacienteId: PACIENTE_ID,
+                inicioEstimado: inicioFuturo.toISOString(),
+                origen: 'manual_admin',
+              },
+            ],
+          },
+          'idem-grp-pac-ajeno',
+          false,
+        ),
+      ).rejects.toThrow(BadRequestException);
 
       expect(tenantDb.insert).not.toHaveBeenCalled();
     });

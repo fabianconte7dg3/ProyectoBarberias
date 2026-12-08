@@ -46,35 +46,51 @@ describe('CajaService', () => {
   });
 
   describe('getBalanceDelDia', () => {
-    it('suma el total de las transacciones en efectivo y solo la parte en efectivo de las mixtas', async () => {
+    it('suma totalFacturado + propinaEmpleado en efectivo y solo montoEfectivoIngresado en mixto, devolviendo desglose exacto', async () => {
       db.query.transacciones.findMany.mockResolvedValue([
         {
           metodoPago: 'efectivo',
-          totalFacturado: '20.00',
+          totalFacturado: '20.10',
+          propinaEmpleado: '3.20',
+          montoEfectivoIngresado: null,
+        },
+        {
+          metodoPago: 'efectivo',
+          totalFacturado: '0.20',
+          propinaEmpleado: '0.10',
           montoEfectivoIngresado: null,
         },
         {
           metodoPago: 'mixto',
           totalFacturado: '50.00',
+          propinaEmpleado: '5.00',
           montoEfectivoIngresado: '15.00',
         },
         {
           metodoPago: 'mixto',
           totalFacturado: '30.00',
+          propinaEmpleado: '0.00',
           montoEfectivoIngresado: null,
         },
       ]);
 
       const result = await service.getBalanceDelDia();
 
-      expect(result.efectivoEsperado).toBe(35); // 20 + 15 + 0
-      expect(result.cantidadTransaccionesEfectivo).toBe(3);
+      // Ventas: 20.10 + 0.20 + 15.00 + 0 = 35.30 (exacto sin error binario)
+      // Propinas efectivo: 3.20 + 0.10 = 3.30 (mixto no suma propina)
+      // Total esperado: 35.30 + 3.30 = 38.60
+      expect(result.ventasEfectivo).toBe(35.3);
+      expect(result.propinasEfectivo).toBe(3.3);
+      expect(result.efectivoEsperado).toBe(38.6);
+      expect(result.cantidadTransaccionesEfectivo).toBe(4);
     });
 
-    it('devuelve 0 cuando no hay transacciones del día', async () => {
+    it('devuelve 0 en esperado, ventas y propinas cuando no hay transacciones del día', async () => {
       db.query.transacciones.findMany.mockResolvedValue([]);
       const result = await service.getBalanceDelDia();
       expect(result.efectivoEsperado).toBe(0);
+      expect(result.ventasEfectivo).toBe(0);
+      expect(result.propinasEfectivo).toBe(0);
     });
 
     it('usa el inicio del día de Panamá (UTC-5) aun pasada la medianoche UTC', async () => {
@@ -97,7 +113,8 @@ describe('CajaService', () => {
       db.query.transacciones.findMany.mockResolvedValue([
         {
           metodoPago: 'efectivo',
-          totalFacturado: '100.00',
+          totalFacturado: '95.00',
+          propinaEmpleado: '5.00',
           montoEfectivoIngresado: null,
         },
       ]);

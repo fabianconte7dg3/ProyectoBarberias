@@ -247,7 +247,10 @@ describe('Cálculo de comisiones en TransaccionesService', () => {
       grupoReservaId: grupoId,
     });
     await runInTenantScope(appDb, tenant.id, () =>
-      transaccionesService.cobrarGrupo(grupoId, { metodoPago: 'mixto' }),
+      transaccionesService.cobrarGrupo(grupoId, {
+        metodoPago: 'mixto',
+        montoEfectivoIngresado: 15,
+      }),
     );
 
     const [clienteActualizado] = await runInTenantScope(

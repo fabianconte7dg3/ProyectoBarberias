@@ -8,6 +8,10 @@ import {
   rangoFechasReportePanama,
 } from '../common/utils/panama-time.util';
 import { getErrorMessage } from '../common/utils/pg-error.util';
+import {
+  condicionCoincidenciaTelefonoDigitos,
+  normalizarTelefonoE164,
+} from '../common/validators/telefono-whatsapp.validator';
 
 export interface ReporteImportacion {
   totalFilas: number;
@@ -70,8 +74,10 @@ export class DatosService {
         continue;
       }
 
-      // Normalizar Teléfono
-      const telefonoWhatsapp = telefonoRaw.replace(/[^0-9+]/g, '');
+      // Normalizar Teléfono (E.164 si es válido, fallback dígitos para legacy)
+      const telefonoWhatsapp =
+        normalizarTelefonoE164(telefonoRaw) ??
+        telefonoRaw.replace(/[^0-9+]/g, '');
 
       // Parsear Opt-In Marketing
       const aceptaMarketing =
@@ -80,11 +86,14 @@ export class DatosService {
         aceptaMktRaw === '1';
 
       try {
-        // Buscar si ya existe por (tenantId, telefonoWhatsapp)
+        // Buscar si ya existe por (tenantId, dígitos equivalentes)
         const [clienteExistente] = await db.query.clientes.findMany({
           where: and(
             eq(clientes.tenantId, tenantId),
-            eq(clientes.telefonoWhatsapp, telefonoWhatsapp),
+            condicionCoincidenciaTelefonoDigitos(
+              clientes.telefonoWhatsapp,
+              telefonoWhatsapp,
+            ),
           ),
         });
 

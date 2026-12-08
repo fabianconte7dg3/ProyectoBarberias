@@ -58,8 +58,8 @@ export class CreateRegistroSaludDto {
 
   @IsOptional()
   @IsNumber()
-  @Min(30)
-  @Max(45)
+  @Min(30, { message: 'La temperatura debe estar entre 30 y 45 °C.' })
+  @Max(45, { message: 'La temperatura debe estar entre 30 y 45 °C.' })
   temperaturaC?: number;
 
   @IsOptional()

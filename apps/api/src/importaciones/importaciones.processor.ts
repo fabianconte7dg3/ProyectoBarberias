@@ -16,6 +16,10 @@ import {
 } from './dto/import-filas.dto';
 import { parseFechaHoraPanama } from '../common/utils/panama-time.util';
 import { getErrorMessage } from '../common/utils/pg-error.util';
+import {
+  condicionCoincidenciaTelefonoDigitos,
+  normalizarTelefonoE164,
+} from '../common/validators/telefono-whatsapp.validator';
 
 interface JobPayload {
   trabajoId: string;
@@ -79,12 +83,18 @@ export class ImportacionesProcessor extends WorkerHost {
               continue;
             }
 
-            // Regla de Merge de Clientes: Buscar por telefonoWhatsapp
+            // Regla de Merge de Clientes: Buscar por dígitos equivalentes
+            const telefonoNormalizado =
+              normalizarTelefonoE164(dto.telefonoWhatsapp) ??
+              dto.telefonoWhatsapp;
             const [clienteExistente] = await tx
               .select()
               .from(schema.clientes)
               .where(
-                eq(schema.clientes.telefonoWhatsapp, dto.telefonoWhatsapp),
+                condicionCoincidenciaTelefonoDigitos(
+                  schema.clientes.telefonoWhatsapp,
+                  telefonoNormalizado,
+                ),
               );
 
             if (clienteExistente) {
@@ -106,7 +116,7 @@ export class ImportacionesProcessor extends WorkerHost {
               // Crear cliente nuevo con aceptaMarketing = false (NUNCA masivo por CSV)
               await tx.insert(schema.clientes).values({
                 tenantId,
-                telefonoWhatsapp: dto.telefonoWhatsapp,
+                telefonoWhatsapp: telefonoNormalizado,
                 nombreCompleto: dto.nombreCompleto,
                 emailFacturacion: dto.email || null,
                 notasPreferencia: dto.notasPreferencia || null,
@@ -232,7 +242,10 @@ export class ImportacionesProcessor extends WorkerHost {
               .select()
               .from(schema.clientes)
               .where(
-                eq(schema.clientes.telefonoWhatsapp, dto.telefonoWhatsapp),
+                condicionCoincidenciaTelefonoDigitos(
+                  schema.clientes.telefonoWhatsapp,
+                  dto.telefonoWhatsapp,
+                ),
               );
 
             if (!clienteExistente) {

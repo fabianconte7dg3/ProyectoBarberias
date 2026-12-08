@@ -14,6 +14,7 @@ import { InviteStaffDto } from './dto/invite-staff.dto';
 import { ActivateStaffDto } from './dto/activate-staff.dto';
 import { TenantContext } from '../database/tenant/tenant-context';
 import { AuditService } from '../audit/audit.service';
+import { tieneHorarioActivoEfectivo } from '../horarios/horario-efectivo.util';
 
 const USUARIO_PUBLIC_COLUMNS = {
   id: true,
@@ -511,10 +512,46 @@ export class UsuariosService {
 
   async findAll() {
     const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
     // El RLS a nivel de base de datos filtrará automáticamente solo los usuarios del tenant actual!
-    return await db.query.usuarios.findMany({
+    const lista = await db.query.usuarios.findMany({
       columns: USUARIO_PUBLIC_COLUMNS,
     });
+    if (lista.length === 0) return [];
+
+    const [horariosEmpleados, horariosLocal] = await Promise.all([
+      db
+        .select({
+          empleadoId: schema.horarios.empleadoId,
+          activo: schema.horarios.activo,
+        })
+        .from(schema.horarios)
+        .where(eq(schema.horarios.tenantId, tenantId)),
+      db
+        .select({
+          activo: schema.horariosLocal.activo,
+        })
+        .from(schema.horariosLocal)
+        .where(eq(schema.horariosLocal.tenantId, tenantId)),
+    ]);
+
+    const horariosPorEmpleado = new Map<string, Array<{ activo: boolean }>>();
+    for (const fila of horariosEmpleados) {
+      const grupo = horariosPorEmpleado.get(fila.empleadoId);
+      if (grupo) {
+        grupo.push({ activo: fila.activo });
+      } else {
+        horariosPorEmpleado.set(fila.empleadoId, [{ activo: fila.activo }]);
+      }
+    }
+
+    return lista.map((u) => ({
+      ...u,
+      tieneHorarioEfectivo: tieneHorarioActivoEfectivo(
+        horariosPorEmpleado.get(u.id) ?? [],
+        horariosLocal,
+      ),
+    }));
   }
 
   async findOne(id: string) {

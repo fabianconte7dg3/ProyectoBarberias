@@ -20,6 +20,7 @@ import { ROLES_KEY } from '../common/decorators/roles.decorator';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import { TenantContext } from '../database/tenant/tenant-context';
 import * as tenantUtils from '../database/tenant/tenant.utils';
+import { AuditService } from '../audit/audit.service';
 
 describe('HorariosService - aislamiento multi-tenant', () => {
   let service: HorariosService;
@@ -32,11 +33,12 @@ describe('HorariosService - aislamiento multi-tenant', () => {
       horarios: { findMany: jest.Mock };
       horariosLocal: { findMany: jest.Mock };
       citas: { findMany: jest.Mock };
-      bloqueosTemporales: { findMany: jest.Mock };
+      bloqueosTemporales: { findMany: jest.Mock; findFirst: jest.Mock };
     };
   };
   let poolDb: { execute: jest.Mock };
   let eventEmitter: { emit: jest.Mock };
+  let auditService: { logAction: jest.Mock };
 
   const TENANT_ID = '11111111-1111-4111-8111-111111111111';
   const EMPLEADO_OTRO_TENANT = '22222222-2222-4222-8222-222222222222';
@@ -57,11 +59,15 @@ describe('HorariosService - aislamiento multi-tenant', () => {
         horarios: { findMany: jest.fn().mockResolvedValue([]) },
         horariosLocal: { findMany: jest.fn().mockResolvedValue([]) },
         citas: { findMany: jest.fn().mockResolvedValue([]) },
-        bloqueosTemporales: { findMany: jest.fn().mockResolvedValue([]) },
+        bloqueosTemporales: {
+          findMany: jest.fn().mockResolvedValue([]),
+          findFirst: jest.fn().mockResolvedValue(undefined),
+        },
       },
     };
     poolDb = { execute: jest.fn() };
     eventEmitter = { emit: jest.fn() };
+    auditService = { logAction: jest.fn().mockResolvedValue(undefined) };
 
     jest.spyOn(TenantContext, 'getDb').mockReturnValue(tenantDb as any);
     jest.spyOn(TenantContext, 'getTenantId').mockReturnValue(TENANT_ID);
@@ -71,6 +77,7 @@ describe('HorariosService - aislamiento multi-tenant', () => {
         HorariosService,
         { provide: DRIZZLE_POOL_DB, useValue: poolDb },
         { provide: EventEmitter2, useValue: eventEmitter },
+        { provide: AuditService, useValue: auditService },
       ],
     }).compile();
 
@@ -320,6 +327,108 @@ describe('HorariosService - aislamiento multi-tenant', () => {
 
     expect(eventEmitter.emit).toHaveBeenCalledTimes(MAX_DIAS_EMISION_BLOQUEO);
     expect(eventEmitter.emit.mock.calls[0][1].fecha).toBe('2026-12-01');
+  });
+
+  describe('deleteBloqueo', () => {
+    const BLOQUEO_ID = '33333333-3333-4333-8333-333333333333';
+
+    it('HorariosController.deleteBloqueo está restringido exclusivamente a admin', () => {
+      const method = Object.getOwnPropertyDescriptor(
+        HorariosController.prototype,
+        'deleteBloqueo',
+      )?.value as object;
+      const roles = Reflect.getMetadata(ROLES_KEY, method);
+      expect(roles).toEqual(['admin']);
+    });
+
+    it('rechaza con 404 si el bloqueo no existe o pertenece a otro negocio', async () => {
+      tenantDb.query.bloqueosTemporales.findFirst.mockResolvedValueOnce(
+        undefined,
+      );
+
+      await expect(
+        service.deleteBloqueo(BLOQUEO_ID, 'admin-1', '127.0.0.1', 'jest'),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(tenantDb.delete).not.toHaveBeenCalled();
+      expect(auditService.logAction).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('rechaza con 400 si el bloqueo es de tipo lock_reserva', async () => {
+      tenantDb.query.bloqueosTemporales.findFirst.mockResolvedValueOnce({
+        id: BLOQUEO_ID,
+        tenantId: TENANT_ID,
+        empleadoId: EMPLEADO_OTRO_TENANT,
+        tipo: 'lock_reserva',
+        inicio: new Date('2026-12-10T14:00:00Z'),
+        fin: new Date('2026-12-10T15:00:00Z'),
+      });
+
+      await expect(
+        service.deleteBloqueo(BLOQUEO_ID, 'admin-1', '127.0.0.1', 'jest'),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(tenantDb.delete).not.toHaveBeenCalled();
+      expect(auditService.logAction).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
+    });
+
+    it('elimina el bloqueo administrativo, registra auditoría y emite AGENDA_ACTUALIZADA en el rango', async () => {
+      const inicio = new Date('2026-12-10T09:00:00-05:00');
+      const fin = new Date('2026-12-11T18:00:00-05:00');
+      const bloqueo = {
+        id: BLOQUEO_ID,
+        tenantId: TENANT_ID,
+        empleadoId: EMPLEADO_OTRO_TENANT,
+        tipo: 'vacaciones',
+        inicio,
+        fin,
+        notas: 'Viaje',
+      };
+
+      tenantDb.query.bloqueosTemporales.findFirst.mockResolvedValueOnce(
+        bloqueo,
+      );
+      tenantDb.delete.mockReturnValueOnce({
+        where: jest.fn().mockReturnValue({
+          returning: jest.fn().mockResolvedValue([bloqueo]),
+        }),
+      });
+
+      const res = await service.deleteBloqueo(
+        BLOQUEO_ID,
+        'admin-1',
+        '10.0.0.1',
+        'jest-agent',
+      );
+
+      expect(res).toEqual({ success: true, id: BLOQUEO_ID });
+      expect(auditService.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tenantId: TENANT_ID,
+          usuarioId: 'admin-1',
+          tablaAfectada: 'bloqueos_temporales',
+          registroId: BLOQUEO_ID,
+          accion: 'eliminar_bloqueo',
+          ipOrigen: '10.0.0.1',
+          userAgent: 'jest-agent',
+        }),
+      );
+      expect(eventEmitter.emit).toHaveBeenCalledTimes(2);
+      expect(eventEmitter.emit.mock.calls.map((c) => c[1])).toEqual([
+        {
+          tenantId: TENANT_ID,
+          empleadoId: EMPLEADO_OTRO_TENANT,
+          fecha: '2026-12-10',
+        },
+        {
+          tenantId: TENANT_ID,
+          empleadoId: EMPLEADO_OTRO_TENANT,
+          fecha: '2026-12-11',
+        },
+      ]);
+    });
   });
 
   describe('regla centralizada y herencia de horario del local', () => {

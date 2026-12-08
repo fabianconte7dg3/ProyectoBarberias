@@ -16,6 +16,7 @@ import {
   validarIndustriaVeterinaria,
   type RegistroSaludItem,
 } from '../registros-salud/carnet-salud.utils';
+import { ilikeSinTildes } from '../common/utils/busqueda-texto.util';
 import { CreatePacienteDto } from './dto/create-paciente.dto';
 import { UpdatePacienteDto } from './dto/update-paciente.dto';
 import { BuscarPacientesDto } from './dto/buscar-pacientes.dto';
@@ -23,12 +24,31 @@ import { UpdateFichaPacienteDto } from './dto/update-ficha-paciente.dto';
 import { sanearJpeg } from './foto-jpeg.util';
 
 const FECHA_NACIMIENTO_MINIMA = '1900-01-01';
+const MAX_INT4 = 2_147_483_647;
+
+/**
+ * Interpreta una búsqueda de expediente en formatos como «EXP-0007», «exp7» o «7».
+ * Devuelve `null` si no es un entero positivo válido de 32 bits (ej. teléfonos largos).
+ */
+export function parsearNumeroExpedienteBusqueda(q: string): number | null {
+  const limpio = q.trim();
+  const match = /^(?:exp[\s-]*)?0*(\d+)$/i.exec(limpio);
+  if (!match) return null;
+  const digits = match[1];
+  if (digits.length > 10) return null;
+  const num = Number(digits);
+  if (!Number.isSafeInteger(num) || num < 1 || num > MAX_INT4) {
+    return null;
+  }
+  return num;
+}
 
 const PACIENTE_PUBLIC_COLUMNS = {
   id: true,
   tenantId: true,
   clienteId: true,
   nombre: true,
+  numeroExpediente: true,
   camposPersonalizados: true,
   activo: true,
   createdAt: true,
@@ -39,6 +59,7 @@ const PACIENTE_RETURNING_COLUMNS = {
   tenantId: schema.pacientes.tenantId,
   clienteId: schema.pacientes.clienteId,
   nombre: schema.pacientes.nombre,
+  numeroExpediente: schema.pacientes.numeroExpediente,
   camposPersonalizados: schema.pacientes.camposPersonalizados,
   activo: schema.pacientes.activo,
   createdAt: schema.pacientes.createdAt,
@@ -57,6 +78,7 @@ function omitCarnetToken<T extends Record<string, unknown>>(
 export interface PacienteBusquedaItem {
   id: string;
   nombre: string;
+  numeroExpediente: number;
   especie: string | null;
   raza: string | null;
   clienteId: string;
@@ -70,6 +92,7 @@ export interface PacienteFichaResponse {
   paciente: {
     id: string;
     nombre: string;
+    numeroExpediente: number;
     activo: boolean;
     tieneEnlaceCarnet: boolean;
     tieneFoto: boolean;
@@ -219,11 +242,26 @@ export class PacientesService {
     if (qTrimmed.length > 0) {
       const escapado = qTrimmed.replace(/[\\%_]/g, (ch) => `\\${ch}`);
       const patron = `%${escapado}%`;
-      const filtroTexto = or(
-        sql`${schema.pacientes.nombre} ILIKE ${patron} ESCAPE '\\'`,
-        sql`${schema.clientes.nombreCompleto} ILIKE ${patron} ESCAPE '\\'`,
+      const expedienteBuscado = parsearNumeroExpedienteBusqueda(qTrimmed);
+      const condicionesBusqueda = [
+        ilikeSinTildes(schema.pacientes.nombre, qTrimmed),
+        ilikeSinTildes(schema.clientes.nombreCompleto, qTrimmed),
         sql`${schema.clientes.telefonoWhatsapp} ILIKE ${patron} ESCAPE '\\'`,
-      );
+        sql`${schema.pacientes.camposPersonalizados}->>'microchip' ILIKE ${patron} ESCAPE '\\'`,
+      ];
+      // Un teléfono escrito con guiones, espacios o +507 se compara solo por dígitos.
+      const digitos = qTrimmed.replace(/\D/g, '');
+      if (/^\+?[\d\s().-]+$/.test(qTrimmed) && digitos.length >= 4) {
+        condicionesBusqueda.push(
+          sql`regexp_replace(${schema.clientes.telefonoWhatsapp}, '[^0-9]', '', 'g') LIKE ${`%${digitos}%`}`,
+        );
+      }
+      if (expedienteBuscado !== null) {
+        condicionesBusqueda.push(
+          eq(schema.pacientes.numeroExpediente, expedienteBuscado),
+        );
+      }
+      const filtroTexto = or(...condicionesBusqueda);
       if (filtroTexto) {
         condiciones.push(filtroTexto);
       }
@@ -268,6 +306,7 @@ export class PacientesService {
       .select({
         id: schema.pacientes.id,
         nombre: schema.pacientes.nombre,
+        numeroExpediente: schema.pacientes.numeroExpediente,
         camposPersonalizados: schema.pacientes.camposPersonalizados,
         clienteId: schema.clientes.id,
         clienteNombre: schema.clientes.nombreCompleto,
@@ -298,6 +337,7 @@ export class PacientesService {
       return {
         id: row.id,
         nombre: row.nombre,
+        numeroExpediente: row.numeroExpediente,
         especie: extraerCampoTexto(campos, 'especie'),
         raza: extraerCampoTexto(campos, 'raza'),
         clienteId: row.clienteId,
@@ -408,6 +448,7 @@ export class PacientesService {
       .select({
         id: schema.pacientes.id,
         nombre: schema.pacientes.nombre,
+        numeroExpediente: schema.pacientes.numeroExpediente,
         activo: schema.pacientes.activo,
         camposPersonalizados: schema.pacientes.camposPersonalizados,
         carnetToken: schema.pacientes.carnetToken,
@@ -469,6 +510,7 @@ export class PacientesService {
       paciente: {
         id: row.id,
         nombre: row.nombre,
+        numeroExpediente: row.numeroExpediente,
         activo: row.activo,
         tieneEnlaceCarnet: Boolean(row.carnetToken),
         tieneFoto: Boolean(row.tieneFoto),

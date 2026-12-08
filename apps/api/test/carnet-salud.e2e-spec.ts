@@ -100,7 +100,12 @@ describe('Carnet de Salud (e2e)', () => {
         const [paciente] = await tx
           .select({ id: schema.pacientes.id })
           .from(schema.pacientes)
-          .where(eq(schema.pacientes.tenantId, t.id))
+          .where(
+            and(
+              eq(schema.pacientes.tenantId, t.id),
+              eq(schema.pacientes.activo, true),
+            ),
+          )
           .limit(1);
         return {
           industria: barberia?.industria,
@@ -201,12 +206,38 @@ describe('Carnet de Salud (e2e)', () => {
           .send({ nombre: null })
           .expect(400);
 
-        // GET /pacientes/:id no expone carnetToken
+        // GET /pacientes/:id no expone carnetToken e incluye numeroExpediente
         const resPaciente = await request(app.getHttpServer())
           .get(`/pacientes/${vet.pacienteId}`)
           .set('Cookie', [`jwt=${tokenVet}`])
           .expect(200);
         expect(resPaciente.body).not.toHaveProperty('carnetToken');
+        expect(typeof resPaciente.body.numeroExpediente).toBe('number');
+        expect(resPaciente.body.numeroExpediente).toBeGreaterThanOrEqual(1);
+
+        // GET /pacientes/:id/ficha incluye numeroExpediente y búsqueda por EXP-XXXX funciona
+        const resFicha = await request(app.getHttpServer())
+          .get(`/pacientes/${vet.pacienteId}/ficha`)
+          .set('Cookie', [`jwt=${tokenVet}`])
+          .expect(200);
+        expect(resFicha.body?.paciente?.numeroExpediente).toBe(
+          resPaciente.body.numeroExpediente,
+        );
+
+        if (resPaciente.body.activo) {
+          const expFormatted = `EXP-${String(resPaciente.body.numeroExpediente).padStart(4, '0')}`;
+          const resBuscarExp = await request(app.getHttpServer())
+            .get(`/pacientes/buscar?q=${expFormatted}`)
+            .set('Cookie', [`jwt=${tokenVet}`])
+            .expect(200);
+          expect(
+            resBuscarExp.body.items.some(
+              (item: { id: string; numeroExpediente: number }) =>
+                item.id === vet.pacienteId &&
+                item.numeroExpediente === resPaciente.body.numeroExpediente,
+            ),
+          ).toBe(true);
+        }
       }
 
       // Carácter NUL en query q se mapea a 400 (no 500)

@@ -5,10 +5,16 @@ import {
 } from '@nestjs/common';
 import { TenantContext } from '../database/tenant/tenant-context';
 import * as schema from '../database/schema';
-import { eq, and, or, ilike, desc } from 'drizzle-orm';
+import { eq, and, or, desc, ne, sql } from 'drizzle-orm';
 import { CreateClienteDto } from './dto/create-cliente.dto';
 import { UpdateClienteDto } from './dto/update-cliente.dto';
 import { getPgErrorCode } from '../common/utils/pg-error.util';
+import { ilikeSinTildes } from '../common/utils/busqueda-texto.util';
+import {
+  condicionCoincidenciaTelefonoDigitos,
+  condicionesBusquedaTelefonoDigitos,
+  normalizarTelefonoE164,
+} from '../common/validators/telefono-whatsapp.validator';
 
 const CITA_HISTORIAL_COLUMNS = {
   id: true,
@@ -34,9 +40,21 @@ const CITA_HISTORIAL_COLUMNS = {
 
 @Injectable()
 export class ClientesService {
-  async create(dto: CreateClienteDto) {
+  async create(dto: CreateClienteDto, opciones?: { omitirPrecheck?: boolean }) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
+    const telefonoNormalizado =
+      normalizarTelefonoE164(dto.telefonoWhatsapp) ??
+      dto.telefonoWhatsapp.trim();
+
+    if (!opciones?.omitirPrecheck) {
+      const existente = await this.findIdByTelefonoExacto(telefonoNormalizado);
+      if (existente) {
+        throw new ConflictException(
+          `Ya existe un cliente con el teléfono ${telefonoNormalizado}.`,
+        );
+      }
+    }
 
     try {
       // SAVEPOINT (nested transaction): si el insert falla por teléfono duplicado,
@@ -48,7 +66,7 @@ export class ClientesService {
           .insert(schema.clientes)
           .values({
             tenantId,
-            telefonoWhatsapp: dto.telefonoWhatsapp,
+            telefonoWhatsapp: telefonoNormalizado,
             nombreCompleto: dto.nombreCompleto,
             notasPreferencia: dto.notasPreferencia,
           })
@@ -59,7 +77,7 @@ export class ClientesService {
     } catch (error: unknown) {
       if (getPgErrorCode(error) === '23505') {
         throw new ConflictException(
-          `Ya existe un cliente con el teléfono ${dto.telefonoWhatsapp}.`,
+          `Ya existe un cliente con el teléfono ${telefonoNormalizado}.`,
         );
       }
       throw error;
@@ -68,28 +86,40 @@ export class ClientesService {
 
   async findIdByTelefonoExacto(
     telefonoWhatsapp: string,
+    excludeId?: string,
   ): Promise<{ id: string } | undefined> {
     const db = TenantContext.getDb();
+    const condicionTelefono = condicionCoincidenciaTelefonoDigitos(
+      schema.clientes.telefonoWhatsapp,
+      telefonoWhatsapp,
+    );
     return await db.query.clientes.findFirst({
-      where: eq(schema.clientes.telefonoWhatsapp, telefonoWhatsapp),
+      where: excludeId
+        ? and(condicionTelefono, ne(schema.clientes.id, excludeId))
+        : condicionTelefono,
       columns: { id: true },
     });
   }
 
   async findOrCreatePublico(dto: CreateClienteDto): Promise<{ id: string }> {
-    const existente = await this.findIdByTelefonoExacto(dto.telefonoWhatsapp);
+    const telefonoNormalizado =
+      normalizarTelefonoE164(dto.telefonoWhatsapp) ??
+      dto.telefonoWhatsapp.trim();
+    const existente = await this.findIdByTelefonoExacto(telefonoNormalizado);
     if (existente) {
       return { id: existente.id };
     }
 
     try {
-      const nuevo = await this.create(dto);
+      const nuevo = await this.create(
+        { ...dto, telefonoWhatsapp: telefonoNormalizado },
+        { omitirPrecheck: true },
+      );
       return { id: nuevo.id };
     } catch (error: unknown) {
       if (error instanceof ConflictException) {
-        const concurrente = await this.findIdByTelefonoExacto(
-          dto.telefonoWhatsapp,
-        );
+        const concurrente =
+          await this.findIdByTelefonoExacto(telefonoNormalizado);
         if (concurrente) {
           return { id: concurrente.id };
         }
@@ -100,12 +130,21 @@ export class ClientesService {
 
   async findAll(q?: string) {
     const db = TenantContext.getDb();
+    const qTrimmed = q?.trim() ?? '';
 
-    if (q) {
+    if (qTrimmed.length > 0) {
+      const escapado = qTrimmed.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+      const patronTelefono = `%${escapado}%`;
+      const condicionesTelefono = condicionesBusquedaTelefonoDigitos(
+        schema.clientes.telefonoWhatsapp,
+        qTrimmed,
+      );
       return await db.query.clientes.findMany({
         where: or(
-          ilike(schema.clientes.nombreCompleto, `%${q}%`),
-          ilike(schema.clientes.telefonoWhatsapp, `%${q}%`),
+          ilikeSinTildes(schema.clientes.nombreCompleto, qTrimmed),
+          ilikeSinTildes(schema.clientes.emailFacturacion, qTrimmed),
+          sql`${schema.clientes.telefonoWhatsapp} ILIKE ${patronTelefono} ESCAPE '\\'`,
+          ...condicionesTelefono,
         ),
         orderBy: [desc(schema.clientes.createdAt)],
       });
@@ -201,29 +240,66 @@ export class ClientesService {
       }
     }
 
-    const [clienteActualizado] = await db
-      .update(schema.clientes)
-      .set({
-        ...(dto.nombreCompleto !== undefined && {
-          nombreCompleto: dto.nombreCompleto,
-        }),
-        ...(dto.emailFacturacion !== undefined && {
-          emailFacturacion: dto.emailFacturacion,
-        }),
-        ...(dto.notasPreferencia !== undefined && {
-          notasPreferencia: dto.notasPreferencia,
-        }),
-        ...(dto.empleadoFrecuenteId !== undefined && {
-          empleadoFrecuenteId: dto.empleadoFrecuenteId,
-        }),
-        ...(dto.bloqueado !== undefined && { bloqueado: dto.bloqueado }),
-        ...(dto.aceptaMarketing !== undefined && {
-          aceptaMarketing: dto.aceptaMarketing,
-        }),
-      })
-      .where(eq(schema.clientes.id, id))
-      .returning();
+    const telefonoLimpio =
+      dto.telefonoWhatsapp !== undefined
+        ? (normalizarTelefonoE164(dto.telefonoWhatsapp) ??
+          dto.telefonoWhatsapp.trim())
+        : undefined;
 
-    return clienteActualizado;
+    if (telefonoLimpio !== undefined) {
+      const duplicado = await this.findIdByTelefonoExacto(telefonoLimpio, id);
+      if (duplicado && duplicado.id !== id) {
+        throw new ConflictException(
+          `Ya existe un cliente con el teléfono ${telefonoLimpio}.`,
+        );
+      }
+    }
+
+    try {
+      // SAVEPOINT (nested transaction): si el update falla por teléfono duplicado (23505),
+      // solo se revierte este punto y la transacción externa de TenantInterceptor no queda
+      // abortada (25P02).
+      const [clienteActualizado] = await db.transaction((tx) => {
+        return tx
+          .update(schema.clientes)
+          .set({
+            ...(telefonoLimpio !== undefined && {
+              telefonoWhatsapp: telefonoLimpio,
+            }),
+            ...(dto.nombreCompleto !== undefined && {
+              nombreCompleto: dto.nombreCompleto,
+            }),
+            ...(dto.emailFacturacion !== undefined && {
+              emailFacturacion: dto.emailFacturacion,
+            }),
+            ...(dto.notasPreferencia !== undefined && {
+              notasPreferencia: dto.notasPreferencia,
+            }),
+            ...(dto.empleadoFrecuenteId !== undefined && {
+              empleadoFrecuenteId: dto.empleadoFrecuenteId,
+            }),
+            ...(dto.bloqueado !== undefined && { bloqueado: dto.bloqueado }),
+            ...(dto.aceptaMarketing !== undefined && {
+              aceptaMarketing: dto.aceptaMarketing,
+            }),
+          })
+          .where(
+            and(
+              eq(schema.clientes.id, id),
+              eq(schema.clientes.tenantId, tenantId),
+            ),
+          )
+          .returning();
+      });
+
+      return clienteActualizado;
+    } catch (error: unknown) {
+      if (getPgErrorCode(error) === '23505') {
+        throw new ConflictException(
+          `Ya existe un cliente con el teléfono ${telefonoLimpio}.`,
+        );
+      }
+      throw error;
+    }
   }
 }

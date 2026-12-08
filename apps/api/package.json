@@ -75,6 +75,7 @@
     "drizzle-orm": "^0.45.2",
     "exceljs": "^4.4.0",
     "ioredis": "^5.11.1",
+    "libphonenumber-js": "^1.13.18",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "pg": "^8.22.0",
