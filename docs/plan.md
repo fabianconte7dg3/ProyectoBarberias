@@ -1383,3 +1383,14 @@ Servidor propio que ya tiene un proxy inverso en los puertos 80 y 443, con un so
 
 - [x] Reserva en línea: asignar solo a quien atiende y dentro de su horario efectivo (incluido el almuerzo)
 - [x] «Cualquiera disponible» desde el panel: no asignar a quien ese día o a esa hora no trabaja
+
+## Fase 21 — Horario del administrador que atiende
+
+- [x] Equipo: botón «Horarios» (jornada y vacaciones) también en la fila del administrador
+- [x] Equipo: el estado del administrador no menciona PIN, porque entra con contraseña
+
+## Fase 22 — Interruptor «Recibe reservas» por persona
+
+- [ ] Columna `usuarios.recibe_reservas` (migración 0030), activada por defecto
+- [ ] Equipo: interruptor en cada empleado y en el administrador (solo lo cambia el administrador)
+- [ ] Apagado: no aparece en la reserva en línea ni recibe «Cualquiera disponible»; sigue entrando al sistema y el personal puede asignarle citas a mano
