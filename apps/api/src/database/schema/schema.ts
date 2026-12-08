@@ -116,6 +116,7 @@ export const accionAuditEnum = pgEnum('accion_audit', [
   'marcar_pagante',
   'suspender_trial_vencido',
   'cambio_disponibilidad',
+  'eliminar_bloqueo',
 ]);
 export const estadoWhatsappEnum = pgEnum('estado_whatsapp', [
   'conectado',
@@ -428,6 +429,7 @@ export const pacientes = pgTable(
     nombre: varchar('nombre', { length: 255 }).notNull(),
     camposPersonalizados: jsonb('campos_personalizados').notNull().default({}),
     carnetToken: varchar('carnet_token', { length: 64 }),
+    numeroExpediente: integer('numero_expediente').notNull().default(0),
     activo: boolean('activo').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
@@ -437,7 +439,21 @@ export const pacientes = pgTable(
     idxPacientesCarnetToken: uniqueIndex('idx_pacientes_carnet_token').on(
       table.carnetToken,
     ),
+    idxPacientesTenantNumeroExpediente: uniqueIndex(
+      'idx_pacientes_tenant_numero_expediente',
+    ).on(table.tenantId, table.numeroExpediente),
   }),
+);
+
+// Contador interno de número de expediente por negocio (gestionado solo por trigger SQL)
+export const pacientesExpedienteContadores = pgTable(
+  'pacientes_expediente_contadores',
+  {
+    tenantId: uuid('tenant_id')
+      .primaryKey()
+      .references(() => barberias.id, { onDelete: 'cascade' }),
+    ultimoNumero: integer('ultimo_numero').notNull().default(0),
+  },
 );
 
 // ============================================================================
