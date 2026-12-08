@@ -1372,9 +1372,14 @@ Servidor propio que ya tiene un proxy inverso en los puertos 80 y 443, con un so
 
 ## Fase 18 — Aviso en enlaces de activación usados o vencidos
 
-- [ ] Comprobar el enlace al abrir la página (dueño y empleados) y mostrar un aviso en lugar del formulario
+- [x] Comprobar el enlace al abrir la página (dueño y empleados) y mostrar un aviso en lugar del formulario
 
 ## Fase 19 — Horario del local
 
 - [x] Horario semanal del negocio en Configuración (migración 0029)
 - [x] Quien no tenga horario propio hereda el del local en la disponibilidad y las reservas
+
+## Fase 20 — La reserva en línea respeta el horario
+
+- [x] Reserva en línea: asignar solo a quien atiende y dentro de su horario efectivo (incluido el almuerzo)
+- [x] «Cualquiera disponible» desde el panel: no asignar a quien ese día o a esa hora no trabaja
