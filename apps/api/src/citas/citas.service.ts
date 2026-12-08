@@ -14,6 +14,7 @@ import {
   lte,
   gte,
   ne,
+  notInArray,
   or,
   isNull,
   inArray,
@@ -29,6 +30,8 @@ import {
   pacientes,
   barberias,
   inasistencias,
+  horarios,
+  horariosLocal,
 } from '../database/schema';
 import {
   TenantContext,
@@ -54,6 +57,14 @@ import {
   parseFechaHoraPanama,
   rangoDiaPanama,
 } from '../common/utils/panama-time.util';
+import {
+  calcularMaxRetrasoMinutos,
+  obtenerDiaSemanaPanama,
+  obtenerHorarioEfectivoDia,
+  resolverHorarioEfectivoDia,
+  validarRangoEnHorarioEfectivo,
+  type HorarioDiaEfectivo,
+} from '../horarios/horario-efectivo.util';
 
 const CITA_PUBLIC_SELECT = {
   id: citas.id,
@@ -278,12 +289,75 @@ export class CitasService {
     throw new BadRequestException('Una cita debe tener servicioId o comboId.');
   }
 
+  private async validarHorarioEmpleadoPublico(
+    db: TenantDb,
+    tenantId: string,
+    empleadoId: string,
+    inicio: Date,
+    fin: Date,
+  ): Promise<void> {
+    const fechaPanama = formatFechaPanama(inicio);
+    const diaSemana = obtenerDiaSemanaPanama(inicio);
+    const { horario } = await obtenerHorarioEfectivoDia(
+      db,
+      tenantId,
+      empleadoId,
+      diaSemana,
+    );
+
+    if (!horario) {
+      throw new ConflictException(
+        'El empleado no tiene horario disponible en esa fecha.',
+      );
+    }
+
+    const inicioDia = inicioDiaPanama(fechaPanama);
+    const finDia = new Date(inicioDia.getTime() + 24 * 60 * 60 * 1000);
+
+    const citasHoy = await db
+      .select({
+        inicioEstimado: citas.inicioEstimado,
+        inicioReal: citas.inicioReal,
+      })
+      .from(citas)
+      .where(
+        and(
+          eq(citas.empleadoId, empleadoId),
+          gt(citas.finEstimado, inicioDia),
+          lt(citas.inicioEstimado, finDia),
+          inArray(citas.estado, [
+            'programada',
+            'en_curso',
+            'completada',
+            'revision_manual',
+          ]),
+        ),
+      );
+
+    const maxRetrasoMinutos = calcularMaxRetrasoMinutos(citasHoy);
+    const validacion = validarRangoEnHorarioEfectivo(
+      inicio,
+      fin,
+      horario,
+      maxRetrasoMinutos,
+    );
+
+    if (!validacion.valido) {
+      if (validacion.motivo === 'almuerzo') {
+        throw new ConflictException(
+          'El horario seleccionado coincide con el almuerzo del empleado.',
+        );
+      }
+      throw new ConflictException(
+        'El horario seleccionado está fuera de la jornada del empleado.',
+      );
+    }
+  }
+
   /**
-   * "Cualquiera disponible" (empleadoId no especificado): en vez de exigir
-   * selección manual apenas hay 2+ empleados activos, autoasigna el primero
-   * que no tenga una cita solapada (no cancelada) en [inicio, fin). El
-   * EXCLUDE constraint de la tabla `citas` sigue siendo la red de seguridad
-   * final contra condiciones de carrera (ver catch de 23P01 en crearCita).
+   * Resuelve el empleado para una cita aplicando las reglas de rol, horario
+   * efectivo (propio > local > ninguno), almuerzo desplazado por retraso y
+   * solapamiento de citas/bloqueos.
    */
   private async resolverEmpleadoId(
     db: TenantDb,
@@ -291,10 +365,11 @@ export class CitasService {
     empleadoId: string | undefined,
     inicio: Date,
     fin: Date,
+    esPublica: boolean,
   ): Promise<string> {
     if (empleadoId) {
       const [empleado] = await db
-        .select({ id: usuarios.id })
+        .select({ id: usuarios.id, rol: usuarios.rol })
         .from(usuarios)
         .where(
           and(
@@ -305,6 +380,16 @@ export class CitasService {
         );
       if (!empleado) {
         throw new NotFoundException('Empleado no encontrado o inactivo.');
+      }
+
+      if (
+        esPublica &&
+        empleado.rol !== 'empleado' &&
+        empleado.rol !== 'admin'
+      ) {
+        throw new ConflictException(
+          'El usuario seleccionado no atiende reservas públicas.',
+        );
       }
 
       const bloqueosSolapados = await db
@@ -328,20 +413,46 @@ export class CitasService {
         );
       }
 
+      if (esPublica) {
+        await this.validarHorarioEmpleadoPublico(
+          db,
+          tenantId,
+          empleado.id,
+          inicio,
+          fin,
+        );
+      }
+
       return empleado.id;
     }
 
     const staff = await db
-      .select({ id: usuarios.id })
+      .select({ id: usuarios.id, rol: usuarios.rol })
       .from(usuarios)
-      .where(and(eq(usuarios.tenantId, tenantId), eq(usuarios.activo, true)));
+      .where(
+        and(
+          eq(usuarios.tenantId, tenantId),
+          eq(usuarios.activo, true),
+          inArray(usuarios.rol, ['empleado', 'admin']),
+        ),
+      );
 
     if (staff.length === 0)
       throw new NotFoundException(
         'No hay empleados disponibles en esta barbería.',
       );
 
-    const staffIds = staff.map((s: { id: string }) => s.id);
+    const staffElegible = staff.filter(
+      (s: { id: string; rol: string }) =>
+        s.rol === 'empleado' || s.rol === 'admin',
+    );
+    if (staffElegible.length === 0) {
+      throw new ConflictException(
+        'No hay empleados disponibles en ese horario.',
+      );
+    }
+
+    const staffIds = staffElegible.map((s: { id: string }) => s.id);
     const ahora = new Date();
 
     const ocupados = await db
@@ -350,7 +461,7 @@ export class CitasService {
       .where(
         and(
           inArray(citas.empleadoId, staffIds),
-          ne(citas.estado, 'cancelada'),
+          notInArray(citas.estado, ['cancelada', 'ausente_strike']),
           lt(citas.inicioEstimado, fin),
           gt(citas.finEstimado, inicio),
         ),
@@ -375,13 +486,147 @@ export class CitasService {
       ...bloqueados.map((b: { empleadoId: string }) => b.empleadoId),
     ]);
 
-    const libre = staff.find((s: { id: string }) => !idsOcupados.has(s.id));
-    if (!libre)
+    const libres = staffElegible.filter(
+      (s: { id: string }) => !idsOcupados.has(s.id),
+    );
+    if (libres.length === 0)
       throw new ConflictException(
         'No hay empleados disponibles en ese horario.',
       );
 
-    return libre.id;
+    const libresIds = libres.map((s: { id: string }) => s.id);
+    const fechaPanama = formatFechaPanama(inicio);
+    const diaSemana = obtenerDiaSemanaPanama(inicio);
+    const inicioDia = inicioDiaPanama(fechaPanama);
+    const finDia = new Date(inicioDia.getTime() + 24 * 60 * 60 * 1000);
+
+    const filasHorarios = await db
+      .select({
+        empleadoId: horarios.empleadoId,
+        diaSemana: horarios.diaSemana,
+        horaInicio: horarios.horaInicio,
+        horaFin: horarios.horaFin,
+        horaAlmuerzoInicio: horarios.horaAlmuerzoInicio,
+        horaAlmuerzoFin: horarios.horaAlmuerzoFin,
+        activo: horarios.activo,
+      })
+      .from(horarios)
+      .where(
+        and(
+          eq(horarios.tenantId, tenantId),
+          inArray(horarios.empleadoId, libresIds),
+        ),
+      );
+
+    const horariosPorEmpleado = new Map<string, HorarioDiaEfectivo[]>();
+    for (const fila of filasHorarios) {
+      const lista = horariosPorEmpleado.get(fila.empleadoId);
+      if (lista) {
+        lista.push(fila);
+      } else {
+        horariosPorEmpleado.set(fila.empleadoId, [fila]);
+      }
+    }
+
+    const necesitaLocal = libresIds.some(
+      (id) => (horariosPorEmpleado.get(id)?.length ?? 0) === 0,
+    );
+    const filasLocal: HorarioDiaEfectivo[] = necesitaLocal
+      ? await db
+          .select({
+            diaSemana: horariosLocal.diaSemana,
+            horaInicio: horariosLocal.horaInicio,
+            horaFin: horariosLocal.horaFin,
+            horaAlmuerzoInicio: horariosLocal.horaAlmuerzoInicio,
+            horaAlmuerzoFin: horariosLocal.horaAlmuerzoFin,
+            activo: horariosLocal.activo,
+          })
+          .from(horariosLocal)
+          .where(eq(horariosLocal.tenantId, tenantId))
+      : [];
+
+    const resultadosHorario = new Map(
+      libresIds.map((id) => [
+        id,
+        resolverHorarioEfectivoDia(
+          horariosPorEmpleado.get(id) ?? [],
+          filasLocal,
+          diaSemana,
+        ),
+      ]),
+    );
+
+    const conHorarioIds = libresIds.filter(
+      (id) => resultadosHorario.get(id)?.horario !== null,
+    );
+    const citasHoy =
+      conHorarioIds.length > 0
+        ? await db
+            .select({
+              empleadoId: citas.empleadoId,
+              inicioEstimado: citas.inicioEstimado,
+              inicioReal: citas.inicioReal,
+            })
+            .from(citas)
+            .where(
+              and(
+                inArray(citas.empleadoId, conHorarioIds),
+                gt(citas.finEstimado, inicioDia),
+                lt(citas.inicioEstimado, finDia),
+                inArray(citas.estado, [
+                  'programada',
+                  'en_curso',
+                  'completada',
+                  'revision_manual',
+                ]),
+              ),
+            )
+        : [];
+
+    const citasPorEmpleado = new Map<
+      string,
+      Array<{ inicioEstimado: Date | null; inicioReal: Date | null }>
+    >();
+    for (const c of citasHoy) {
+      const lista = citasPorEmpleado.get(c.empleadoId);
+      if (lista) {
+        lista.push(c);
+      } else {
+        citasPorEmpleado.set(c.empleadoId, [c]);
+      }
+    }
+
+    let candidatoSinHorarioId: string | undefined;
+
+    for (const id of libresIds) {
+      const resultado = resultadosHorario.get(id)!;
+      if (resultado.horario) {
+        const maxRetrasoMinutos = calcularMaxRetrasoMinutos(
+          citasPorEmpleado.get(id) ?? [],
+        );
+        const validacion = validarRangoEnHorarioEfectivo(
+          inicio,
+          fin,
+          resultado.horario,
+          maxRetrasoMinutos,
+        );
+        if (validacion.valido) {
+          return id;
+        }
+      } else if (
+        !esPublica &&
+        resultado.fuente === 'ninguno' &&
+        !candidatoSinHorarioId
+      ) {
+        candidatoSinHorarioId = id;
+      }
+    }
+
+    if (candidatoSinHorarioId) {
+      return candidatoSinHorarioId;
+    }
+
+    throw new ConflictException('No hay empleados disponibles en ese horario.');
   }
 
   /**
@@ -654,6 +899,42 @@ export class CitasService {
     idempotencyKey: string,
     esPublica = false,
   ) {
+    try {
+      return await this.registrarCita(data, idempotencyKey, esPublica);
+    } catch (error: unknown) {
+      // Un reintento de una reserva ya creada choca con su propia cita.
+      if (!(error instanceof ConflictException)) throw error;
+      const [previa] = await this.buscarCitasPorClaves([idempotencyKey]);
+      if (!previa) throw error;
+      return {
+        cita: esPublica
+          ? {
+              ...omitirDatosPrivadosPublicos(previa),
+              notas: data.notas ?? null,
+            }
+          : omitirTokensCita(previa),
+        isExisting: true,
+      };
+    }
+  }
+
+  /** Devuelve [] si la transacción de la petición ya quedó abortada. */
+  private async buscarCitasPorClaves(claves: string[]) {
+    try {
+      return await TenantContext.getDb()
+        .select(CITA_PUBLIC_SELECT)
+        .from(citas)
+        .where(inArray(citas.idempotencyKey, claves));
+    } catch {
+      return [];
+    }
+  }
+
+  private async registrarCita(
+    data: CreateCitaDto,
+    idempotencyKey: string,
+    esPublica: boolean,
+  ) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
 
@@ -694,6 +975,7 @@ export class CitasService {
       data.empleadoId,
       inicio,
       fin,
+      esPublica,
     );
     const configTenant = await this.resolverConfigTenant(db, tenantId);
     const { horasAntesConfirmacion, industria } = configTenant;
@@ -930,6 +1212,39 @@ export class CitasService {
     idempotencyKeyBase: string,
     esPublica = false,
   ) {
+    try {
+      return await this.registrarCitasGrupales(
+        data,
+        idempotencyKeyBase,
+        esPublica,
+      );
+    } catch (error: unknown) {
+      if (!(error instanceof ConflictException)) throw error;
+      const claves = data.citas.map((_, i) => `${idempotencyKeyBase}_${i}`);
+      const previas = await this.buscarCitasPorClaves(claves);
+      if (previas.length !== claves.length) throw error;
+      return {
+        citas: previas.map((cita) =>
+          esPublica
+            ? {
+                ...omitirDatosPrivadosPublicos(cita),
+                notas:
+                  data.citas[claves.indexOf(cita.idempotencyKey)]?.notas ??
+                  null,
+              }
+            : omitirTokensCita(cita),
+        ),
+        grupoReservaId: previas[0].grupoReservaId,
+        isExisting: true,
+      };
+    }
+  }
+
+  private async registrarCitasGrupales(
+    data: CreateCitasGrupalesDto,
+    idempotencyKeyBase: string,
+    esPublica: boolean,
+  ) {
     const db = TenantContext.getDb();
     const tenantId = TenantContext.getTenantId();
     const grupoReservaId = crypto.randomUUID();
@@ -1061,6 +1376,7 @@ export class CitasService {
             citaData.empleadoId,
             inicio,
             fin,
+            esPublica,
           );
           const camposConfirmacion = this.construirCamposConfirmacion(
             inicio,

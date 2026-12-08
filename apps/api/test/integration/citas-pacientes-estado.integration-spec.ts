@@ -3,6 +3,10 @@ import { and, eq } from 'drizzle-orm';
 import * as schema from '../../src/database/schema';
 import { CitasService } from '../../src/citas/citas.service';
 import {
+  formatFechaPanama,
+  inicioDiaPanama,
+} from '../../src/common/utils/panama-time.util';
+import {
   appDb,
   closeTestDb,
   crearCitaFixture,
@@ -11,6 +15,7 @@ import {
   crearServicioFixture,
   crearTenantFixture,
   runInTenantScope,
+  superDb,
 } from './setup/test-db';
 
 describe('CitasService - Captura pública de pacientes y bloqueo de estado completada (integración)', () => {
@@ -82,14 +87,38 @@ describe('CitasService - Captura pública de pacientes y bloqueo de estado compl
       duracionMinutos: 30,
     });
     barbCliente = await crearClienteFixture(barbTenant.id);
+
+    // Las reservas públicas requieren horario efectivo configurado (propio o del local).
+    // Configuramos horario amplio del local para los 7 días de Panamá.
+    const dias = schema.diaSemanaEnum.enumValues;
+    for (const tid of [vetTenant.id, clinicaTenant.id, barbTenant.id]) {
+      await superDb.insert(schema.horariosLocal).values(
+        dias.map((diaSemana) => ({
+          tenantId: tid,
+          diaSemana,
+          horaInicio: '07:00',
+          horaFin: '22:00',
+          activo: true,
+        })),
+      );
+    }
   });
+
+  const diaPanamaEnHora = (diasAdelante: number, horaPanama: number): Date => {
+    const fecha = formatFechaPanama(
+      new Date(Date.now() + diasAdelante * 24 * 60 * 60 * 1000),
+    );
+    return new Date(
+      inicioDiaPanama(fecha).getTime() + horaPanama * 60 * 60 * 1000,
+    );
+  };
 
   afterAll(async () => {
     await closeTestDb();
   });
 
   it('veterinaria pública: busca-o-crea paciente por nombre normalizado sin sobrescribir ni exponer IDs, y muestra nombre en agenda', async () => {
-    const inicio1 = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+    const inicio1 = diaPanamaEnHora(2, 9);
     const r1 = await runInTenantScope(appDb, vetTenant.id, () =>
       citasService.crearCita(
         {
@@ -174,7 +203,7 @@ describe('CitasService - Captura pública de pacientes y bloqueo de estado compl
 
   it('veterinaria pública: revierte el paciente si la cita choca por horario (23P01) y respeta límite de mascotas por cliente', async () => {
     const clienteLimite = await crearClienteFixture(vetTenant.id);
-    const inicioBase = new Date(Date.now() + 4 * 24 * 60 * 60 * 1000);
+    const inicioBase = diaPanamaEnHora(4, 8);
 
     // Ocupar un horario con una cita existente
     await crearCitaFixture(vetTenant.id, vetEmpleado.id, {
@@ -323,7 +352,7 @@ describe('CitasService - Captura pública de pacientes y bloqueo de estado compl
 
   it('citas grupales en veterinaria crean/asocian pacientes en la misma transacción; clínica médica y barbería mantienen sus reglas', async () => {
     const clienteGrupo = await crearClienteFixture(vetTenant.id);
-    const t1 = new Date(Date.now() + 6 * 24 * 60 * 60 * 1000);
+    const t1 = diaPanamaEnHora(6, 9);
     const t2 = new Date(t1.getTime() + 45 * 60000);
 
     const grupo = await runInTenantScope(appDb, vetTenant.id, () =>
@@ -369,7 +398,7 @@ describe('CitasService - Captura pública de pacientes y bloqueo de estado compl
     expect(pacsGrupo.map((p) => p.nombre).sort()).toEqual(['Luna', 'Sol']);
 
     // Clínica médica: opcional (sin pacienteNombre vs con pacienteNombre)
-    const inicioClinica = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const inicioClinica = diaPanamaEnHora(7, 9);
     const resPropia = await runInTenantScope(appDb, clinicaTenant.id, () =>
       citasService.crearCita(
         {

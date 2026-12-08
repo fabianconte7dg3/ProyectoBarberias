@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -22,6 +23,10 @@ describe('CitasService - cancelarPorCliente', () => {
     update: jest.Mock;
     delete: jest.Mock;
     transaction: jest.Mock;
+    query: {
+      horarios: { findMany: jest.Mock };
+      horariosLocal: { findMany: jest.Mock };
+    };
   };
   let citasQueue: { add: jest.Mock; remove: jest.Mock };
   let eventEmitter: { emit: jest.Mock };
@@ -79,6 +84,10 @@ describe('CitasService - cancelarPorCliente', () => {
         }),
       }),
       transaction: jest.fn().mockImplementation((cb) => cb(tenantDb)),
+      query: {
+        horarios: { findMany: jest.fn().mockResolvedValue([]) },
+        horariosLocal: { findMany: jest.fn().mockResolvedValue([]) },
+      },
     };
 
     citasQueue = {
@@ -636,69 +645,90 @@ describe('CitasService - cancelarPorCliente', () => {
     });
 
     it('ruta pública rechaza citas > 5 min en el pasado y acepta dentro de la tolerancia de 5 min', async () => {
-      const hace6Min = new Date(Date.now() - 6 * 60 * 1000);
-      await expect(
-        service.crearCita(
+      jest.useFakeTimers();
+      try {
+        // Lunes 2026-12-07 10:00 Panamá
+        jest.setSystemTime(new Date('2026-12-07T15:00:00.000Z'));
+
+        const hace6Min = new Date(Date.now() - 6 * 60 * 1000);
+        await expect(
+          service.crearCita(
+            {
+              clienteId: CLIENTE_ID,
+              empleadoId: EMPLEADO_A,
+              servicioId: SERVICIO_ID,
+              inicioEstimado: hace6Min.toISOString(),
+              origen: 'web_publica',
+            },
+            'idem-pub-past',
+            true,
+          ),
+        ).rejects.toThrow(BadRequestException);
+
+        const hace2Min = new Date(Date.now() - 2 * 60 * 1000);
+        tenantDb.select
+          .mockReturnValueOnce(
+            makeSelectChain([{ id: CLIENTE_ID, bloqueado: false }]),
+          )
+          .mockReturnValueOnce({
+            from: jest.fn().mockReturnValue({
+              where: jest.fn().mockReturnValue({
+                limit: jest.fn().mockResolvedValue([]),
+              }),
+            }),
+          })
+          .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
+          .mockReturnValueOnce(
+            makeSelectChain([{ id: EMPLEADO_A, rol: 'empleado' }]),
+          )
+          .mockReturnValueOnce(makeSelectChain([]))
+          .mockReturnValueOnce(makeSelectChain([]))
+          .mockReturnValueOnce(
+            makeSelectChain([
+              { horasAntesConfirmacion: 4, industria: 'barberia' },
+            ]),
+          );
+        tenantDb.query.horarios.findMany.mockResolvedValueOnce([
+          {
+            diaSemana: 'lunes',
+            horaInicio: '08:00:00',
+            horaFin: '18:00:00',
+            horaAlmuerzoInicio: null,
+            horaAlmuerzoFin: null,
+            activo: true,
+          },
+        ]);
+        tenantDb.insert.mockReturnValueOnce({
+          values: jest.fn().mockReturnValue({
+            onConflictDoNothing: jest.fn().mockReturnValue({
+              returning: jest.fn().mockResolvedValue([
+                {
+                  id: CITA_ID,
+                  tenantId: TENANT_A,
+                  empleadoId: EMPLEADO_A,
+                  inicioEstimado: hace2Min,
+                  confirmada: true,
+                },
+              ]),
+            }),
+          }),
+        });
+
+        const res = await service.crearCita(
           {
             clienteId: CLIENTE_ID,
             empleadoId: EMPLEADO_A,
             servicioId: SERVICIO_ID,
-            inicioEstimado: hace6Min.toISOString(),
+            inicioEstimado: hace2Min.toISOString(),
             origen: 'web_publica',
           },
-          'idem-pub-past',
+          'idem-pub-tol',
           true,
-        ),
-      ).rejects.toThrow(BadRequestException);
-
-      const hace2Min = new Date(Date.now() - 2 * 60 * 1000);
-      tenantDb.select
-        .mockReturnValueOnce(
-          makeSelectChain([{ id: CLIENTE_ID, bloqueado: false }]),
-        )
-        .mockReturnValueOnce({
-          from: jest.fn().mockReturnValue({
-            where: jest.fn().mockReturnValue({
-              limit: jest.fn().mockResolvedValue([]),
-            }),
-          }),
-        })
-        .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
-        .mockReturnValueOnce(makeSelectChain([{ id: EMPLEADO_A }]))
-        .mockReturnValueOnce(makeSelectChain([]))
-        .mockReturnValueOnce(
-          makeSelectChain([
-            { horasAntesConfirmacion: 4, industria: 'barberia' },
-          ]),
         );
-      tenantDb.insert.mockReturnValueOnce({
-        values: jest.fn().mockReturnValue({
-          onConflictDoNothing: jest.fn().mockReturnValue({
-            returning: jest.fn().mockResolvedValue([
-              {
-                id: CITA_ID,
-                tenantId: TENANT_A,
-                empleadoId: EMPLEADO_A,
-                inicioEstimado: hace2Min,
-                confirmada: true,
-              },
-            ]),
-          }),
-        }),
-      });
-
-      const res = await service.crearCita(
-        {
-          clienteId: CLIENTE_ID,
-          empleadoId: EMPLEADO_A,
-          servicioId: SERVICIO_ID,
-          inicioEstimado: hace2Min.toISOString(),
-          origen: 'web_publica',
-        },
-        'idem-pub-tol',
-        true,
-      );
-      expect(res.isExisting).toBe(false);
+        expect(res.isExisting).toBe(false);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('ruta interna permite walk-in horas antes del MISMO día en Panamá (UTC-5) y rechaza días anteriores', async () => {
@@ -790,13 +820,26 @@ describe('CitasService - cancelarPorCliente', () => {
             }),
           })
           .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
-          .mockReturnValueOnce(makeSelectChain([{ id: EMPLEADO_A }]))
+          .mockReturnValueOnce(
+            makeSelectChain([{ id: EMPLEADO_A, rol: 'empleado' }]),
+          )
+          .mockReturnValueOnce(makeSelectChain([]))
           .mockReturnValueOnce(makeSelectChain([]))
           .mockReturnValueOnce(
             makeSelectChain([
               { horasAntesConfirmacion: 4, industria: 'barberia' },
             ]),
           );
+        tenantDb.query.horarios.findMany.mockResolvedValueOnce([
+          {
+            diaSemana: 'lunes',
+            horaInicio: '09:00:00',
+            horaFin: '18:00:00',
+            horaAlmuerzoInicio: null,
+            horaAlmuerzoFin: null,
+            activo: true,
+          },
+        ]);
 
         const valuesMock = jest.fn().mockReturnValue({
           onConflictDoNothing: jest.fn().mockReturnValue({
@@ -864,58 +907,83 @@ describe('CitasService - cancelarPorCliente', () => {
     });
 
     it('crearCita con "cualquiera disponible" (sin empleadoId) salta empleados con bloqueo activo', async () => {
-      tenantDb.select
-        .mockReturnValueOnce(
-          makeSelectChain([{ id: CLIENTE_ID, bloqueado: false }]),
-        )
-        .mockReturnValueOnce({
-          from: jest.fn().mockReturnValue({
-            where: jest.fn().mockReturnValue({
-              limit: jest.fn().mockResolvedValue([]),
+      jest.useFakeTimers();
+      try {
+        jest.setSystemTime(new Date('2026-12-06T15:00:00.000Z'));
+        const inicioLunes = new Date('2026-12-07T15:00:00.000Z');
+
+        tenantDb.select
+          .mockReturnValueOnce(
+            makeSelectChain([{ id: CLIENTE_ID, bloqueado: false }]),
+          )
+          .mockReturnValueOnce({
+            from: jest.fn().mockReturnValue({
+              where: jest.fn().mockReturnValue({
+                limit: jest.fn().mockResolvedValue([]),
+              }),
             }),
+          })
+          .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
+          .mockReturnValueOnce(
+            makeSelectChain([
+              { id: EMPLEADO_A, rol: 'empleado' },
+              { id: EMPLEADO_B, rol: 'empleado' },
+            ]),
+          )
+          .mockReturnValueOnce(
+            makeSelectChain([
+              {
+                empleadoId: EMPLEADO_B,
+                diaSemana: 'lunes',
+                horaInicio: '08:00:00',
+                horaFin: '18:00:00',
+                horaAlmuerzoInicio: null,
+                horaAlmuerzoFin: null,
+                activo: true,
+              },
+            ]),
+          )
+          .mockReturnValueOnce(makeSelectChain([]))
+          .mockReturnValueOnce(
+            makeSelectChain([
+              { horasAntesConfirmacion: 4, industria: 'barberia' },
+            ]),
+          );
+        tenantDb.selectDistinct
+          .mockReturnValueOnce(makeSelectChain([]))
+          .mockReturnValueOnce(makeSelectChain([{ empleadoId: EMPLEADO_A }]));
+
+        const valuesMock = jest.fn().mockReturnValue({
+          onConflictDoNothing: jest.fn().mockReturnValue({
+            returning: jest.fn().mockResolvedValue([
+              {
+                id: CITA_ID,
+                tenantId: TENANT_A,
+                empleadoId: EMPLEADO_B,
+                inicioEstimado: inicioLunes,
+                confirmada: false,
+              },
+            ]),
           }),
-        })
-        .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
-        .mockReturnValueOnce(
-          makeSelectChain([{ id: EMPLEADO_A }, { id: EMPLEADO_B }]),
-        )
-        .mockReturnValueOnce(
-          makeSelectChain([
-            { horasAntesConfirmacion: 4, industria: 'barberia' },
-          ]),
+        });
+        tenantDb.insert.mockReturnValueOnce({ values: valuesMock });
+
+        const res = await service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: inicioLunes.toISOString(),
+            origen: 'web_publica',
+          },
+          'idem-cualquiera-bloqueo',
+          true,
         );
-      tenantDb.selectDistinct
-        .mockReturnValueOnce(makeSelectChain([]))
-        .mockReturnValueOnce(makeSelectChain([{ empleadoId: EMPLEADO_A }]));
 
-      const valuesMock = jest.fn().mockReturnValue({
-        onConflictDoNothing: jest.fn().mockReturnValue({
-          returning: jest.fn().mockResolvedValue([
-            {
-              id: CITA_ID,
-              tenantId: TENANT_A,
-              empleadoId: EMPLEADO_B,
-              inicioEstimado: inicioFuturo,
-              confirmada: false,
-            },
-          ]),
-        }),
-      });
-      tenantDb.insert.mockReturnValueOnce({ values: valuesMock });
-
-      const res = await service.crearCita(
-        {
-          clienteId: CLIENTE_ID,
-          servicioId: SERVICIO_ID,
-          inicioEstimado: inicioFuturo.toISOString(),
-          origen: 'web_publica',
-        },
-        'idem-cualquiera-bloqueo',
-        true,
-      );
-
-      expect(res.isExisting).toBe(false);
-      expect(valuesMock.mock.calls[0][0].empleadoId).toBe(EMPLEADO_B);
+        expect(res.isExisting).toBe(false);
+        expect(valuesMock.mock.calls[0][0].empleadoId).toBe(EMPLEADO_B);
+      } finally {
+        jest.useRealTimers();
+      }
     });
   });
 
@@ -1035,7 +1103,16 @@ describe('CitasService - cancelarPorCliente', () => {
     const SERVICIO_ID = '88888888-8888-4888-8888-888888888888';
     const CLIENTE_ID = '99999999-9999-4999-9999-999999999999';
     const PACIENTE_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-    const inicioFuturo = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const inicioFuturo = new Date('2026-12-07T15:00:00.000Z');
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date('2026-12-06T15:00:00.000Z'));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
 
     const mockPreInsercion = (
       industria: string,
@@ -1053,7 +1130,10 @@ describe('CitasService - cancelarPorCliente', () => {
           }),
         })
         .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
-        .mockReturnValueOnce(makeSelectChain([{ id: EMPLEADO_A }]))
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: EMPLEADO_A, rol: 'empleado' }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([]))
         .mockReturnValueOnce(makeSelectChain([]))
         .mockReturnValueOnce(
           makeSelectChain([
@@ -1064,6 +1144,16 @@ describe('CitasService - cancelarPorCliente', () => {
             },
           ]),
         );
+      tenantDb.query.horarios.findMany.mockResolvedValueOnce([
+        {
+          diaSemana: 'lunes',
+          horaInicio: '08:00:00',
+          horaFin: '18:00:00',
+          horaAlmuerzoInicio: null,
+          horaAlmuerzoFin: null,
+          activo: true,
+        },
+      ]);
     };
 
     it('veterinaria pública exige nombre de mascota y especie cuando está configurada como requerida', async () => {
@@ -1445,6 +1535,619 @@ describe('CitasService - cancelarPorCliente', () => {
           true,
         ),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('reglas de horario, roles y almuerzo en resolverEmpleadoId', () => {
+    const SERVICIO_ID = '88888888-8888-4888-8888-888888888888';
+    const CLIENTE_ID = '99999999-9999-4999-9999-999999999999';
+    const RECEPCION_ID = '77777777-7777-4777-8777-777777777777';
+
+    const horarioLunes = {
+      diaSemana: 'lunes' as const,
+      horaInicio: '09:00:00',
+      horaFin: '18:00:00',
+      horaAlmuerzoInicio: '12:00:00',
+      horaAlmuerzoFin: '13:00:00',
+      activo: true,
+    };
+
+    const mockInsertCitaOk = (empleadoId: string, inicio: Date) => {
+      const valuesMock = jest.fn().mockReturnValue({
+        onConflictDoNothing: jest.fn().mockReturnValue({
+          returning: jest.fn().mockResolvedValue([
+            {
+              id: CITA_ID,
+              tenantId: TENANT_A,
+              empleadoId,
+              inicioEstimado: inicio,
+              finEstimado: new Date(inicio.getTime() + 30 * 60000),
+              confirmada: false,
+            },
+          ]),
+        }),
+      });
+      tenantDb.insert.mockReturnValueOnce({ values: valuesMock });
+      return valuesMock;
+    };
+
+    const mockPublicPreClienteYServicio = (duracionMinutos = 30) => {
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: CLIENTE_ID, bloqueado: false }]),
+        )
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              limit: jest.fn().mockResolvedValue([]),
+            }),
+          }),
+        })
+        .mockReturnValueOnce(makeSelectChain([{ duracionMinutos }]));
+    };
+
+    const mockInternaPreClienteYServicio = (duracionMinutos = 30) => {
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: CLIENTE_ID, bloqueado: false }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([{ duracionMinutos }]));
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      // Domingo 2026-12-06 10:00 Panamá -> reservas del lunes 2026-12-07 quedan en el futuro
+      jest.setSystemTime(new Date('2026-12-06T15:00:00.000Z'));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('reserva pública excluye rol recepcion (explícito y sin empleadoId) y permite rol admin', async () => {
+      // 1. Explícito a recepción -> ConflictException
+      mockPublicPreClienteYServicio();
+      tenantDb.select.mockReturnValueOnce(
+        makeSelectChain([{ id: RECEPCION_ID, rol: 'recepcion' }]),
+      );
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: RECEPCION_ID,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: '2026-12-07T10:00:00',
+            origen: 'web_publica',
+          },
+          'idem-rec-expl',
+          true,
+        ),
+      ).rejects.toThrow(ConflictException);
+
+      // 2. Sin empleadoId cuando solo hay recepción -> ConflictException
+      mockPublicPreClienteYServicio();
+      tenantDb.select.mockReturnValueOnce(
+        makeSelectChain([{ id: RECEPCION_ID, rol: 'recepcion' }]),
+      );
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: '2026-12-07T10:00:00',
+            origen: 'web_publica',
+          },
+          'idem-rec-auto',
+          true,
+        ),
+      ).rejects.toThrow('No hay empleados disponibles en ese horario.');
+
+      // 3. Explícito a admin en horario -> permitido
+      const inicioAdmin = new Date('2026-12-07T10:00:00-05:00');
+      mockPublicPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(makeSelectChain([{ id: ADMIN_ID, rol: 'admin' }]))
+        .mockReturnValueOnce(makeSelectChain([])) // bloqueos
+        .mockReturnValueOnce(makeSelectChain([])) // citasHoy
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { horasAntesConfirmacion: 4, industria: 'barberia' },
+          ]),
+        );
+      tenantDb.query.horarios.findMany.mockResolvedValueOnce([horarioLunes]);
+      const valuesAdmin = mockInsertCitaOk(ADMIN_ID, inicioAdmin);
+
+      const resAdmin = await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          empleadoId: ADMIN_ID,
+          servicioId: SERVICIO_ID,
+          inicioEstimado: '2026-12-07T10:00:00',
+          origen: 'web_publica',
+        },
+        'idem-admin-ok',
+        true,
+      );
+      expect(resAdmin.isExisting).toBe(false);
+      expect(valuesAdmin.mock.calls[0][0].empleadoId).toBe(ADMIN_ID);
+    });
+
+    it('reserva pública rechaza citas fuera de jornada o que cruzan la medianoche, y respeta día de Panamá bajo TZ=UTC', async () => {
+      // 1. Antes de horaInicio (08:30-09:00 cuando inicia 09:00)
+      mockPublicPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: EMPLEADO_A, rol: 'empleado' }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([])) // bloqueos
+        .mockReturnValueOnce(makeSelectChain([])); // citasHoy
+      tenantDb.query.horarios.findMany.mockResolvedValueOnce([horarioLunes]);
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: '2026-12-07T08:30:00',
+            origen: 'web_publica',
+          },
+          'idem-fuera-antes',
+          true,
+        ),
+      ).rejects.toThrow(ConflictException);
+
+      // 2. Desborda horaFin (17:45-18:15 cuando termina 18:00)
+      mockPublicPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: EMPLEADO_A, rol: 'empleado' }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(makeSelectChain([]));
+      tenantDb.query.horarios.findMany.mockResolvedValueOnce([horarioLunes]);
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: '2026-12-07T17:45:00',
+            origen: 'web_publica',
+          },
+          'idem-fuera-despues',
+          true,
+        ),
+      ).rejects.toThrow(ConflictException);
+
+      // 3. Cruza medianoche (23:45-00:15 Panamá) aunque el día termine a 23:59
+      mockPublicPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: EMPLEADO_A, rol: 'empleado' }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(makeSelectChain([]));
+      tenantDb.query.horarios.findMany.mockResolvedValueOnce([
+        { ...horarioLunes, horaFin: '23:59:00' },
+      ]);
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: '2026-12-07T23:45:00',
+            origen: 'web_publica',
+          },
+          'idem-medianoche',
+          true,
+        ),
+      ).rejects.toThrow(ConflictException);
+
+      // 4. 2026-12-08T02:00:00.000Z es lunes 21:00 Panamá (martes en UTC): usa horario de lunes, no martes
+      const inicioNocheLunes = new Date('2026-12-08T02:00:00.000Z');
+      mockPublicPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: EMPLEADO_A, rol: 'empleado' }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { horasAntesConfirmacion: 4, industria: 'barberia' },
+          ]),
+        );
+      tenantDb.query.horarios.findMany.mockResolvedValueOnce([
+        {
+          ...horarioLunes,
+          diaSemana: 'lunes',
+          horaInicio: '20:00:00',
+          horaFin: '22:00:00',
+          horaAlmuerzoInicio: null,
+          horaAlmuerzoFin: null,
+        },
+        {
+          ...horarioLunes,
+          diaSemana: 'martes',
+          activo: false,
+        },
+      ]);
+      mockInsertCitaOk(EMPLEADO_A, inicioNocheLunes);
+
+      const resPan = await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          empleadoId: EMPLEADO_A,
+          servicioId: SERVICIO_ID,
+          inicioEstimado: inicioNocheLunes.toISOString(),
+          origen: 'web_publica',
+        },
+        'idem-panama-dow',
+        true,
+      );
+      expect(resPan.isExisting).toBe(false);
+    });
+
+    it('reserva pública rechaza almuerzo fijo y respeta almuerzo desplazado por retraso del día', async () => {
+      // 1. Sin retraso: 12:00-12:30 choca con almuerzo 12:00-13:00
+      mockPublicPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: EMPLEADO_A, rol: 'empleado' }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(makeSelectChain([])); // sin retraso
+      tenantDb.query.horarios.findMany.mockResolvedValueOnce([horarioLunes]);
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: '2026-12-07T12:00:00',
+            origen: 'web_publica',
+          },
+          'idem-alm-fijo',
+          true,
+        ),
+      ).rejects.toThrow(/almuerzo/);
+
+      // 2. Con retraso de 45 min en una cita del día: almuerzo se mueve a 12:45-13:45
+      const citaRetrasada = [
+        {
+          inicioEstimado: new Date('2026-12-07T10:00:00-05:00'),
+          inicioReal: new Date('2026-12-07T10:45:00-05:00'),
+        },
+      ];
+
+      // 12:00-12:30 queda libre y se acepta
+      const inicio1200 = new Date('2026-12-07T12:00:00-05:00');
+      mockPublicPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: EMPLEADO_A, rol: 'empleado' }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(makeSelectChain(citaRetrasada))
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { horasAntesConfirmacion: 4, industria: 'barberia' },
+          ]),
+        );
+      tenantDb.query.horarios.findMany.mockResolvedValueOnce([horarioLunes]);
+      mockInsertCitaOk(EMPLEADO_A, inicio1200);
+
+      const res1200 = await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          empleadoId: EMPLEADO_A,
+          servicioId: SERVICIO_ID,
+          inicioEstimado: '2026-12-07T12:00:00',
+          origen: 'web_publica',
+        },
+        'idem-alm-despl-ok',
+        true,
+      );
+      expect(res1200.isExisting).toBe(false);
+
+      // 13:00-13:30 ahora cae dentro de 12:45-13:45 y se rechaza
+      mockPublicPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: EMPLEADO_A, rol: 'empleado' }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(makeSelectChain(citaRetrasada));
+      tenantDb.query.horarios.findMany.mockResolvedValueOnce([horarioLunes]);
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: '2026-12-07T13:00:00',
+            origen: 'web_publica',
+          },
+          'idem-alm-despl-fail',
+          true,
+        ),
+      ).rejects.toThrow(/almuerzo/);
+    });
+
+    it('reserva pública hereda horario del local cuando el empleado no tiene filas propias y respeta sin horario como no disponible', async () => {
+      // 1. Herencia del local (horarios=[] -> usa horariosLocal)
+      const inicioLocal = new Date('2026-12-07T10:00:00-05:00');
+      mockPublicPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: EMPLEADO_A, rol: 'empleado' }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { horasAntesConfirmacion: 4, industria: 'barberia' },
+          ]),
+        );
+      tenantDb.query.horarios.findMany.mockResolvedValueOnce([]);
+      tenantDb.query.horariosLocal.findMany.mockResolvedValueOnce([
+        horarioLunes,
+      ]);
+      mockInsertCitaOk(EMPLEADO_A, inicioLocal);
+
+      const resLocal = await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          empleadoId: EMPLEADO_A,
+          servicioId: SERVICIO_ID,
+          inicioEstimado: '2026-12-07T10:00:00',
+          origen: 'web_publica',
+        },
+        'idem-herencia-local',
+        true,
+      );
+      expect(resLocal.isExisting).toBe(false);
+
+      // 2. Sin horario propio ni del local (fuente 'ninguno') -> ConflictException en pública
+      mockPublicPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: EMPLEADO_A, rol: 'empleado' }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([]));
+      tenantDb.query.horarios.findMany.mockResolvedValueOnce([]);
+      tenantDb.query.horariosLocal.findMany.mockResolvedValueOnce([]);
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: '2026-12-07T10:00:00',
+            origen: 'web_publica',
+          },
+          'idem-sin-horario-pub',
+          true,
+        ),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('petición interna con empleadoId explícito permite agendar fuera de horario y sin horario (sin cambios)', async () => {
+      const inicioNoche = new Date('2026-12-07T22:00:00-05:00');
+      mockInternaPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: EMPLEADO_A, rol: 'empleado' }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([])) // bloqueos
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { horasAntesConfirmacion: 4, industria: 'barberia' },
+          ]),
+        );
+      mockInsertCitaOk(EMPLEADO_A, inicioNoche);
+
+      const res = await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          empleadoId: EMPLEADO_A,
+          servicioId: SERVICIO_ID,
+          inicioEstimado: '2026-12-07T22:00:00',
+          origen: 'manual_admin',
+        },
+        'idem-interna-expl-fuera',
+        false,
+      );
+      expect(res.isExisting).toBe(false);
+      // No consultó horarios para petición interna con empleado explícito
+      expect(tenantDb.query.horarios.findMany).not.toHaveBeenCalled();
+    });
+
+    it('petición interna sin empleadoId prefiere en horario, acepta sin horario como fallback, excluye recepción y nunca asigna fuera de horario', async () => {
+      const EMPLEADO_C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+      const inicio1000 = new Date('2026-12-07T10:00:00-05:00');
+
+      // 1. Prefiere a EMPLEADO_B (en horario) aunque EMPLEADO_A (sin horario) aparezca primero
+      mockInternaPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { id: RECEPCION_ID, rol: 'recepcion' },
+            { id: EMPLEADO_A, rol: 'empleado' }, // sin horario (fuente ninguno)
+            { id: EMPLEADO_B, rol: 'empleado' }, // en horario 09-18
+          ]),
+        )
+        .mockReturnValueOnce(
+          makeSelectChain([{ empleadoId: EMPLEADO_B, ...horarioLunes }]),
+        ) // horarios
+        .mockReturnValueOnce(makeSelectChain([])) // horariosLocal (EMPLEADO_A no tiene propias)
+        .mockReturnValueOnce(makeSelectChain([])) // citasHoy
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { horasAntesConfirmacion: 4, industria: 'barberia' },
+          ]),
+        );
+      tenantDb.selectDistinct
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(makeSelectChain([]));
+      const valuesPref = mockInsertCitaOk(EMPLEADO_B, inicio1000);
+
+      await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          servicioId: SERVICIO_ID,
+          inicioEstimado: '2026-12-07T10:00:00',
+          origen: 'manual_admin',
+        },
+        'idem-int-prefiere',
+        false,
+      );
+      expect(valuesPref.mock.calls[0][0].empleadoId).toBe(EMPLEADO_B);
+
+      // 2. Si no hay nadie en horario, acepta a EMPLEADO_A (fuente 'ninguno'), nunca a EMPLEADO_C (horario conocido fuera de hora)
+      const inicio2000 = new Date('2026-12-07T20:00:00-05:00');
+      mockInternaPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { id: RECEPCION_ID, rol: 'recepcion' },
+            { id: EMPLEADO_C, rol: 'empleado' }, // horario 09-18 (fuera)
+            { id: EMPLEADO_A, rol: 'empleado' }, // fuente 'ninguno'
+          ]),
+        )
+        .mockReturnValueOnce(
+          makeSelectChain([{ empleadoId: EMPLEADO_C, ...horarioLunes }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([])) // horariosLocal
+        .mockReturnValueOnce(makeSelectChain([])) // citasHoy
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { horasAntesConfirmacion: 4, industria: 'barberia' },
+          ]),
+        );
+      tenantDb.selectDistinct
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(makeSelectChain([]));
+      const valuesFallback = mockInsertCitaOk(EMPLEADO_A, inicio2000);
+
+      await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          servicioId: SERVICIO_ID,
+          inicioEstimado: '2026-12-07T20:00:00',
+          origen: 'manual_admin',
+        },
+        'idem-int-fallback',
+        false,
+      );
+      expect(valuesFallback.mock.calls[0][0].empleadoId).toBe(EMPLEADO_A);
+
+      // 3. Si solo hay empleados con horario conocido fuera de horario (o día inactivo), rechaza con ConflictException
+      mockInternaPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { id: RECEPCION_ID, rol: 'recepcion' },
+            { id: EMPLEADO_C, rol: 'empleado' },
+          ]),
+        )
+        .mockReturnValueOnce(
+          makeSelectChain([{ empleadoId: EMPLEADO_C, ...horarioLunes }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([])); // citasHoy
+      tenantDb.selectDistinct
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(makeSelectChain([]));
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: '2026-12-07T20:00:00',
+            origen: 'manual_admin',
+          },
+          'idem-int-fuera-rechaza',
+          false,
+        ),
+      ).rejects.toThrow('No hay empleados disponibles en ese horario.');
+    });
+
+    it('crearCitasGrupales público valida horario por cada cita del grupo y revierte sin insertar si una falla', async () => {
+      // Cita 1 válida (10:00-10:30), Cita 2 en almuerzo (12:00-12:30) -> rechaza antes de insertar Cita 2 y sin completar
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: CLIENTE_ID, bloqueado: false }]),
+        )
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              limit: jest.fn().mockResolvedValue([]),
+            }),
+          }),
+        })
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { horasAntesConfirmacion: 4, industria: 'barberia' },
+          ]),
+        )
+        // Cita 1
+        .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: EMPLEADO_A, rol: 'empleado' }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(makeSelectChain([]))
+        // Cita 2
+        .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: EMPLEADO_B, rol: 'empleado' }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(makeSelectChain([]));
+      tenantDb.query.horarios.findMany
+        .mockResolvedValueOnce([horarioLunes])
+        .mockResolvedValueOnce([horarioLunes]);
+
+      tenantDb.insert.mockReturnValueOnce({
+        values: jest.fn().mockReturnValue({
+          returning: jest.fn().mockResolvedValue([{ id: 'c1' }]),
+        }),
+      });
+
+      await expect(
+        service.crearCitasGrupales(
+          {
+            citas: [
+              {
+                clienteId: CLIENTE_ID,
+                empleadoId: EMPLEADO_A,
+                servicioId: SERVICIO_ID,
+                inicioEstimado: '2026-12-07T10:00:00',
+                origen: 'web_publica',
+              },
+              {
+                clienteId: CLIENTE_ID,
+                empleadoId: EMPLEADO_B,
+                servicioId: SERVICIO_ID,
+                inicioEstimado: '2026-12-07T12:00:00',
+                origen: 'web_publica',
+              },
+            ],
+          },
+          'idem-grupo-alm',
+          true,
+        ),
+      ).rejects.toThrow(/almuerzo/);
     });
   });
 });

@@ -6,6 +6,11 @@ import { HorariosService } from '../../src/horarios/horarios.service';
 import { CreateCitaDto } from '../../src/citas/dto/create-cita.dto';
 import { CreateCitasGrupalesDto } from '../../src/citas/dto/create-citas-grupales.dto';
 import {
+  formatFechaPanama,
+  inicioDiaPanama,
+} from '../../src/common/utils/panama-time.util';
+import { obtenerDiaSemanaPanama } from '../../src/horarios/horario-efectivo.util';
+import {
   appDb,
   closeTestDb,
   crearClienteFixture,
@@ -210,5 +215,169 @@ describe('Idempotencia de CitasService', () => {
     expect(lock.tipo).toBe('lock_reserva');
     expect(lock.expiraEn).toBeInstanceOf(Date);
     expect(lock.expiraEn!.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('resolverEmpleadoId en Postgres/RLS respeta roles, horario del local, almuerzo y rollback grupal', async () => {
+    const tenantH = await crearTenantFixture({
+      nombreComercial: 'Horario RLS',
+    });
+    const recepcion = await crearEmpleadoFixture(tenantH.id, {
+      rol: 'recepcion',
+      nombreCompleto: 'Recepcionista',
+    });
+    const empLocal = await crearEmpleadoFixture(tenantH.id, {
+      rol: 'empleado',
+      nombreCompleto: 'Empleado Local',
+    });
+    const srvH = await crearServicioFixture(tenantH.id, {
+      duracionMinutos: 30,
+    });
+    const cliH = await crearClienteFixture(tenantH.id);
+
+    const fechaFutura = formatFechaPanama(
+      new Date(Date.now() + 21 * 24 * 60 * 60 * 1000),
+    );
+    const diaSemana = obtenerDiaSemanaPanama(fechaFutura);
+    const baseDiaMs = inicioDiaPanama(fechaFutura).getTime();
+    const aLas = (h: number, m = 0) =>
+      new Date(baseDiaMs + (h * 60 + m) * 60_000).toISOString();
+
+    // 1. Sin horario configurado: pública rechaza con ConflictException
+    await expect(
+      runInTenantScope(appDb, tenantH.id, () =>
+        citasService.crearCita(
+          {
+            clienteId: cliH.id,
+            empleadoId: empLocal.id,
+            servicioId: srvH.id,
+            inicioEstimado: aLas(10),
+            origen: 'web_publica',
+          },
+          crypto.randomUUID(),
+          true,
+        ),
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    // 2. Configurar horario del local (09:00-17:00, almuerzo 12:00-13:00)
+    await runInTenantScope(appDb, tenantH.id, () =>
+      horariosService.setHorarioLocal({
+        dias: [
+          {
+            diaSemana,
+            horaInicio: '09:00',
+            horaFin: '17:00',
+            horaAlmuerzoInicio: '12:00',
+            horaAlmuerzoFin: '13:00',
+          },
+        ],
+      }),
+    );
+
+    // 3. Recepción excluida en reserva pública explícita
+    await expect(
+      runInTenantScope(appDb, tenantH.id, () =>
+        citasService.crearCita(
+          {
+            clienteId: cliH.id,
+            empleadoId: recepcion.id,
+            servicioId: srvH.id,
+            inicioEstimado: aLas(10),
+            origen: 'web_publica',
+          },
+          crypto.randomUUID(),
+          true,
+        ),
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    // 4. Almuerzo rechazado en reserva pública
+    await expect(
+      runInTenantScope(appDb, tenantH.id, () =>
+        citasService.crearCita(
+          {
+            clienteId: cliH.id,
+            empleadoId: empLocal.id,
+            servicioId: srvH.id,
+            inicioEstimado: aLas(12, 15),
+            origen: 'web_publica',
+          },
+          crypto.randomUUID(),
+          true,
+        ),
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    // 5. Sin empleadoId ("Cualquiera disponible") salta recepción y asigna empLocal heredando local
+    const resAuto = await runInTenantScope(appDb, tenantH.id, () =>
+      citasService.crearCita(
+        {
+          clienteId: cliH.id,
+          servicioId: srvH.id,
+          inicioEstimado: aLas(10),
+          origen: 'web_publica',
+        },
+        crypto.randomUUID(),
+        true,
+      ),
+    );
+    expect(resAuto.cita.empleadoId).toBe(empLocal.id);
+
+    // Reintento de la misma reserva pública sin empleadoId: el único empleado ya
+    // está ocupado por su propia cita y aun así devuelve la existente.
+    const cliReintento = await crearClienteFixture(tenantH.id);
+    const dtoReintento: CreateCitaDto = {
+      clienteId: cliReintento.id,
+      servicioId: srvH.id,
+      inicioEstimado: aLas(15),
+      origen: 'web_publica',
+    };
+    const keyReintento = crypto.randomUUID();
+    const primera = await runInTenantScope(appDb, tenantH.id, () =>
+      citasService.crearCita(dtoReintento, keyReintento, true),
+    );
+    const segunda = await runInTenantScope(appDb, tenantH.id, () =>
+      citasService.crearCita(dtoReintento, keyReintento, true),
+    );
+    expect(segunda.isExisting).toBe(true);
+    expect(segunda.cita.id).toBe(primera.cita.id);
+
+    // 6. Grupal pública con 1 válida y 1 fuera de jornada revierte toda la tx
+    const cliGrupo = await crearClienteFixture(tenantH.id);
+    const keyGrupo = `grp-${crypto.randomUUID()}`;
+    await expect(
+      runInTenantScope(appDb, tenantH.id, () =>
+        citasService.crearCitasGrupales(
+          {
+            citas: [
+              {
+                clienteId: cliGrupo.id,
+                empleadoId: empLocal.id,
+                servicioId: srvH.id,
+                inicioEstimado: aLas(14),
+                origen: 'web_publica',
+              },
+              {
+                clienteId: cliGrupo.id,
+                empleadoId: empLocal.id,
+                servicioId: srvH.id,
+                inicioEstimado: aLas(18), // fuera de 09-17
+                origen: 'web_publica',
+              },
+            ],
+          },
+          keyGrupo,
+          true,
+        ),
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    const filasGrupo = await runInTenantScope(appDb, tenantH.id, (tx) =>
+      tx
+        .select()
+        .from(schema.citas)
+        .where(eq(schema.citas.clienteId, cliGrupo.id)),
+    );
+    expect(filasGrupo).toHaveLength(0);
   });
 });

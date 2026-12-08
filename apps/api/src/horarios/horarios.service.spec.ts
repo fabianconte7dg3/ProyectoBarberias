@@ -6,7 +6,13 @@ import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { HorariosService, MAX_DIAS_EMISION_BLOQUEO } from './horarios.service';
 import { HorariosController } from './horarios.controller';
-import { resolverHorarioEfectivoDia } from './horario-efectivo.util';
+import {
+  calcularAlmuerzoEfectivo,
+  calcularMaxRetrasoMinutos,
+  obtenerDiaSemanaPanama,
+  resolverHorarioEfectivoDia,
+  validarRangoEnHorarioEfectivo,
+} from './horario-efectivo.util';
 import { AGENDA_ACTUALIZADA } from '../common/events/agenda-actualizada.event';
 import { CreateBloqueoDto } from './dto/create-bloqueo.dto';
 import { UpsertHorarioSemanalDto } from './dto/upsert-horario-semanal.dto';
@@ -611,6 +617,109 @@ describe('HorariosService - aislamiento multi-tenant', () => {
         ],
       });
       expect(await validate(dtoFormatoInvalido)).not.toHaveLength(0);
+    });
+  });
+
+  describe('funciones puras de horario efectivo y almuerzo dinámico', () => {
+    const horarioLunes = {
+      diaSemana: 'lunes' as const,
+      horaInicio: '09:00:00',
+      horaFin: '18:00:00',
+      horaAlmuerzoInicio: '12:00:00',
+      horaAlmuerzoFin: '13:00:00',
+      activo: true,
+    };
+
+    it('obtenerDiaSemanaPanama deriva el día según Panamá (-05:00), no UTC', () => {
+      // 2026-12-08T03:30:00Z = lunes 2026-12-07 22:30 en Panamá (ya es martes en UTC)
+      expect(obtenerDiaSemanaPanama(new Date('2026-12-08T03:30:00.000Z'))).toBe(
+        'lunes',
+      );
+      expect(obtenerDiaSemanaPanama('2026-12-07')).toBe('lunes');
+      expect(obtenerDiaSemanaPanama('2026-12-06')).toBe('domingo');
+    });
+
+    it('calcularMaxRetrasoMinutos toma el mayor retraso positivo del día', () => {
+      const est1 = new Date('2026-12-07T14:00:00.000Z');
+      const real1 = new Date('2026-12-07T14:15:00.000Z'); // +15m
+      const est2 = new Date('2026-12-07T15:00:00.000Z');
+      const real2 = new Date('2026-12-07T15:45:00.000Z'); // +45m
+      const est3 = new Date('2026-12-07T16:00:00.000Z');
+      const real3 = new Date('2026-12-07T15:55:00.000Z'); // adelantada, no cuenta
+
+      expect(
+        calcularMaxRetrasoMinutos([
+          { inicioEstimado: est1, inicioReal: real1 },
+          { inicioEstimado: est2, inicioReal: real2 },
+          { inicioEstimado: est3, inicioReal: real3 },
+          { inicioEstimado: est3, inicioReal: null },
+        ]),
+      ).toBe(45);
+    });
+
+    it('calcularAlmuerzoEfectivo desplaza por retraso y comprime contra horaFin', () => {
+      expect(calcularAlmuerzoEfectivo(horarioLunes, 30)).toEqual({
+        inicioMinutos: 750,
+        finMinutos: 810,
+        strInicio: '12:30',
+        strFin: '13:30',
+      });
+
+      // Retraso de 330m empuja 12:00-13:00 a 17:30-18:30 -> comprimido a 17:30-18:00
+      expect(calcularAlmuerzoEfectivo(horarioLunes, 330)).toEqual({
+        inicioMinutos: 1050,
+        finMinutos: 1080,
+        strInicio: '17:30',
+        strFin: '18:00',
+      });
+
+      // Retraso >= 360m empuja inicio >= horaFin -> desaparece
+      expect(calcularAlmuerzoEfectivo(horarioLunes, 360)).toBeNull();
+    });
+
+    it('validarRangoEnHorarioEfectivo valida jornada HH:mm:ss, medianoche y almuerzo desplazado', () => {
+      // Borde exacto inicio y fin
+      expect(
+        validarRangoEnHorarioEfectivo(
+          new Date('2026-12-07T09:00:00-05:00'),
+          new Date('2026-12-07T09:30:00-05:00'),
+          horarioLunes,
+        ),
+      ).toEqual({ valido: true });
+      expect(
+        validarRangoEnHorarioEfectivo(
+          new Date('2026-12-07T17:30:00-05:00'),
+          new Date('2026-12-07T18:00:00-05:00'),
+          horarioLunes,
+        ),
+      ).toEqual({ valido: true });
+
+      // Cruza medianoche en Panamá
+      expect(
+        validarRangoEnHorarioEfectivo(
+          new Date('2026-12-07T23:45:00-05:00'),
+          new Date('2026-12-08T00:15:00-05:00'),
+          { ...horarioLunes, horaFin: '23:59:00' },
+        ),
+      ).toEqual({ valido: false, motivo: 'cruza_medianoche' });
+
+      // Con retraso de 45 min, almuerzo pasa a 12:45-13:45: 12:00-12:30 cabe y 13:00-13:30 choca
+      expect(
+        validarRangoEnHorarioEfectivo(
+          new Date('2026-12-07T12:00:00-05:00'),
+          new Date('2026-12-07T12:30:00-05:00'),
+          horarioLunes,
+          45,
+        ),
+      ).toEqual({ valido: true });
+      expect(
+        validarRangoEnHorarioEfectivo(
+          new Date('2026-12-07T13:00:00-05:00'),
+          new Date('2026-12-07T13:30:00-05:00'),
+          horarioLunes,
+          45,
+        ),
+      ).toEqual({ valido: false, motivo: 'almuerzo' });
     });
   });
 });

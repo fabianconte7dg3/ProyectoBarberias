@@ -32,8 +32,11 @@ import {
 import { Observable, interval, merge } from 'rxjs';
 import { filter, map } from 'rxjs/operators';
 import {
+  calcularAlmuerzoEfectivo,
+  calcularMaxRetrasoMinutos,
+  obtenerDiaSemanaPanama,
   obtenerHorarioEfectivoDia,
-  type DiaSemana,
+  parseHoraAMinutos,
 } from './horario-efectivo.util';
 
 export const MAX_DIAS_EMISION_BLOQUEO = 60;
@@ -48,8 +51,7 @@ export class HorariosService {
 
   // Helpers para validación de tiempo "HH:mm"
   private parseTime(timeStr: string): number {
-    const [h, m] = timeStr.split(':').map(Number);
-    return h * 60 + m; // minutos desde medianoche
+    return parseHoraAMinutos(timeStr);
   }
 
   private validateDia(dia: DiaHorarioDto) {
@@ -352,18 +354,7 @@ export class HorariosService {
 
     return runInTenantScope(this.db, tenantId, async () => {
       const db = TenantContext.getDb();
-      const fechaDate = new Date(`${fechaYYYYMMDD}T00:00:00Z`); // UTC start of day
-
-      const diasSemana = [
-        'domingo',
-        'lunes',
-        'martes',
-        'miercoles',
-        'jueves',
-        'viernes',
-        'sabado',
-      ];
-      const diaString = diasSemana[fechaDate.getUTCDay()] as DiaSemana;
+      const diaString = obtenerDiaSemanaPanama(fechaYYYYMMDD);
 
       const { horario } = await obtenerHorarioEfectivoDia(
         db,
@@ -411,56 +402,12 @@ export class HorariosService {
         ),
       });
 
-      // Calcular máximo retraso acumulado del día
-      let maxRetrasoMinutos = 0;
-      for (const c of citasHoy) {
-        if (c.inicioReal && c.inicioEstimado) {
-          const diffMs = c.inicioReal.getTime() - c.inicioEstimado.getTime();
-          if (diffMs > 0) {
-            const diffMins = Math.floor(diffMs / 60000);
-            if (diffMins > maxRetrasoMinutos) {
-              maxRetrasoMinutos = diffMins;
-            }
-          }
-        }
-      }
-
-      // Calcular auto-almuerzo dinámico
-      let almuerzoCalculado = null;
-      if (horario.horaAlmuerzoInicio && horario.horaAlmuerzoFin) {
-        const almInicioMins =
-          this.parseTime(horario.horaAlmuerzoInicio) + maxRetrasoMinutos;
-        const jornadaFinMins = this.parseTime(horario.horaFin);
-        const duracionOriginalMins =
-          this.parseTime(horario.horaAlmuerzoFin) -
-          this.parseTime(horario.horaAlmuerzoInicio);
-
-        let almFinMins = almInicioMins + duracionOriginalMins;
-
-        // Regla de compresión contra horaFin
-        if (almFinMins > jornadaFinMins) {
-          almFinMins = jornadaFinMins;
-        }
-
-        if (almInicioMins < jornadaFinMins && almFinMins > almInicioMins) {
-          almuerzoCalculado = {
-            inicioMinutos: almInicioMins,
-            finMinutos: almFinMins,
-            strInicio: `${Math.floor(almInicioMins / 60)
-              .toString()
-              .padStart(
-                2,
-                '0',
-              )}:${(almInicioMins % 60).toString().padStart(2, '0')}`,
-            strFin: `${Math.floor(almFinMins / 60)
-              .toString()
-              .padStart(
-                2,
-                '0',
-              )}:${(almFinMins % 60).toString().padStart(2, '0')}`,
-          };
-        }
-      }
+      // Calcular máximo retraso acumulado del día y auto-almuerzo dinámico
+      const maxRetrasoMinutos = calcularMaxRetrasoMinutos(citasHoy);
+      const almuerzoCalculado = calcularAlmuerzoEfectivo(
+        horario,
+        maxRetrasoMinutos,
+      );
 
       // Formatear bloques ocupados para el frontend
       const ocupados = [

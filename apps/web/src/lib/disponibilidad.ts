@@ -83,6 +83,7 @@ export function calcularSlotsDisponibles(selectedDate: string, duracionMinutos: 
   if (Number.isNaN(dayStart.getTime())) return [];
   const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
   const todayPanama = formatInTimeZone(now, PANAMA_TIME_ZONE, 'yyyy-MM-dd');
+  if (selectedDate < todayPanama) return [];
   const isTodaySelection = selectedDate === todayPanama;
 
   const inicioJornada = minutosDesdeMedianoche(disp.jornada.inicio);

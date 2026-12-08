@@ -147,4 +147,14 @@ describe('calcularSlotsDisponibles', () => {
       '11:30',
     ]);
   });
+
+  it('no ofrece turnos de un día que ya pasó', () => {
+    const disp: DisponibilidadDia = {
+      disponible: true,
+      jornada: { inicio: '09:00:00', fin: '12:00:00' },
+      ocupados: [],
+      almuerzo: null,
+    };
+    expect(calcularSlotsDisponibles('2000-01-03', 30, disp)).toEqual([]);
+  });
 });
