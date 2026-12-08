@@ -1,18 +1,22 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ServiceSelection } from '@/components/booking/ServiceSelection';
 import { BarberSelection } from '@/components/booking/BarberSelection';
 import { BarberProfileCard } from '@/components/booking/BarberProfileCard';
 import { BookingSidebarSummary } from '@/components/booking/BookingSidebarSummary';
 import { BottomAction } from '@/components/ui/BottomAction';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Servicio, Empleado, ComboPublico, reservaSeleccionSchema } from '@/lib/types';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, CalendarOff } from 'lucide-react';
 import { useRouter, useParams } from 'next/navigation';
 import { useBookingStore } from '@/lib/store';
 import { useHydration } from '@/hooks/useHydration';
 import { fetchPublic } from '@/lib/api';
+import { mensajeDeError } from '@/lib/errores';
 import { useTenant } from '@/lib/tenant-context';
 import { cn } from '@/lib/utils';
 
@@ -36,12 +40,14 @@ export default function ReservarPage() {
   const empleadoIdStore = useBookingStore((state) => state.empleadoId);
   const setServicioYEmpleado = useBookingStore((state) => state.setServicioYEmpleado);
   const setComboYEmpleado = useBookingStore((state) => state.setComboYEmpleado);
+  const clearEmpleado = useBookingStore((state) => state.clearEmpleado);
 
   // Datos reales de la API
   const [serviciosList, setServiciosList] = useState<Servicio[]>([]);
   const [combosList, setCombosList] = useState<ComboPublico[]>([]);
   const [empleadosList, setEmpleadosList] = useState<Empleado[]>([]);
   const [loadingData, setLoadingData] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Selección de esta pantalla. `null` = el usuario todavía no tocó nada, así que
   // lo que manda es lo que haya en el store (una reserva a medio hacer que vuelve
@@ -49,37 +55,56 @@ export default function ReservarPage() {
   const [seleccionLocal, setSeleccionLocal] = useState<SeleccionReserva | null>(null);
 
   // Cargar Servicios, Combos y Empleados en vivo desde el Backend
-  useEffect(() => {
-    async function loadPublicCatalog() {
-      setLoadingData(true);
-      try {
-        const [serviciosData, combosData, staffData] = await Promise.all([
-          fetchPublic<Servicio[]>(`/servicios/publico/${tenantSlug}`),
-          fetchPublic<ComboPublico[]>(`/combos/publico/${tenantSlug}`),
-          fetchPublic<Array<{ id: string; nombreCompleto: string; rol: string }>>(`/auth/staff/${tenantSlug}`),
-        ]);
+  const loadPublicCatalog = useCallback(async () => {
+    setLoadingData(true);
+    setLoadError(null);
+    try {
+      const [serviciosData, combosData, staffData] = await Promise.all([
+        fetchPublic<Servicio[]>(`/servicios/publico/${tenantSlug}`),
+        fetchPublic<ComboPublico[]>(`/combos/publico/${tenantSlug}`),
+        fetchPublic<
+          Array<{ id: string; nombreCompleto: string; rol: string; recibeReservas?: boolean }>
+        >(`/auth/staff/${tenantSlug}`),
+      ]);
 
-        setServiciosList(serviciosData || []);
-        setCombosList(combosData || []);
+      setServiciosList(serviciosData || []);
+      setCombosList(combosData || []);
 
-        const empleadosMapped: Empleado[] = (staffData || [])
-          .filter((s) => s.rol === 'empleado' || s.rol === 'admin')
-          .map((s) => ({
-            id: s.id,
-            nombre: s.nombreCompleto,
-            fotoUrl: null,
-          }));
+      const empleadosMapped: Empleado[] = (staffData || [])
+        .filter(
+          (s) =>
+            (s.rol === 'empleado' || s.rol === 'admin') &&
+            s.recibeReservas !== false,
+        )
+        .map((s) => ({
+          id: s.id,
+          nombre: s.nombreCompleto,
+          fotoUrl: null,
+        }));
 
-        setEmpleadosList(empleadosMapped);
-      } catch (err) {
-        console.error('Error cargando catálogo público del negocio:', err);
-      } finally {
-        setLoadingData(false);
-      }
+      setEmpleadosList(empleadosMapped);
+    } catch (err) {
+      console.error('Error cargando catálogo público del negocio:', err);
+      setLoadError(
+        mensajeDeError(err) || 'No se pudo cargar el catálogo de reservas. Intenta nuevamente.',
+      );
+    } finally {
+      setLoadingData(false);
     }
-
-    loadPublicCatalog();
   }, [tenantSlug]);
+
+  useEffect(() => {
+    void (async () => {
+      await loadPublicCatalog();
+    })();
+  }, [loadPublicCatalog]);
+
+  useEffect(() => {
+    if (!isHydrated || loadingData || loadError) return;
+    if (empleadoIdStore && !empleadosList.some((e) => e.id === empleadoIdStore)) {
+      clearEmpleado();
+    }
+  }, [isHydrated, loadingData, loadError, empleadoIdStore, empleadosList, clearEmpleado]);
 
   const empleadoUnicoId = empleadosList.length === 1 ? empleadosList[0].id : undefined;
 
@@ -213,6 +238,43 @@ export default function ReservarPage() {
 
   const servicioLabelLower = tenant.terminologiaServicio.toLowerCase();
   const empleadoLabelLower = tenant.terminologiaEmpleado.toLowerCase();
+
+  if (loadError) {
+    return (
+      <div className="py-10 sm:py-14 flex items-center justify-center">
+        <Card variant="surface" className="max-w-md w-full p-6 sm:p-8 text-center space-y-4">
+          <Alert variant="destructive" title="No se pudo cargar el catálogo" className="text-left">
+            {loadError}
+          </Alert>
+          <Button type="button" onClick={() => void loadPublicCatalog()}>
+            Reintentar
+          </Button>
+        </Card>
+      </div>
+    );
+  }
+
+  if (empleadosList.length === 0) {
+    const nombreNegocio = tenant.nombreComercial || tenantSlug.replace(/-/g, ' ');
+    return (
+      <div className="py-10 sm:py-14 flex items-center justify-center">
+        <Card variant="surface" className="max-w-md w-full p-6 sm:p-8 text-center space-y-4">
+          <div className="mx-auto size-14 rounded-full bg-surface-hover border border-border flex items-center justify-center text-muted-foreground">
+            <CalendarOff className="size-7" aria-hidden="true" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold text-foreground">
+              Sin {empleadoLabelLower}s disponibles en línea
+            </h2>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Por el momento {nombreNegocio} no tiene {empleadoLabelLower}s habilitados para recibir
+              reservas en línea. Contáctanos directamente para agendar tu visita.
+            </p>
+          </div>
+        </Card>
+      </div>
+    );
+  }
 
   const missingHint = !hasServiceOrCombo
     ? `Elige primero tu ${servicioLabelLower}`

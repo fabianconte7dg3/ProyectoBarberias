@@ -102,4 +102,27 @@ describe('AdminAgendaPage', () => {
       expect(screen.queryByText('En silla')).not.toBeNull();
     });
   });
+
+  it('sigue mostrando en la agenda interna a integrantes con recibeReservas=false', async () => {
+    mockedFetchApi.mockImplementation(async (path: string) => {
+      if (path.startsWith('/auth/staff/')) {
+        return [
+          { id: 'e1', nombreCompleto: 'Dra. Sofía', rol: 'admin', recibeReservas: false },
+          { id: 'e2', nombreCompleto: 'Dr. Mateo', rol: 'empleado', recibeReservas: false },
+        ];
+      }
+      return [];
+    });
+
+    render(
+      <TenantProvider tenant={tenantVet}>
+        <AdminAgendaPage />
+      </TenantProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.queryAllByText('Dra. Sofía').length).toBeGreaterThan(0);
+      expect(screen.queryAllByText('Dr. Mateo').length).toBeGreaterThan(0);
+    });
+  });
 });

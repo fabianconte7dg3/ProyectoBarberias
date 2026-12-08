@@ -113,6 +113,9 @@ describe('ConfirmarReservaPage - validación de motivo, mascota/paciente y enví
 
   it('veterinaria: pide nombre de mascota obligatorio y especie si está configurada, los envía en el POST y muestra nombre en éxito', async () => {
     mockedFetchPublic
+      .mockResolvedValueOnce([
+        { id: 'emp-1', nombreCompleto: 'Dr. Vet', rol: 'empleado', recibeReservas: true },
+      ])
       .mockResolvedValueOnce({ id: 'cli-1' })
       .mockResolvedValueOnce({ id: 'cita-1', estado: 'programada' });
 
@@ -182,6 +185,9 @@ describe('ConfirmarReservaPage - validación de motivo, mascota/paciente y enví
 
   it('clínica médica ofrece switch opcional "La cita es para otra persona" con nombre y permite reservar sin activarlo', async () => {
     mockedFetchPublic
+      .mockResolvedValueOnce([
+        { id: 'emp-1', nombreCompleto: 'Dr. Vet', rol: 'empleado', recibeReservas: true },
+      ])
       .mockResolvedValueOnce({ id: 'cli-med-1' })
       .mockResolvedValueOnce({ id: 'cita-med-1', estado: 'programada' });
 
@@ -236,5 +242,72 @@ describe('ConfirmarReservaPage - validación de motivo, mascota/paciente y enví
     expect(screen.queryByLabelText(/Especie/i)).toBeNull();
     expect(screen.queryByRole('switch', { name: /La cita es para otra persona/i })).toBeNull();
     expect(screen.queryByLabelText(/Motivo de la visita/i)).toBeNull();
+  });
+
+  it('si el profesional elegido ya no recibe reservas al confirmar, no crea cliente ni cita, limpia selección y permite volver a elegir', async () => {
+    mockedFetchPublic.mockResolvedValueOnce([
+      { id: 'emp-1', nombreCompleto: 'Dr. Vet', rol: 'empleado', recibeReservas: false },
+    ]);
+
+    render(
+      <TenantProvider tenant={tenantBarberia}>
+        <ConfirmarReservaPage />
+      </TenantProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Nombre y apellido/i), {
+      target: { value: 'Luis Pérez' },
+    });
+    fireEvent.change(screen.getByLabelText(/WhatsApp/i), {
+      target: { value: '61234567' },
+    });
+
+    const btnConfirmar = screen.getAllByRole('button', { name: /Confirmar reserva/i })[0] as HTMLButtonElement;
+    fireEvent.click(btnConfirmar);
+
+    expect(await screen.findByText(/Dr\. Vet no recibe reservas en línea/i)).toBeTruthy();
+    expect(mockedFetchPublic).toHaveBeenCalledTimes(1);
+    expect(mockedFetchPublic).toHaveBeenCalledWith('/auth/staff/veterinaria-piloto');
+    expect(mockedFetchPublic).not.toHaveBeenCalledWith('/clientes/publico', expect.anything());
+    expect(mockedFetchPublic).not.toHaveBeenCalledWith('/citas/publica', expect.anything());
+
+    expect(useBookingStore.getState().empleadoId).toBeUndefined();
+    expect(useBookingStore.getState().empleadoNombre).toBeUndefined();
+    expect(useBookingStore.getState().fecha).toBeUndefined();
+    expect(useBookingStore.getState().hora).toBeUndefined();
+    expect(replaceMock).not.toHaveBeenCalled();
+
+    const btnVolver = screen.getByRole('button', { name: /Elegir otro barbero/i });
+    fireEvent.click(btnVolver);
+    expect(replaceMock).toHaveBeenCalledWith('/veterinaria-piloto/reservar');
+  });
+
+  it('si falla por red la verificación de staff al confirmar, continúa con el envío normal al servidor', async () => {
+    mockedFetchPublic
+      .mockRejectedValueOnce(new Error('Network error'))
+      .mockResolvedValueOnce({ id: 'cli-net-1' })
+      .mockResolvedValueOnce({ id: 'cita-net-1', estado: 'programada' });
+
+    render(
+      <TenantProvider tenant={tenantBarberia}>
+        <ConfirmarReservaPage />
+      </TenantProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Nombre y apellido/i), {
+      target: { value: 'Luis Pérez' },
+    });
+    fireEvent.change(screen.getByLabelText(/WhatsApp/i), {
+      target: { value: '61234567' },
+    });
+
+    const btnConfirmar = screen.getAllByRole('button', { name: /Confirmar reserva/i })[0] as HTMLButtonElement;
+    fireEvent.click(btnConfirmar);
+
+    await waitFor(() => {
+      expect(mockedFetchPublic).toHaveBeenCalledWith('/citas/publica', expect.anything());
+    });
+    expect(mockedFetchPublic).toHaveBeenCalledWith('/clientes/publico', expect.anything());
+    expect(await screen.findByText(/¡Reserva confirmada!/i)).toBeTruthy();
   });
 });

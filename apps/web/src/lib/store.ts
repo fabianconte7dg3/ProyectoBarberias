@@ -21,6 +21,7 @@ export interface BookingState {
   setComboYEmpleado: (comboId: string, empleadoId: string | null, duracionMinutos: number, itemNombre: string, itemPrecio: string, empleadoNombre: string | null) => void;
   setFechaYHora: (fecha: string, hora: string) => void;
   setUltimaReservaPacienteNombre: (nombre: string | null) => void;
+  clearEmpleado: () => void;
   reset: () => void;
 }
 
@@ -44,6 +45,7 @@ export const useBookingStore = create<BookingState>()(
         set({ comboId, servicioId: undefined, empleadoId, duracionMinutos, itemNombre, itemPrecio, empleadoNombre, ultimaReservaPacienteNombre: undefined }),
       setFechaYHora: (fecha, hora) => set({ fecha, hora }),
       setUltimaReservaPacienteNombre: (ultimaReservaPacienteNombre) => set({ ultimaReservaPacienteNombre }),
+      clearEmpleado: () => set({ empleadoId: undefined, empleadoNombre: undefined, fecha: undefined, hora: undefined }),
       reset: () => set({ servicioId: undefined, comboId: undefined, empleadoId: undefined, itemNombre: undefined, itemPrecio: undefined, empleadoNombre: undefined, duracionMinutos: undefined, fecha: undefined, hora: undefined })
     }),
     {

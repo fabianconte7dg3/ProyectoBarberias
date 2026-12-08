@@ -13,11 +13,12 @@ import { SuccessView } from '@/components/booking/SuccessView';
 import { BottomAction } from '@/components/ui/BottomAction';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, CalendarOff, Loader2 } from 'lucide-react';
 import {
   MAX_ESPECIE_PACIENTE,
   MAX_MOTIVO_CITA,
@@ -51,6 +52,7 @@ function ConfirmarContent() {
     hora,
     ultimaReservaPacienteNombre,
     setUltimaReservaPacienteNombre,
+    clearEmpleado,
     reset,
   } = useBookingStore();
 
@@ -65,6 +67,7 @@ function ConfirmarContent() {
   const [motivoTouched, setMotivoTouched] = useState(false);
   const [status, setStatus] = useState<FormStatus>(isSuccessQuery ? 'success' : 'idle');
   const [errorMessage, setErrorMessage] = useState('');
+  const [profesionalNoDisponible, setProfesionalNoDisponible] = useState<string | null>(null);
 
   const motivoRequerido = requiereMotivo(tenant.industria);
   const esVeterinaria = tenant.industria === 'veterinaria';
@@ -78,12 +81,22 @@ function ConfirmarContent() {
   const pacienteNombreRequerido = esVeterinaria || (esClinicaMedica && paraOtraPersona);
 
   useEffect(() => {
-    if (isHydrated && status !== 'success') {
+    if (isHydrated && status !== 'success' && !profesionalNoDisponible) {
       if ((!servicioId && !comboId) || !fecha || !hora) {
         router.replace(`/${tenantSlug}/reservar`);
       }
     }
-  }, [isHydrated, status, servicioId, comboId, fecha, hora, router, tenantSlug]);
+  }, [
+    isHydrated,
+    status,
+    profesionalNoDisponible,
+    servicioId,
+    comboId,
+    fecha,
+    hora,
+    router,
+    tenantSlug,
+  ]);
 
   const motivoTrimmed = motivo.trim();
   const motivoError =
@@ -131,6 +144,36 @@ function ConfirmarContent() {
     setErrorMessage('');
 
     try {
+      if (empleadoId && empleadoId.trim().length > 0) {
+        let profesionalDeshabilitado = false;
+        let nombreProfesional = empleadoNombre || null;
+        try {
+          const staffData = await fetchPublic<
+            Array<{ id: string; nombreCompleto?: string; rol: string; recibeReservas?: boolean }>
+          >(`/auth/staff/${tenantSlug}`);
+          if (Array.isArray(staffData)) {
+            const miembro = staffData.find((s) => s.id === empleadoId);
+            if (
+              !miembro ||
+              (miembro.rol !== 'empleado' && miembro.rol !== 'admin') ||
+              miembro.recibeReservas === false
+            ) {
+              profesionalDeshabilitado = true;
+              nombreProfesional = nombreProfesional || miembro?.nombreCompleto || null;
+            }
+          }
+        } catch {
+          // Si la comprobación falla por red, seguir como hoy; el servidor rechaza si aplica.
+        }
+
+        if (profesionalDeshabilitado) {
+          setProfesionalNoDisponible(nombreProfesional || tenant.terminologiaEmpleado);
+          clearEmpleado();
+          setStatus('idle');
+          return;
+        }
+      }
+
       let clienteId = '';
       try {
         const nuevoCliente = await fetchPublic<{ id: string }>('/clientes/publico', {
@@ -207,6 +250,36 @@ function ConfirmarContent() {
         tenantSlug={tenantSlug}
         pacienteNombre={ultimaReservaPacienteNombre}
       />
+    );
+  }
+
+  if (profesionalNoDisponible) {
+    const empleadoLabelLower = tenant.terminologiaEmpleado.toLowerCase();
+    return (
+      <div className="py-10 sm:py-14 flex items-center justify-center">
+        <Card
+          variant="surface"
+          role="alert"
+          className="max-w-md w-full p-6 sm:p-8 text-center space-y-4"
+        >
+          <div className="mx-auto size-14 rounded-full bg-surface-hover border border-border flex items-center justify-center text-muted-foreground">
+            <CalendarOff className="size-7" aria-hidden="true" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold text-foreground">
+              {profesionalNoDisponible} no recibe reservas en línea
+            </h2>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Este {empleadoLabelLower} ya no está recibiendo reservas en línea en este momento.
+              Elige otra opción para continuar.
+            </p>
+          </div>
+          <Button type="button" onClick={() => router.replace(`/${tenantSlug}/reservar`)}>
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            <span>Elegir otro {empleadoLabelLower}</span>
+          </Button>
+        </Card>
+      </div>
     );
   }
 

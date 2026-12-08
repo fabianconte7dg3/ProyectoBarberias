@@ -19,6 +19,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
+import { cn } from '@/lib/utils';
 import {
   Table,
   TableBody,
@@ -45,6 +47,7 @@ interface UsuarioStaff {
   porcentajeComision?: string;
   porcentajeComisionProducto?: string;
   activo: boolean;
+  recibeReservas?: boolean;
   tokenActivacion?: string;
 }
 
@@ -75,6 +78,9 @@ export default function AdminEmpleadosPage() {
   const [comisionProductoInput, setComisionProductoInput] = useState<string>('0');
   const [savingComision, setSavingComision] = useState(false);
   const [comisionModalError, setComisionModalError] = useState('');
+  const [savingDisponibilidadIds, setSavingDisponibilidadIds] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   const { currentUser, isChecking, isAuthorized } = useAdminAuth({
     tenantSlug,
@@ -151,6 +157,47 @@ export default function AdminEmpleadosPage() {
     }
   };
 
+  const handleToggleDisponibilidad = async (usuario: UsuarioStaff, nuevoValor: boolean) => {
+    if (savingDisponibilidadIds.has(usuario.id) || currentUser?.rol !== 'admin') {
+      return;
+    }
+
+    const valorAnterior = usuario.recibeReservas ?? true;
+
+    setError('');
+    setSuccessMsg('');
+    setStaff((prev) =>
+      prev.map((item) =>
+        item.id === usuario.id ? { ...item, recibeReservas: nuevoValor } : item,
+      ),
+    );
+    setSavingDisponibilidadIds((prev) => {
+      const next = new Set(prev);
+      next.add(usuario.id);
+      return next;
+    });
+
+    try {
+      await fetchApi(`/usuarios/${usuario.id}/disponibilidad`, {
+        method: 'PATCH',
+        body: JSON.stringify({ recibeReservas: nuevoValor }),
+      });
+    } catch (err) {
+      setStaff((prev) =>
+        prev.map((item) =>
+          item.id === usuario.id ? { ...item, recibeReservas: valorAnterior } : item,
+        ),
+      );
+      setError(mensajeDeError(err) || 'No se pudo actualizar si recibe reservas en línea.');
+    } finally {
+      setSavingDisponibilidadIds((prev) => {
+        const next = new Set(prev);
+        next.delete(usuario.id);
+        return next;
+      });
+    }
+  };
+
   if (!canRender) {
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4 text-sm font-semibold text-muted-foreground">
@@ -213,6 +260,7 @@ export default function AdminEmpleadosPage() {
                 <TableHead>Integrante</TableHead>
                 <TableHead>Rol</TableHead>
                 <TableHead>Acceso</TableHead>
+                <TableHead>Reservas</TableHead>
                 <TableHead>Comisiones</TableHead>
                 <TableHead className="text-right">Acciones</TableHead>
               </TableRow>
@@ -250,6 +298,33 @@ export default function AdminEmpleadosPage() {
                           ? 'Activo (Con PIN)'
                           : 'Pendiente de PIN'}
                     </Badge>
+                  </TableCell>
+
+                  <TableCell label="Reservas">
+                    {u.rol === 'empleado' || u.rol === 'admin' ? (
+                      <div className="inline-flex items-center justify-end md:justify-start gap-2.5">
+                        <Switch
+                          checked={u.recibeReservas ?? true}
+                          onCheckedChange={(checked) => handleToggleDisponibilidad(u, checked)}
+                          disabled={
+                            savingDisponibilidadIds.has(u.id) || currentUser?.rol !== 'admin'
+                          }
+                          aria-label={`Recibe reservas: ${u.nombreCompleto}`}
+                        />
+                        <span
+                          className={cn(
+                            'text-xs font-medium',
+                            (u.recibeReservas ?? true)
+                              ? 'text-foreground'
+                              : 'text-muted-foreground',
+                          )}
+                        >
+                          {(u.recibeReservas ?? true) ? 'Activado' : 'Apagado'}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    )}
                   </TableCell>
 
                   <TableCell label="Comisiones">

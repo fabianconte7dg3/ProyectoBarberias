@@ -10,7 +10,8 @@ import { TimeSlotGrid } from '@/components/booking/TimeSlotGrid';
 import { BookingSidebarSummary } from '@/components/booking/BookingSidebarSummary';
 import { BottomAction } from '@/components/ui/BottomAction';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { Card } from '@/components/ui/card';
+import { ArrowLeft, ArrowRight, CalendarOff } from 'lucide-react';
 import { format, parse } from 'date-fns';
 import { reservaFechaHoraSchema } from '@/lib/types';
 import { fetchPublic, API_URL } from '@/lib/api';
@@ -31,6 +32,7 @@ export default function FechaPage() {
   const fechaStore = useBookingStore((state) => state.fecha);
   const horaStore = useBookingStore((state) => state.hora);
   const setFechaYHora = useBookingStore((state) => state.setFechaYHora);
+  const clearEmpleado = useBookingStore((state) => state.clearEmpleado);
   const itemNombre = useBookingStore((state) => state.itemNombre);
   const itemPrecio = useBookingStore((state) => state.itemPrecio);
   const empleadoNombre = useBookingStore((state) => state.empleadoNombre);
@@ -38,6 +40,8 @@ export default function FechaPage() {
   const [eleccionLocal, setEleccionLocal] = useState<{ fecha: string; hora?: string } | null>(null);
   const [slots, setSlots] = useState<string[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(true);
+  const [sinEquipoDisponible, setSinEquipoDisponible] = useState(false);
+  const [profesionalDeshabilitado, setProfesionalDeshabilitado] = useState<string | null>(null);
 
   const eventSourcesRef = useRef<EventSource[]>([]);
 
@@ -55,23 +59,45 @@ export default function FechaPage() {
   }, [isHydrated, servicioId, comboId, router, tenantSlug]);
 
   const cargarSlots = useCallback(async () => {
-    if (!selectedDate) return;
+    if (!selectedDate || profesionalDeshabilitado || sinEquipoDisponible) return;
     setLoadingSlots(true);
     try {
+      const staffData = await fetchPublic<
+        Array<{ id: string; nombreCompleto: string; rol: string; recibeReservas?: boolean }>
+      >(`/auth/staff/${tenantSlug}`);
+      const habilitados = (staffData || []).filter(
+        (s) => (s.rol === 'empleado' || s.rol === 'admin') && s.recibeReservas !== false,
+      );
+
+      if (habilitados.length === 0) {
+        if (empleadoIdStore) {
+          clearEmpleado();
+        }
+        setSinEquipoDisponible(true);
+        setSlots([]);
+        return;
+      }
+
+      setSinEquipoDisponible(false);
+
       if (empleadoIdStore) {
+        if (!habilitados.some((e) => e.id === empleadoIdStore)) {
+          const nombreExcluido =
+            empleadoNombre ||
+            staffData?.find((s) => s.id === empleadoIdStore)?.nombreCompleto ||
+            tenant.terminologiaEmpleado;
+          setProfesionalDeshabilitado(nombreExcluido);
+          clearEmpleado();
+          setSlots([]);
+          return;
+        }
         const disp = await fetchPublic<DisponibilidadDia>(
           `/horarios/disponibilidad?empleadoId=${empleadoIdStore}&fecha=${selectedDate}`,
         );
         setSlots(calcularSlotsDisponibles(selectedDate, duracionMinutos, disp));
       } else {
-        const staffData = await fetchPublic<Array<{ id: string; rol: string }>>(
-          `/auth/staff/${tenantSlug}`,
-        );
-        const empleados = (staffData || []).filter(
-          (s) => s.rol === 'empleado' || s.rol === 'admin',
-        );
         const disponibilidades = await Promise.all(
-          empleados.map((e) =>
+          habilitados.map((e) =>
             fetchPublic<DisponibilidadDia>(
               `/horarios/disponibilidad?empleadoId=${e.id}&fecha=${selectedDate}`,
             ),
@@ -89,7 +115,17 @@ export default function FechaPage() {
     } finally {
       setLoadingSlots(false);
     }
-  }, [selectedDate, empleadoIdStore, duracionMinutos, tenantSlug]);
+  }, [
+    selectedDate,
+    empleadoIdStore,
+    duracionMinutos,
+    tenantSlug,
+    profesionalDeshabilitado,
+    sinEquipoDisponible,
+    clearEmpleado,
+    empleadoNombre,
+    tenant.terminologiaEmpleado,
+  ]);
 
   useEffect(() => {
     void (async () => {
@@ -102,28 +138,31 @@ export default function FechaPage() {
     eventSourcesRef.current.forEach((es) => es.close());
     eventSourcesRef.current = [];
 
-    if (!selectedDate) return;
+    if (!selectedDate || profesionalDeshabilitado || sinEquipoDisponible) return;
 
     let cancelado = false;
 
     async function conectar() {
       let empleadoIds: string[] = [];
-      if (empleadoIdStore) {
-        empleadoIds = [empleadoIdStore];
-      } else {
-        try {
-          const staffData = await fetchPublic<Array<{ id: string; rol: string }>>(
-            `/auth/staff/${tenantSlug}`,
-          );
-          empleadoIds = (staffData || [])
-            .filter((s) => s.rol === 'empleado' || s.rol === 'admin')
-            .map((s) => s.id);
-        } catch {
-          return;
+      try {
+        const staffData = await fetchPublic<
+          Array<{ id: string; rol: string; recibeReservas?: boolean }>
+        >(`/auth/staff/${tenantSlug}`);
+        const habilitados = (staffData || []).filter(
+          (s) => (s.rol === 'empleado' || s.rol === 'admin') && s.recibeReservas !== false,
+        );
+        if (empleadoIdStore) {
+          if (habilitados.some((s) => s.id === empleadoIdStore)) {
+            empleadoIds = [empleadoIdStore];
+          }
+        } else {
+          empleadoIds = habilitados.map((s) => s.id);
         }
+      } catch {
+        return;
       }
 
-      if (cancelado) return;
+      if (cancelado || empleadoIds.length === 0) return;
 
       empleadoIds.forEach((empleadoId) => {
         const es = new EventSource(
@@ -142,9 +181,10 @@ export default function FechaPage() {
       eventSourcesRef.current = [];
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDate, empleadoIdStore, tenantSlug]);
+  }, [selectedDate, empleadoIdStore, tenantSlug, profesionalDeshabilitado, sinEquipoDisponible]);
 
   const handleDateSelect = (date: string) => {
+    setSinEquipoDisponible(false);
     setEleccionLocal({ fecha: date, hora: undefined });
   };
 
@@ -165,10 +205,46 @@ export default function FechaPage() {
     router.push(`/${tenantSlug}/reservar/confirmar`);
   };
 
-  if (!isHydrated || (!servicioId && !comboId)) {
+  if (!isHydrated || ((!servicioId && !comboId) && !profesionalDeshabilitado && !sinEquipoDisponible)) {
     return (
       <div className="min-h-[40vh] flex items-center justify-center text-xs font-medium text-muted-foreground">
         Cargando...
+      </div>
+    );
+  }
+
+  if (!loadingSlots && (sinEquipoDisponible || profesionalDeshabilitado)) {
+    const empleadoLabelLower = tenant.terminologiaEmpleado.toLowerCase();
+    return (
+      <div className="py-10 sm:py-14 flex items-center justify-center">
+        <Card variant="surface" className="max-w-md w-full p-6 sm:p-8 text-center space-y-4">
+          <div className="mx-auto size-14 rounded-full bg-surface-hover border border-border flex items-center justify-center text-muted-foreground">
+            <CalendarOff className="size-7" aria-hidden="true" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold text-foreground">
+              {sinEquipoDisponible
+                ? `Sin ${empleadoLabelLower}s disponibles en línea`
+                : `${profesionalDeshabilitado} no recibe reservas en línea`}
+            </h2>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              {sinEquipoDisponible
+                ? `Por el momento no hay ${empleadoLabelLower}s habilitados para recibir citas por internet. Contáctanos directamente para agendar tu visita.`
+                : `Este ${empleadoLabelLower} ya no está recibiendo reservas en línea en este momento. Elige otra opción para continuar.`}
+            </p>
+          </div>
+          <Button
+            type="button"
+            onClick={() => router.replace(`/${tenantSlug}/reservar`)}
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            <span>
+              {sinEquipoDisponible
+                ? 'Volver al inicio de reserva'
+                : `Elegir otro ${empleadoLabelLower}`}
+            </span>
+          </Button>
+        </Card>
       </div>
     );
   }
