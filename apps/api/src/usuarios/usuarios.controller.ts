@@ -10,6 +10,7 @@ import {
   Headers,
   HttpCode,
   HttpStatus,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { UsuariosService } from './usuarios.service';
@@ -17,6 +18,7 @@ import { InviteStaffDto } from './dto/invite-staff.dto';
 import { ActivateStaffDto } from './dto/activate-staff.dto';
 import { VerifyActivationTokenDto } from './dto/verify-activation-token.dto';
 import { UpdateComisionDto } from './dto/update-comision.dto';
+import { UpdateDisponibilidadDto } from './dto/update-disponibilidad.dto';
 import { UpdateIdentidadDto } from './dto/update-identidad.dto';
 import { ResetPinDto } from './dto/reset-pin.dto';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -118,6 +120,24 @@ export class UsuariosController {
       id,
       dto.porcentajeComision,
       dto.porcentajeComisionProducto,
+      req.user.userId,
+      ip,
+      userAgent,
+    );
+  }
+
+  @Roles('admin')
+  @Patch(':id/disponibilidad')
+  updateDisponibilidad(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateDisponibilidadDto,
+    @Req() req: AuthenticatedRequest,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent: string,
+  ) {
+    return this.usuariosService.updateDisponibilidad(
+      id,
+      dto.recibeReservas,
       req.user.userId,
       ip,
       userAgent,

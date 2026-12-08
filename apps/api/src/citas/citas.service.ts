@@ -369,7 +369,11 @@ export class CitasService {
   ): Promise<string> {
     if (empleadoId) {
       const [empleado] = await db
-        .select({ id: usuarios.id, rol: usuarios.rol })
+        .select({
+          id: usuarios.id,
+          rol: usuarios.rol,
+          recibeReservas: usuarios.recibeReservas,
+        })
         .from(usuarios)
         .where(
           and(
@@ -389,6 +393,12 @@ export class CitasService {
       ) {
         throw new ConflictException(
           'El usuario seleccionado no atiende reservas públicas.',
+        );
+      }
+
+      if (esPublica && empleado.recibeReservas === false) {
+        throw new ConflictException(
+          'Este profesional no está recibiendo reservas en línea en este momento.',
         );
       }
 
@@ -427,7 +437,11 @@ export class CitasService {
     }
 
     const staff = await db
-      .select({ id: usuarios.id, rol: usuarios.rol })
+      .select({
+        id: usuarios.id,
+        rol: usuarios.rol,
+        recibeReservas: usuarios.recibeReservas,
+      })
       .from(usuarios)
       .where(
         and(
@@ -443,8 +457,9 @@ export class CitasService {
       );
 
     const staffElegible = staff.filter(
-      (s: { id: string; rol: string }) =>
-        s.rol === 'empleado' || s.rol === 'admin',
+      (s: { id: string; rol: string; recibeReservas?: boolean }) =>
+        (s.rol === 'empleado' || s.rol === 'admin') &&
+        s.recibeReservas !== false,
     );
     if (staffElegible.length === 0) {
       throw new ConflictException(
@@ -1492,7 +1507,11 @@ export class CitasService {
     // Usamos runInTenantScope para aplicar RLS
     return await runInTenantScope(this.db, tenantId, async (tx) => {
       const [empleado] = await tx
-        .select({ id: usuarios.id })
+        .select({
+          id: usuarios.id,
+          rol: usuarios.rol,
+          recibeReservas: usuarios.recibeReservas,
+        })
         .from(usuarios)
         .where(
           and(
@@ -1503,6 +1522,20 @@ export class CitasService {
         );
       if (!empleado) {
         throw new NotFoundException('Empleado no encontrado o inactivo');
+      }
+      if (
+        empleado.rol &&
+        empleado.rol !== 'empleado' &&
+        empleado.rol !== 'admin'
+      ) {
+        throw new ConflictException(
+          'El usuario seleccionado no atiende reservas públicas.',
+        );
+      }
+      if (empleado.recibeReservas === false) {
+        throw new ConflictException(
+          'Este profesional no está recibiendo reservas en línea en este momento.',
+        );
       }
 
       const bloqueosSolapados = await tx

@@ -264,6 +264,7 @@ export class AuthService {
             id: true,
             nombreCompleto: true,
             rol: true,
+            recibeReservas: true,
           },
         });
       },

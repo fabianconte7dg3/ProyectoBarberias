@@ -341,6 +341,34 @@ export class HorariosService {
     });
   }
 
+  private async usuarioRecibeReservasEnTenant(
+    db: TenantDb,
+    tenantId: string,
+    empleadoId: string,
+  ): Promise<boolean> {
+    const [usuario] = await db
+      .select({
+        id: schema.usuarios.id,
+        rol: schema.usuarios.rol,
+        activo: schema.usuarios.activo,
+        recibeReservas: schema.usuarios.recibeReservas,
+      })
+      .from(schema.usuarios)
+      .where(
+        and(
+          eq(schema.usuarios.id, empleadoId),
+          eq(schema.usuarios.tenantId, tenantId),
+        ),
+      );
+
+    return Boolean(
+      usuario &&
+      usuario.activo &&
+      usuario.recibeReservas !== false &&
+      (usuario.rol === 'empleado' || usuario.rol === 'admin'),
+    );
+  }
+
   async getDisponibilidad(empleadoId: string, fechaYYYYMMDD: string) {
     // Buscar tenant del empleado con SECURITY DEFINER
     const res = await this.db.execute<{ tenant_id: string | null }>(
@@ -354,6 +382,20 @@ export class HorariosService {
 
     return runInTenantScope(this.db, tenantId, async () => {
       const db = TenantContext.getDb();
+      const recibeReservas = await this.usuarioRecibeReservasEnTenant(
+        db,
+        tenantId,
+        empleadoId,
+      );
+      if (!recibeReservas) {
+        return {
+          disponible: false,
+          jornada: null,
+          ocupados: [],
+          almuerzo: null,
+        };
+      }
+
       const diaString = obtenerDiaSemanaPanama(fechaYYYYMMDD);
 
       const { horario } = await obtenerHorarioEfectivoDia(

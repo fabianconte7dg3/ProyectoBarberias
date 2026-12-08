@@ -2149,5 +2149,250 @@ describe('CitasService - cancelarPorCliente', () => {
         ),
       ).rejects.toThrow(/almuerzo/);
     });
+
+    it('interruptor recibeReservas=false: rechaza pública explícita y grupal con ConflictException, pero permite asignación interna explícita', async () => {
+      // 1. Pública explícita con recibeReservas=false -> ConflictException
+      mockPublicPreClienteYServicio();
+      tenantDb.select.mockReturnValueOnce(
+        makeSelectChain([
+          { id: EMPLEADO_A, rol: 'empleado', recibeReservas: false },
+        ]),
+      );
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            empleadoId: EMPLEADO_A,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: '2026-12-07T10:00:00',
+            origen: 'web_publica',
+          },
+          'idem-pub-off',
+          true,
+        ),
+      ).rejects.toThrow(
+        new ConflictException(
+          'Este profesional no está recibiendo reservas en línea en este momento.',
+        ),
+      );
+
+      // 2. Grupal pública falla si una persona tiene recibeReservas=false y revierte sin insertar la cita inválida
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([{ id: CLIENTE_ID, bloqueado: false }]),
+        )
+        .mockReturnValueOnce({
+          from: jest.fn().mockReturnValue({
+            where: jest.fn().mockReturnValue({
+              limit: jest.fn().mockResolvedValue([]),
+            }),
+          }),
+        })
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { horasAntesConfirmacion: 4, industria: 'barberia' },
+          ]),
+        )
+        .mockReturnValueOnce(makeSelectChain([{ duracionMinutos: 30 }]))
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { id: EMPLEADO_A, rol: 'empleado', recibeReservas: false },
+          ]),
+        );
+
+      await expect(
+        service.crearCitasGrupales(
+          {
+            citas: [
+              {
+                clienteId: CLIENTE_ID,
+                empleadoId: EMPLEADO_A,
+                servicioId: SERVICIO_ID,
+                inicioEstimado: '2026-12-07T10:00:00',
+                origen: 'web_publica',
+              },
+              {
+                clienteId: CLIENTE_ID,
+                empleadoId: EMPLEADO_B,
+                servicioId: SERVICIO_ID,
+                inicioEstimado: '2026-12-07T11:00:00',
+                origen: 'web_publica',
+              },
+            ],
+          },
+          'idem-grupo-off',
+          true,
+        ),
+      ).rejects.toThrow(ConflictException);
+      expect(tenantDb.insert).not.toHaveBeenCalled();
+
+      // 3. Interna explícita con recibeReservas=false -> SÍ permite asignar
+      const inicio1000 = new Date('2026-12-07T10:00:00-05:00');
+      mockInternaPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { id: EMPLEADO_A, rol: 'empleado', recibeReservas: false },
+          ]),
+        )
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { horasAntesConfirmacion: 4, industria: 'barberia' },
+          ]),
+        );
+      mockInsertCitaOk(EMPLEADO_A, inicio1000);
+
+      const resInterna = await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          empleadoId: EMPLEADO_A,
+          servicioId: SERVICIO_ID,
+          inicioEstimado: '2026-12-07T10:00:00',
+          origen: 'manual_admin',
+        },
+        'idem-interna-off-ok',
+        false,
+      );
+      expect(resInterna.isExisting).toBe(false);
+    });
+
+    it('interruptor recibeReservas=false: "Cualquiera disponible" (público e interno) nunca lo elige y devuelve ConflictException si nadie queda', async () => {
+      const inicio1000 = new Date('2026-12-07T10:00:00-05:00');
+
+      // 1. Público: EMPLEADO_A tiene recibeReservas=false, elige a EMPLEADO_B
+      mockPublicPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { id: EMPLEADO_A, rol: 'empleado', recibeReservas: false },
+            { id: EMPLEADO_B, rol: 'empleado', recibeReservas: true },
+          ]),
+        )
+        .mockReturnValueOnce(
+          makeSelectChain([{ empleadoId: EMPLEADO_B, ...horarioLunes }]),
+        )
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { horasAntesConfirmacion: 4, industria: 'barberia' },
+          ]),
+        );
+      tenantDb.selectDistinct
+        .mockReturnValueOnce(makeSelectChain([]))
+        .mockReturnValueOnce(makeSelectChain([]));
+      const valuesPub = mockInsertCitaOk(EMPLEADO_B, inicio1000);
+
+      await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          servicioId: SERVICIO_ID,
+          inicioEstimado: '2026-12-07T10:00:00',
+          origen: 'web_publica',
+        },
+        'idem-cualquiera-pub-skip',
+        true,
+      );
+      expect(valuesPub.mock.calls[0][0].empleadoId).toBe(EMPLEADO_B);
+
+      // 2. Interno sin empleadoId: tampoco elige al que tiene recibeReservas=false
+      mockInternaPreClienteYServicio();
+      tenantDb.select.mockReturnValueOnce(
+        makeSelectChain([
+          { id: EMPLEADO_A, rol: 'empleado', recibeReservas: false },
+        ]),
+      );
+
+      await expect(
+        service.crearCita(
+          {
+            clienteId: CLIENTE_ID,
+            servicioId: SERVICIO_ID,
+            inicioEstimado: '2026-12-07T10:00:00',
+            origen: 'manual_admin',
+          },
+          'idem-cualquiera-int-none',
+          false,
+        ),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('bloquearTurno rechaza con ConflictException si recibeReservas=false y reintento idempotente devuelve cita previa', async () => {
+      const poolTx = {
+        execute: jest.fn().mockResolvedValue({ rows: [] }),
+        select: jest
+          .fn()
+          .mockReturnValue(
+            makeSelectChain([
+              { id: EMPLEADO_A, rol: 'empleado', recibeReservas: false },
+            ]),
+          ),
+        delete: jest.fn(),
+        insert: jest.fn(),
+      };
+      poolDb.execute.mockResolvedValueOnce({ rows: [{ id: TENANT_A }] });
+      poolDb.transaction.mockImplementationOnce((cb) => cb(poolTx));
+
+      await expect(
+        service.bloquearTurno(
+          {
+            empleadoId: EMPLEADO_A,
+            inicio: '2026-12-07T10:00:00-05:00',
+            fin: '2026-12-07T10:30:00-05:00',
+          },
+          'negocio-a',
+        ),
+      ).rejects.toThrow(ConflictException);
+      expect(poolTx.insert).not.toHaveBeenCalled();
+
+      // Reintento idempotente con la misma clave devuelve la cita ya creada aunque ahora esté apagado
+      mockPublicPreClienteYServicio();
+      tenantDb.select
+        .mockReturnValueOnce(
+          makeSelectChain([
+            { id: EMPLEADO_A, rol: 'empleado', recibeReservas: false },
+          ]),
+        )
+        .mockReturnValueOnce(
+          makeSelectChain([
+            {
+              id: 'cita-previa-1',
+              tenantId: TENANT_A,
+              clienteId: CLIENTE_ID,
+              empleadoId: EMPLEADO_A,
+              servicioId: SERVICIO_ID,
+              comboId: null,
+              pacienteId: null,
+              grupoReservaId: null,
+              inicioEstimado: new Date('2026-12-07T10:00:00-05:00'),
+              finEstimado: new Date('2026-12-07T10:30:00-05:00'),
+              inicioReal: null,
+              finReal: null,
+              origen: 'web_publica',
+              estado: 'programada',
+              idempotencyKey: 'idem-retry-off',
+              notas: null,
+              confirmada: false,
+              confirmacionSolicitadaEn: null,
+              createdAt: new Date(),
+            },
+          ]),
+        );
+
+      const retried = await service.crearCita(
+        {
+          clienteId: CLIENTE_ID,
+          empleadoId: EMPLEADO_A,
+          servicioId: SERVICIO_ID,
+          inicioEstimado: '2026-12-07T10:00:00',
+          origen: 'web_publica',
+        },
+        'idem-retry-off',
+        true,
+      );
+      expect(retried.isExisting).toBe(true);
+      expect(retried.cita.id).toBe('cita-previa-1');
+    });
   });
 });

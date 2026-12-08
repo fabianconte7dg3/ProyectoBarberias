@@ -1,6 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
 import { UsuariosService } from './usuarios.service';
+import { UsuariosController } from './usuarios.controller';
+import { UpdateDisponibilidadDto } from './dto/update-disponibilidad.dto';
+import { ROLES_KEY } from '../common/decorators/roles.decorator';
 import { AuditService } from '../audit/audit.service';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import { TenantContext } from '../database/tenant/tenant-context';
@@ -202,6 +207,93 @@ describe('UsuariosService', () => {
     });
   });
 
+  describe('updateDisponibilidad', () => {
+    it('DTO valida que recibeReservas sea booleano estricto y el endpoint exige rol admin', async () => {
+      expect(
+        await validate(
+          plainToInstance(UpdateDisponibilidadDto, { recibeReservas: false }),
+        ),
+      ).toHaveLength(0);
+      expect(
+        await validate(
+          plainToInstance(UpdateDisponibilidadDto, { recibeReservas: true }),
+        ),
+      ).toHaveLength(0);
+      expect(
+        await validate(
+          plainToInstance(UpdateDisponibilidadDto, { recibeReservas: 'false' }),
+        ),
+      ).not.toHaveLength(0);
+      expect(
+        await validate(plainToInstance(UpdateDisponibilidadDto, {})),
+      ).not.toHaveLength(0);
+
+      const method = Object.getOwnPropertyDescriptor(
+        UsuariosController.prototype,
+        'updateDisponibilidad',
+      )?.value as object;
+      expect(Reflect.getMetadata(ROLES_KEY, method)).toEqual(['admin']);
+    });
+
+    it('lanza NotFoundException si el usuario no existe en el tenant', async () => {
+      txDb.select.mockReturnValueOnce(selectChainable([]));
+      await expect(
+        service.updateDisponibilidad('user-x', false, 'admin-1'),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('rechaza cambiar recibeReservas en rol recepcion', async () => {
+      txDb.select.mockReturnValueOnce(
+        selectChainable([
+          { id: 'recep-1', rol: 'recepcion', recibeReservas: true },
+        ]),
+      );
+
+      await expect(
+        service.updateDisponibilidad('recep-1', false, 'admin-1'),
+      ).rejects.toThrow(BadRequestException);
+      expect(txDb.update).not.toHaveBeenCalled();
+      expect(auditService.logAction).not.toHaveBeenCalled();
+    });
+
+    it('actualiza recibeReservas para empleado y admin y registra auditoría', async () => {
+      for (const rol of ['empleado', 'admin'] as const) {
+        txDb.select.mockReturnValueOnce(
+          selectChainable([{ id: `u-${rol}`, rol, recibeReservas: true }]),
+        );
+        const setMock = jest
+          .fn()
+          .mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) });
+        txDb.update.mockReturnValueOnce({ set: setMock });
+
+        const result = await service.updateDisponibilidad(
+          `u-${rol}`,
+          false,
+          'admin-1',
+          '127.0.0.1',
+          'jest',
+        );
+
+        expect(result).toEqual({
+          success: true,
+          id: `u-${rol}`,
+          recibeReservas: false,
+        });
+        expect(setMock).toHaveBeenCalledWith({ recibeReservas: false });
+        expect(auditService.logAction).toHaveBeenCalledWith(
+          expect.objectContaining({
+            usuarioId: 'admin-1',
+            tablaAfectada: 'usuarios',
+            registroId: `u-${rol}`,
+            accion: 'cambio_disponibilidad',
+            payloadAntes: { recibeReservas: true },
+            payloadDespues: { recibeReservas: false },
+          }),
+        );
+      }
+    });
+  });
+
   describe('activateStaff', () => {
     it('lanza NotFoundException si el token no existe', async () => {
       injectedDb.execute.mockResolvedValue({ rows: [] });
@@ -335,6 +427,7 @@ describe('UsuariosService', () => {
       tokenExpiraEn: new Date('2026-12-31T00:00:00Z'),
       webauthnCredentialId: 'cred-id-secret',
       activo: true,
+      recibeReservas: true,
       createdAt: new Date('2026-01-01T00:00:00Z'),
     };
 
@@ -362,10 +455,12 @@ describe('UsuariosService', () => {
             nombreCompleto: true,
             rol: true,
             activo: true,
+            recibeReservas: true,
           }),
         }),
       );
       expect(result).toHaveLength(1);
+      expect(result[0].recibeReservas).toBe(true);
       expect(result[0]).not.toHaveProperty('password');
       expect(result[0]).not.toHaveProperty('pinAcceso');
       expect(result[0]).not.toHaveProperty('tokenActivacion');

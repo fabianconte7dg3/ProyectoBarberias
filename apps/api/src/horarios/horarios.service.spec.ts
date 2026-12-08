@@ -120,6 +120,16 @@ describe('HorariosService - aislamiento multi-tenant', () => {
     jest
       .spyOn(tenantUtils, 'runInTenantScope')
       .mockImplementation(async (_db, _tid, cb) => cb(tenantDb as any));
+    tenantDb.select.mockReturnValueOnce(
+      makeSelectChain([
+        {
+          id: EMPLEADO_OTRO_TENANT,
+          rol: 'empleado',
+          activo: true,
+          recibeReservas: true,
+        },
+      ]),
+    );
     tenantDb.query.horarios.findMany.mockResolvedValueOnce([
       {
         diaSemana: 'lunes',
@@ -377,6 +387,16 @@ describe('HorariosService - aislamiento multi-tenant', () => {
         .spyOn(tenantUtils, 'runInTenantScope')
         .mockImplementation(async (_db, _tid, cb) => cb(tenantDb as any));
 
+      tenantDb.select.mockReturnValueOnce(
+        makeSelectChain([
+          {
+            id: EMPLEADO_OTRO_TENANT,
+            rol: 'empleado',
+            activo: true,
+            recibeReservas: true,
+          },
+        ]),
+      );
       tenantDb.query.horarios.findMany.mockResolvedValueOnce([]);
       tenantDb.query.horariosLocal.findMany.mockResolvedValueOnce([
         horarioLocalLunes,
@@ -405,6 +425,16 @@ describe('HorariosService - aislamiento multi-tenant', () => {
         .spyOn(tenantUtils, 'runInTenantScope')
         .mockImplementation(async (_db, _tid, cb) => cb(tenantDb as any));
 
+      tenantDb.select.mockReturnValueOnce(
+        makeSelectChain([
+          {
+            id: EMPLEADO_OTRO_TENANT,
+            rol: 'empleado',
+            activo: true,
+            recibeReservas: true,
+          },
+        ]),
+      );
       tenantDb.query.horarios.findMany.mockResolvedValueOnce([
         { ...horarioLocalLunes, activo: false },
       ]);
@@ -422,6 +452,38 @@ describe('HorariosService - aislamiento multi-tenant', () => {
         ocupados: [],
         almuerzo: null,
       });
+    });
+
+    it('getDisponibilidad no ofrece turnos cuando recibeReservas=false', async () => {
+      poolDb.execute.mockResolvedValueOnce({
+        rows: [{ tenant_id: TENANT_ID }],
+      });
+      jest
+        .spyOn(tenantUtils, 'runInTenantScope')
+        .mockImplementation(async (_db, _tid, cb) => cb(tenantDb as any));
+
+      tenantDb.select.mockReturnValueOnce(
+        makeSelectChain([
+          {
+            id: EMPLEADO_OTRO_TENANT,
+            rol: 'empleado',
+            activo: true,
+            recibeReservas: false,
+          },
+        ]),
+      );
+
+      const res = await service.getDisponibilidad(
+        EMPLEADO_OTRO_TENANT,
+        '2026-12-07',
+      );
+      expect(res).toEqual({
+        disponible: false,
+        jornada: null,
+        ocupados: [],
+        almuerzo: null,
+      });
+      expect(tenantDb.query.horarios.findMany).not.toHaveBeenCalled();
     });
 
     it('setHorarioLocal valida fin > inicio, almuerzo dentro de jornada, días duplicados y formato HH:mm', async () => {

@@ -115,6 +115,7 @@ export const accionAuditEnum = pgEnum('accion_audit', [
   'reset_pin_staff',
   'marcar_pagante',
   'suspender_trial_vencido',
+  'cambio_disponibilidad',
 ]);
 export const estadoWhatsappEnum = pgEnum('estado_whatsapp', [
   'conectado',
@@ -260,6 +261,7 @@ export const usuarios = pgTable('usuarios', {
   tokenExpiraEn: timestamp('token_expira_en', { withTimezone: true }),
   webauthnCredentialId: text('webauthn_credential_id'),
   activo: boolean('activo').notNull().default(true),
+  recibeReservas: boolean('recibe_reservas').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull()
     .defaultNow(),

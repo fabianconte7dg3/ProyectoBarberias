@@ -334,6 +334,54 @@ describe('AuthService', () => {
       expect(compiled.params).toContain('empleado');
       expect(compiled.params).toContain('recepcion');
       expect(compiled.params).toContain('admin');
+      expect(callArg.columns).toEqual(
+        expect.objectContaining({
+          id: true,
+          nombreCompleto: true,
+          rol: true,
+          recibeReservas: true,
+        }),
+      );
+      expect(compiled.sql).not.toContain('recibe_reservas');
+    });
+
+    it('expone recibeReservas sin filtrar a quienes tienen recibeReservas=false para conservar login por PIN', async () => {
+      db.execute.mockResolvedValueOnce({
+        rows: [
+          { id: '11111111-1111-4111-8111-111111111111', estado: 'activo' },
+        ],
+      });
+      tx.execute.mockResolvedValue({ rows: [] });
+      tx.query.usuarios.findMany.mockResolvedValueOnce([
+        {
+          id: 'emp-off',
+          nombreCompleto: 'Barbero Apagado',
+          rol: 'empleado',
+          recibeReservas: false,
+        },
+        {
+          id: 'emp-on',
+          nombreCompleto: 'Barbero Activo',
+          rol: 'empleado',
+          recibeReservas: true,
+        },
+      ]);
+
+      const result = await service.getStaffForLogin('qa-test');
+      expect(result).toEqual([
+        {
+          id: 'emp-off',
+          nombreCompleto: 'Barbero Apagado',
+          rol: 'empleado',
+          recibeReservas: false,
+        },
+        {
+          id: 'emp-on',
+          nombreCompleto: 'Barbero Activo',
+          rol: 'empleado',
+          recibeReservas: true,
+        },
+      ]);
     });
   });
 

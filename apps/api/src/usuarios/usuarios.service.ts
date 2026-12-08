@@ -24,6 +24,7 @@ const USUARIO_PUBLIC_COLUMNS = {
   porcentajeComision: true,
   porcentajeComisionProducto: true,
   activo: true,
+  recibeReservas: true,
   createdAt: true,
 } as const;
 
@@ -369,6 +370,71 @@ export class UsuariosService {
       success: true,
       porcentajeComision: porcentaje,
       porcentajeComisionProducto: porcentajeProducto,
+    };
+  }
+
+  async updateDisponibilidad(
+    usuarioId: string,
+    recibeReservas: boolean,
+    adminId: string,
+    ipOrigen?: string,
+    userAgent?: string,
+  ) {
+    const txDb = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
+
+    const [usuarioActual] = await txDb
+      .select({
+        id: schema.usuarios.id,
+        rol: schema.usuarios.rol,
+        recibeReservas: schema.usuarios.recibeReservas,
+      })
+      .from(schema.usuarios)
+      .where(
+        and(
+          eq(schema.usuarios.id, usuarioId),
+          eq(schema.usuarios.tenantId, tenantId),
+        ),
+      );
+
+    if (!usuarioActual) {
+      throw new NotFoundException('Usuario no encontrado.');
+    }
+
+    if (usuarioActual.rol !== 'empleado' && usuarioActual.rol !== 'admin') {
+      throw new BadRequestException(
+        'Solo los usuarios con rol empleado o administrador pueden recibir reservas.',
+      );
+    }
+
+    const anterior = usuarioActual.recibeReservas;
+
+    await txDb
+      .update(schema.usuarios)
+      .set({ recibeReservas })
+      .where(
+        and(
+          eq(schema.usuarios.id, usuarioId),
+          eq(schema.usuarios.tenantId, tenantId),
+        ),
+      );
+
+    await this.auditService.logAction({
+      tenantId,
+      usuarioId: adminId,
+      tablaAfectada: 'usuarios',
+      registroId: usuarioId,
+      accion: 'cambio_disponibilidad',
+      payloadAntes: { recibeReservas: anterior },
+      payloadDespues: { recibeReservas },
+      ipOrigen,
+      userAgent,
+    });
+
+    return {
+      success: true,
+      id: usuarioId,
+      recibeReservas,
     };
   }
 
