@@ -14,6 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
+import { idAleatorio } from '@/lib/id-aleatorio';
 import { CitaAgenda } from './CitaCard';
 import { useTenant } from '@/lib/tenant-context';
 import { useAdminStore } from '@/lib/adminStore';
@@ -223,7 +224,7 @@ export function CobrarCitaModal({
     setError('');
 
     try {
-      const idempotencyKey = `tx_cita_${cita.id}_${crypto.randomUUID()}`;
+      const idempotencyKey = `tx_cita_${cita.id}_${idAleatorio()}`;
 
       const endpoint = esGrupal
         ? `/citas/grupo/${cita.grupoReservaId}/cobrar`

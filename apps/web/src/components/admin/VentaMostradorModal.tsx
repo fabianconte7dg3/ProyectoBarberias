@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { DollarSign, QrCode, ShoppingBag, Plus, Minus } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
+import { idAleatorio } from '@/lib/id-aleatorio';
 import { cn } from '@/lib/utils';
 import {
   Dialog,
@@ -155,7 +156,7 @@ export function VentaMostradorModal({ isOpen, onClose, onSuccess }: VentaMostrad
     setError('');
 
     try {
-      const idempotencyKey = `tx_mostrador_${crypto.randomUUID()}`;
+      const idempotencyKey = `tx_mostrador_${idAleatorio()}`;
 
       await fetchApi('/transacciones/mostrador', {
         method: 'POST',
