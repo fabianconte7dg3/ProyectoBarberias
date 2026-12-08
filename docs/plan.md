@@ -1363,8 +1363,8 @@ Fuera de alcance por ahora: avisos automáticos por WhatsApp (requieren plantill
 
 Servidor propio que ya tiene un proxy inverso en los puertos 80 y 443, con un solo nombre de host.
 
-- [ ] Variante del entorno de staging detrás de un proxy existente (sin publicar puertos) en `deploy.sh`
-- [ ] Contenedores arriba en el servidor, con migraciones aplicadas y respaldos en un disco aparte
+- [x] Variante del entorno de staging detrás de un proxy existente (sin publicar puertos) en `deploy.sh`
+- [x] Contenedores arriba en el servidor, con migraciones aplicadas y respaldos en un disco aparte
 - [ ] Nombre DDNS actualizado automáticamente
 - [ ] Certificado HTTPS y proxy hacia la aplicación, abierto primero solo a la red local
 - [ ] Alta del Super Admin y de los negocios del piloto
