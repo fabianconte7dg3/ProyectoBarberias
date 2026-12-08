@@ -5,8 +5,12 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { HorariosService, MAX_DIAS_EMISION_BLOQUEO } from './horarios.service';
+import { HorariosController } from './horarios.controller';
+import { resolverHorarioEfectivoDia } from './horario-efectivo.util';
 import { AGENDA_ACTUALIZADA } from '../common/events/agenda-actualizada.event';
 import { CreateBloqueoDto } from './dto/create-bloqueo.dto';
+import { UpsertHorarioSemanalDto } from './dto/upsert-horario-semanal.dto';
+import { ROLES_KEY } from '../common/decorators/roles.decorator';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import { TenantContext } from '../database/tenant/tenant-context';
 import * as tenantUtils from '../database/tenant/tenant.utils';
@@ -20,6 +24,7 @@ describe('HorariosService - aislamiento multi-tenant', () => {
     transaction: jest.Mock;
     query: {
       horarios: { findMany: jest.Mock };
+      horariosLocal: { findMany: jest.Mock };
       citas: { findMany: jest.Mock };
       bloqueosTemporales: { findMany: jest.Mock };
     };
@@ -44,6 +49,7 @@ describe('HorariosService - aislamiento multi-tenant', () => {
       transaction: jest.fn().mockImplementation((cb) => cb(tenantDb)),
       query: {
         horarios: { findMany: jest.fn().mockResolvedValue([]) },
+        horariosLocal: { findMany: jest.fn().mockResolvedValue([]) },
         citas: { findMany: jest.fn().mockResolvedValue([]) },
         bloqueosTemporales: { findMany: jest.fn().mockResolvedValue([]) },
       },
@@ -298,5 +304,313 @@ describe('HorariosService - aislamiento multi-tenant', () => {
 
     expect(eventEmitter.emit).toHaveBeenCalledTimes(MAX_DIAS_EMISION_BLOQUEO);
     expect(eventEmitter.emit.mock.calls[0][1].fecha).toBe('2026-12-01');
+  });
+
+  describe('regla centralizada y herencia de horario del local', () => {
+    const horarioLocalLunes = {
+      diaSemana: 'lunes' as const,
+      horaInicio: '08:00:00',
+      horaFin: '17:00:00',
+      horaAlmuerzoInicio: '12:00:00',
+      horaAlmuerzoFin: '13:00:00',
+      activo: true,
+    };
+
+    it('resolverHorarioEfectivoDia hereda el horario del local cuando el empleado no tiene filas propias', () => {
+      const resLunes = resolverHorarioEfectivoDia(
+        [],
+        [horarioLocalLunes],
+        'lunes',
+      );
+      expect(resLunes).toEqual({
+        fuente: 'local',
+        horario: horarioLocalLunes,
+      });
+
+      const resMartes = resolverHorarioEfectivoDia(
+        [],
+        [horarioLocalLunes],
+        'martes',
+      );
+      expect(resMartes).toEqual({
+        fuente: 'local',
+        horario: null,
+      });
+    });
+
+    it('resolverHorarioEfectivoDia devuelve ninguno cuando ni empleado ni local tienen horario', () => {
+      expect(resolverHorarioEfectivoDia([], [], 'lunes')).toEqual({
+        fuente: 'ninguno',
+        horario: null,
+      });
+    });
+
+    it('resolverHorarioEfectivoDia respeta el día inactivo propio o ausente cuando el empleado tiene filas propias', () => {
+      // Caso 1: fila propia del lunes marcada explícitamente inactiva
+      const resInactivo = resolverHorarioEfectivoDia(
+        [{ ...horarioLocalLunes, activo: false }],
+        [horarioLocalLunes],
+        'lunes',
+      );
+      expect(resInactivo).toEqual({ fuente: 'empleado', horario: null });
+
+      // Caso 2: empleado solo tiene fila propia el martes; el lunes NO hereda del local
+      const resAusente = resolverHorarioEfectivoDia(
+        [{ ...horarioLocalLunes, diaSemana: 'martes', activo: true }],
+        [horarioLocalLunes],
+        'lunes',
+      );
+      expect(resAusente).toEqual({ fuente: 'empleado', horario: null });
+    });
+
+    it('getDisponibilidad hereda el horario del local cuando el empleado no tiene filas propias', async () => {
+      poolDb.execute.mockResolvedValueOnce({
+        rows: [{ tenant_id: TENANT_ID }],
+      });
+      jest
+        .spyOn(tenantUtils, 'runInTenantScope')
+        .mockImplementation(async (_db, _tid, cb) => cb(tenantDb as any));
+
+      tenantDb.query.horarios.findMany.mockResolvedValueOnce([]);
+      tenantDb.query.horariosLocal.findMany.mockResolvedValueOnce([
+        horarioLocalLunes,
+      ]);
+
+      const res = await service.getDisponibilidad(
+        EMPLEADO_OTRO_TENANT,
+        '2026-12-07',
+      );
+
+      expect(res.disponible).toBe(true);
+      expect(res.jornada).toEqual({ inicio: '08:00:00', fin: '17:00:00' });
+      expect(res.almuerzo).toEqual({
+        inicioMinutos: 720,
+        finMinutos: 780,
+        strInicio: '12:00',
+        strFin: '13:00',
+      });
+    });
+
+    it('getDisponibilidad devuelve no disponible si el empleado tiene día inactivo propio aunque haya horario del local', async () => {
+      poolDb.execute.mockResolvedValueOnce({
+        rows: [{ tenant_id: TENANT_ID }],
+      });
+      jest
+        .spyOn(tenantUtils, 'runInTenantScope')
+        .mockImplementation(async (_db, _tid, cb) => cb(tenantDb as any));
+
+      tenantDb.query.horarios.findMany.mockResolvedValueOnce([
+        { ...horarioLocalLunes, activo: false },
+      ]);
+      tenantDb.query.horariosLocal.findMany.mockResolvedValueOnce([
+        horarioLocalLunes,
+      ]);
+
+      const res = await service.getDisponibilidad(
+        EMPLEADO_OTRO_TENANT,
+        '2026-12-07',
+      );
+      expect(res).toEqual({
+        disponible: false,
+        jornada: null,
+        ocupados: [],
+        almuerzo: null,
+      });
+    });
+
+    it('setHorarioLocal valida fin > inicio, almuerzo dentro de jornada, días duplicados y formato HH:mm', async () => {
+      const dtoInvalidoFormat = plainToInstance(UpsertHorarioSemanalDto, {
+        dias: [{ diaSemana: 'lunes', horaInicio: '9:00', horaFin: '18:00' }],
+      });
+      expect(await validate(dtoInvalidoFormat)).not.toHaveLength(0);
+
+      await expect(
+        service.setHorarioLocal({
+          dias: [{ diaSemana: 'lunes', horaInicio: '18:00', horaFin: '09:00' }],
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.setHorarioLocal({
+          dias: [
+            {
+              diaSemana: 'lunes',
+              horaInicio: '09:00',
+              horaFin: '17:00',
+              horaAlmuerzoInicio: '16:30',
+              horaAlmuerzoFin: '17:30',
+            },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.setHorarioLocal({
+          dias: [
+            { diaSemana: 'lunes', horaInicio: '09:00', horaFin: '17:00' },
+            { diaSemana: 'lunes', horaInicio: '10:00', horaFin: '18:00' },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('setHorarioLocal reemplaza los días dentro de una transacción del tenant', async () => {
+      const whereMock = jest.fn().mockResolvedValue(undefined);
+      const valuesMock = jest.fn().mockResolvedValue(undefined);
+      tenantDb.delete.mockReturnValueOnce({ where: whereMock });
+      tenantDb.insert.mockReturnValueOnce({ values: valuesMock });
+
+      const res = await service.setHorarioLocal({
+        dias: [
+          {
+            diaSemana: 'lunes',
+            horaInicio: '09:00',
+            horaFin: '18:00',
+            horaAlmuerzoInicio: '13:00',
+            horaAlmuerzoFin: '14:00',
+          },
+        ],
+      });
+
+      expect(res.message).toContain('Horario del local actualizado');
+      expect(tenantDb.delete).toHaveBeenCalledTimes(1);
+      expect(valuesMock).toHaveBeenCalledWith([
+        {
+          tenantId: TENANT_ID,
+          diaSemana: 'lunes',
+          horaInicio: '09:00',
+          horaFin: '18:00',
+          horaAlmuerzoInicio: '13:00',
+          horaAlmuerzoFin: '14:00',
+          activo: true,
+        },
+      ]);
+    });
+
+    it('deleteHorarioSemanal valida pertenencia del empleado y borra solo sus filas propias', async () => {
+      tenantDb.select.mockReturnValueOnce(makeSelectChain([]));
+      await expect(
+        service.deleteHorarioSemanal(EMPLEADO_OTRO_TENANT),
+      ).rejects.toThrow(NotFoundException);
+
+      tenantDb.select.mockReturnValueOnce(
+        makeSelectChain([{ id: EMPLEADO_OTRO_TENANT }]),
+      );
+      const whereMock = jest.fn().mockResolvedValue(undefined);
+      tenantDb.delete.mockReturnValueOnce({ where: whereMock });
+
+      const res = await service.deleteHorarioSemanal(EMPLEADO_OTRO_TENANT);
+      expect(res.message).toContain('heredará el del local');
+      expect(tenantDb.delete).toHaveBeenCalledTimes(1);
+    });
+
+    it('HorariosController restringe escritura de horario local y borrado propio solo a rol admin', () => {
+      const getMethod = (
+        name: 'setHorarioLocal' | 'getHorarioLocal' | 'deleteHorarioSemanal',
+      ) =>
+        Object.getOwnPropertyDescriptor(HorariosController.prototype, name)
+          ?.value as object;
+
+      const postLocalRoles = Reflect.getMetadata(
+        ROLES_KEY,
+        getMethod('setHorarioLocal'),
+      );
+      const getLocalRoles = Reflect.getMetadata(
+        ROLES_KEY,
+        getMethod('getHorarioLocal'),
+      );
+      const deleteEmpleadoRoles = Reflect.getMetadata(
+        ROLES_KEY,
+        getMethod('deleteHorarioSemanal'),
+      );
+
+      expect(postLocalRoles).toEqual(['admin']);
+      expect(deleteEmpleadoRoles).toEqual(['admin']);
+      expect(getLocalRoles).toEqual(['admin', 'empleado', 'recepcion']);
+    });
+
+    it('setHorarioSemanal y setHorarioLocal omiten validación de horas y almuerzo cuando activo es false', async () => {
+      const dtoInactivoConHorasInvalidas = {
+        dias: [
+          {
+            diaSemana: 'lunes' as const,
+            activo: false,
+            horaInicio: '18:00',
+            horaFin: '09:00',
+            horaAlmuerzoInicio: '13:00',
+          },
+          {
+            diaSemana: 'martes' as const,
+            activo: false,
+            horaInicio: '09:00',
+            horaFin: '12:00',
+            horaAlmuerzoInicio: '15:00',
+            horaAlmuerzoFin: '14:00',
+          },
+        ],
+      };
+
+      const dtoInstance = plainToInstance(
+        UpsertHorarioSemanalDto,
+        dtoInactivoConHorasInvalidas,
+      );
+      expect(await validate(dtoInstance)).toHaveLength(0);
+
+      tenantDb.select.mockReturnValueOnce(
+        makeSelectChain([{ id: EMPLEADO_OTRO_TENANT }]),
+      );
+      tenantDb.delete.mockReturnValueOnce({
+        where: jest.fn().mockResolvedValue(undefined),
+      });
+      const valuesEmpleadoMock = jest.fn().mockResolvedValue(undefined);
+      tenantDb.insert.mockReturnValueOnce({ values: valuesEmpleadoMock });
+
+      await expect(
+        service.setHorarioSemanal(
+          EMPLEADO_OTRO_TENANT,
+          dtoInactivoConHorasInvalidas,
+        ),
+      ).resolves.toEqual({
+        message: 'Horario semanal actualizado correctamente.',
+      });
+
+      expect(valuesEmpleadoMock).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            diaSemana: 'lunes',
+            activo: false,
+          }),
+          expect.objectContaining({
+            diaSemana: 'martes',
+            activo: false,
+          }),
+        ]),
+      );
+
+      tenantDb.delete.mockReturnValueOnce({
+        where: jest.fn().mockResolvedValue(undefined),
+      });
+      const valuesLocalMock = jest.fn().mockResolvedValue(undefined);
+      tenantDb.insert.mockReturnValueOnce({ values: valuesLocalMock });
+
+      await expect(
+        service.setHorarioLocal(dtoInactivoConHorasInvalidas),
+      ).resolves.toEqual({
+        message: 'Horario del local actualizado correctamente.',
+      });
+
+      // Sigue rechazando formato inválido en DTO aunque activo sea false
+      const dtoFormatoInvalido = plainToInstance(UpsertHorarioSemanalDto, {
+        dias: [
+          {
+            diaSemana: 'lunes',
+            activo: false,
+            horaInicio: '9:00',
+            horaFin: '17:00',
+          },
+        ],
+      });
+      expect(await validate(dtoFormatoInvalido)).not.toHaveLength(0);
+    });
   });
 });

@@ -1369,3 +1369,12 @@ Servidor propio que ya tiene un proxy inverso en los puertos 80 y 443, con un so
 - [x] Certificado HTTPS y proxy hacia la aplicación, abierto primero solo a la red local
 - [ ] Alta del Super Admin y de los negocios del piloto
 - [ ] Prueba de punta a punta desde el teléfono, fuera de la red local
+
+## Fase 18 — Aviso en enlaces de activación usados o vencidos
+
+- [ ] Comprobar el enlace al abrir la página (dueño y empleados) y mostrar un aviso en lugar del formulario
+
+## Fase 19 — Horario del local
+
+- [x] Horario semanal del negocio en Configuración (migración 0029)
+- [x] Quien no tenga horario propio hereda el del local en la disponibilidad y las reservas

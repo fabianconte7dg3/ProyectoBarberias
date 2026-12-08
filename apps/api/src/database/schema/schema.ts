@@ -747,6 +747,29 @@ export const horarios = pgTable('horarios', {
 });
 
 // ============================================================================
+// TABLA 7b: horarios_local (disponibilidad base del negocio)
+// ============================================================================
+
+export const horariosLocal = pgTable(
+  'horarios_local',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => barberias.id, { onDelete: 'cascade' }),
+    diaSemana: diaSemanaEnum('dia_semana').notNull(),
+    horaInicio: time('hora_inicio').notNull(),
+    horaFin: time('hora_fin').notNull(),
+    horaAlmuerzoInicio: time('hora_almuerzo_inicio'),
+    horaAlmuerzoFin: time('hora_almuerzo_fin'),
+    activo: boolean('activo').notNull().default(true),
+  },
+  (table) => [
+    unique('uq_horarios_local_tenant_dia').on(table.tenantId, table.diaSemana),
+  ],
+);
+
+// ============================================================================
 // TABLA 8: bloqueos_temporales (locks dinámicos de agenda)
 // ============================================================================
 
@@ -884,6 +907,7 @@ export const barberiasRelations = relations(barberias, ({ many, one }) => ({
   pacientes: many(pacientes),
   whatsappConfig: one(whatsappConfig),
   yappyConfig: one(yappyConfig),
+  horariosLocal: many(horariosLocal),
 }));
 
 export const usuariosRelations = relations(usuarios, ({ one, many }) => ({
@@ -1039,6 +1063,13 @@ export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
   usuario: one(usuarios, {
     fields: [auditLogs.usuarioId],
     references: [usuarios.id],
+  }),
+}));
+
+export const horariosLocalRelations = relations(horariosLocal, ({ one }) => ({
+  barberia: one(barberias, {
+    fields: [horariosLocal.tenantId],
+    references: [barberias.id],
   }),
 }));
 

@@ -31,6 +31,10 @@ import {
 } from '../common/utils/panama-time.util';
 import { Observable, interval, merge } from 'rxjs';
 import { filter, map } from 'rxjs/operators';
+import {
+  obtenerHorarioEfectivoDia,
+  type DiaSemana,
+} from './horario-efectivo.util';
 
 export const MAX_DIAS_EMISION_BLOQUEO = 60;
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
@@ -49,6 +53,10 @@ export class HorariosService {
   }
 
   private validateDia(dia: DiaHorarioDto) {
+    if (dia.activo === false) {
+      return;
+    }
+
     const inicio = this.parseTime(dia.horaInicio);
     const fin = this.parseTime(dia.horaFin);
 
@@ -80,6 +88,19 @@ export class HorariosService {
     }
   }
 
+  private validateDias(dias: DiaHorarioDto[]) {
+    const vistos = new Set<string>();
+    for (const dia of dias) {
+      if (vistos.has(dia.diaSemana)) {
+        throw new BadRequestException(
+          `El día ${dia.diaSemana} está duplicado en la plantilla semanal.`,
+        );
+      }
+      vistos.add(dia.diaSemana);
+      this.validateDia(dia);
+    }
+  }
+
   private async validarEmpleadoActivoDelTenant(
     db: TenantDb,
     tenantId: string,
@@ -107,7 +128,7 @@ export class HorariosService {
     await this.validarEmpleadoActivoDelTenant(db, tenantId, empleadoId);
 
     // 1. Validar reglas de negocio para todos los días
-    dto.dias.forEach((dia) => this.validateDia(dia));
+    this.validateDias(dto.dias);
 
     // 2. Transacción para reemplazar horarios existentes
     return await db.transaction(async (tx) => {
@@ -131,7 +152,7 @@ export class HorariosService {
           horaFin: d.horaFin,
           horaAlmuerzoInicio: d.horaAlmuerzoInicio || null,
           horaAlmuerzoFin: d.horaAlmuerzoFin || null,
-          activo: true,
+          activo: d.activo ?? true,
         }));
         await tx.insert(schema.horarios).values(valores);
       }
@@ -142,11 +163,68 @@ export class HorariosService {
 
   async getHorarioSemanal(empleadoId: string) {
     const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
     return await db.query.horarios.findMany({
       where: and(
+        eq(schema.horarios.tenantId, tenantId),
         eq(schema.horarios.empleadoId, empleadoId),
-        eq(schema.horarios.activo, true),
       ),
+    });
+  }
+
+  async deleteHorarioSemanal(empleadoId: string) {
+    const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
+
+    await this.validarEmpleadoActivoDelTenant(db, tenantId, empleadoId);
+
+    await db
+      .delete(schema.horarios)
+      .where(
+        and(
+          eq(schema.horarios.tenantId, tenantId),
+          eq(schema.horarios.empleadoId, empleadoId),
+        ),
+      );
+
+    return {
+      message: 'Horario propio eliminado. El empleado heredará el del local.',
+    };
+  }
+
+  async getHorarioLocal() {
+    const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
+    return await db.query.horariosLocal.findMany({
+      where: eq(schema.horariosLocal.tenantId, tenantId),
+    });
+  }
+
+  async setHorarioLocal(dto: UpsertHorarioSemanalDto) {
+    const db = TenantContext.getDb();
+    const tenantId = TenantContext.getTenantId();
+
+    this.validateDias(dto.dias);
+
+    return await db.transaction(async (tx) => {
+      await tx
+        .delete(schema.horariosLocal)
+        .where(eq(schema.horariosLocal.tenantId, tenantId));
+
+      if (dto.dias.length > 0) {
+        const valores = dto.dias.map((d) => ({
+          tenantId,
+          diaSemana: d.diaSemana,
+          horaInicio: d.horaInicio,
+          horaFin: d.horaFin,
+          horaAlmuerzoInicio: d.horaAlmuerzoInicio || null,
+          horaAlmuerzoFin: d.horaAlmuerzoFin || null,
+          activo: d.activo ?? true,
+        }));
+        await tx.insert(schema.horariosLocal).values(valores);
+      }
+
+      return { message: 'Horario del local actualizado correctamente.' };
     });
   }
 
@@ -285,17 +363,14 @@ export class HorariosService {
         'viernes',
         'sabado',
       ];
-      const diaString = diasSemana[
-        fechaDate.getUTCDay()
-      ] as (typeof schema.diaSemanaEnum.enumValues)[number];
+      const diaString = diasSemana[fechaDate.getUTCDay()] as DiaSemana;
 
-      const [horario] = await db.query.horarios.findMany({
-        where: and(
-          eq(schema.horarios.empleadoId, empleadoId),
-          eq(schema.horarios.diaSemana, diaString),
-          eq(schema.horarios.activo, true),
-        ),
-      });
+      const { horario } = await obtenerHorarioEfectivoDia(
+        db,
+        tenantId,
+        empleadoId,
+        diaString,
+      );
 
       if (!horario) {
         return {

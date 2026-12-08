@@ -2,8 +2,10 @@ import {
   IsString,
   IsEnum,
   IsOptional,
+  IsBoolean,
   ValidateNested,
   IsArray,
+  ArrayMaxSize,
   Matches,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -26,6 +28,10 @@ export class DiaHorarioDto {
     | 'viernes'
     | 'sabado'
     | 'domingo';
+
+  @IsOptional()
+  @IsBoolean()
+  activo?: boolean;
 
   @IsString()
   @Matches(/^([01]\d|2[0-3]):([0-5]\d)$/, {
@@ -56,6 +62,7 @@ export class DiaHorarioDto {
 
 export class UpsertHorarioSemanalDto {
   @IsArray()
+  @ArrayMaxSize(7)
   @ValidateNested({ each: true })
   @Type(() => DiaHorarioDto)
   dias: DiaHorarioDto[];

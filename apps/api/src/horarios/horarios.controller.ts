@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Delete,
   Sse,
   Body,
   Param,
@@ -19,6 +20,18 @@ import { Roles } from '../common/decorators/roles.decorator';
 export class HorariosController {
   constructor(private readonly horariosService: HorariosService) {}
 
+  @Roles('admin')
+  @Post('local')
+  setHorarioLocal(@Body() dto: UpsertHorarioSemanalDto) {
+    return this.horariosService.setHorarioLocal(dto);
+  }
+
+  @Roles('admin', 'empleado', 'recepcion')
+  @Get('local')
+  getHorarioLocal() {
+    return this.horariosService.getHorarioLocal();
+  }
+
   // En Hito 3, edición restringida exclusivamente a admin
   @Roles('admin')
   @Post('empleado/:empleadoId')
@@ -34,6 +47,12 @@ export class HorariosController {
   @Get('empleado/:empleadoId')
   getHorarioSemanal(@Param('empleadoId') empleadoId: string) {
     return this.horariosService.getHorarioSemanal(empleadoId);
+  }
+
+  @Roles('admin')
+  @Delete('empleado/:empleadoId')
+  deleteHorarioSemanal(@Param('empleadoId') empleadoId: string) {
+    return this.horariosService.deleteHorarioSemanal(empleadoId);
   }
 
   // En Hito 3, bloqueos administrativos solo por admin

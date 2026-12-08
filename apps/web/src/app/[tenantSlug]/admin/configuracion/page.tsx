@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useTenant } from '@/lib/tenant-context';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { HorarioLocalCard } from '@/components/admin/HorarioLocalCard';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -311,6 +312,8 @@ export default function AdminConfiguracionPage() {
                     </Button>
                   </CardContent>
                 </Card>
+
+                {(!currentUser || currentUser.rol === 'admin') && <HorarioLocalCard />}
 
                 <Card>
                   <CardHeader className="border-b border-border pb-4">
