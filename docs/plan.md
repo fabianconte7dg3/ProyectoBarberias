@@ -1391,6 +1391,31 @@ Servidor propio que ya tiene un proxy inverso en los puertos 80 y 443, con un so
 
 ## Fase 22 — Interruptor «Recibe reservas» por persona
 
-- [ ] Columna `usuarios.recibe_reservas` (migración 0030), activada por defecto
-- [ ] Equipo: interruptor en cada empleado y en el administrador (solo lo cambia el administrador)
-- [ ] Apagado: no aparece en la reserva en línea ni recibe «Cualquiera disponible»; sigue entrando al sistema y el personal puede asignarle citas a mano
+- [x] Columna `usuarios.recibe_reservas` (migración 0030), activada por defecto
+- [x] Equipo: interruptor en cada empleado y en el administrador (solo lo cambia el administrador)
+- [x] Apagado: no aparece en la reserva en línea ni recibe «Cualquiera disponible»; sigue entrando al sistema y el personal puede asignarle citas a mano
+
+## Fase 23 — Correcciones de la prueba de barbería
+
+- [x] Cobro: la propina entra en el total y en el vuelto; la caja esperada incluye las propinas en efectivo y las muestra aparte
+- [x] Clientes: el empleado los ve en el menú, pero no puede editarlos ni bloquearlos (sigue pudiendo registrar uno nuevo al atender)
+- [x] Clientes: validar el teléfono al registrar y permitir corregir el WhatsApp desde la ficha
+- [x] Horarios: el administrador puede quitar un bloqueo o vacaciones
+
+## Fase 24 — Ajustes de las pruebas en veterinaria y móvil
+
+- [x] Cita sin reserva en veterinaria: pedir la mascota cuando el dueño no tiene, o marcar a propósito que va sin mascota
+- [x] Equipo: avisar cuando alguien no tiene horario propio ni del local y por eso no recibe reservas en línea
+- [x] Confirmar antes de cancelar una cita
+- [x] Textos: concordancia con «Consulta», aviso de enlace no válido y rango de temperatura
+- [x] Móvil: botón de ingresar visible con el teclado abierto y textos o pestañas cortados
+- [x] Sesión vencida en el panel: llevar al inicio de sesión con un aviso en lugar de dejar un error
+- [x] Cita sin reserva: buscar al cliente al completar el teléfono, sin depender de salir del campo
+- [x] Reserva: llevar a la vista el aviso de reserva pendiente; botón del carnet no válido sin cortes; búsquedas sin importar tildes
+
+## Fase 25 — Expediente de la mascota
+
+- [x] Número de expediente por negocio (EXP-0001), asignado solo y sin repetirse, visible en la lista, la ficha y el carnet (migración 0032)
+- [x] Buscar mascotas por número de expediente o microchip
+- [x] Gráfica de peso con la separación real entre fechas
+- [x] En móvil, la lista de pesos y los nombres largos de la lista de pacientes se leen completos
