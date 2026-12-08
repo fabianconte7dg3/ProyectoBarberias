@@ -10,9 +10,11 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
 }));
 
+let mockCurrentUser = { id: 'admin-1', nombreCompleto: 'Admin QA', rol: 'admin' };
+
 vi.mock('@/hooks/useAdminAuth', () => ({
   useAdminAuth: () => ({
-    currentUser: { id: 'admin-1', nombreCompleto: 'Admin QA', rol: 'admin' },
+    currentUser: mockCurrentUser,
     isChecking: false,
     isAuthorized: true,
   }),
@@ -64,6 +66,7 @@ const sampleClientes = [
 describe('AdminClientesPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCurrentUser = { id: 'admin-1', nombreCompleto: 'Admin QA', rol: 'admin' };
     mockFetchApi.mockResolvedValue(sampleClientes);
   });
 
@@ -173,5 +176,102 @@ describe('AdminClientesPage', () => {
     // Tocar un área no interactiva de la tarjeta sí abre el perfil
     fireEvent.click(screen.getByText('$120.00'));
     expect(mockPush).toHaveBeenCalledWith('/qa-test/admin/clientes/c1');
+  });
+
+  it('oculta acciones de escritura para rol empleado (registrar, bloquear, toggle Ley 81) pero permite ver la ficha', async () => {
+    mockCurrentUser = { id: 'emp-1', nombreCompleto: 'Barbero QA', rol: 'empleado' };
+
+    render(<AdminClientesPage />);
+
+    expect(await screen.findByText('Carlos Mendoza')).toBeTruthy();
+
+    expect(screen.queryByRole('button', { name: /Registrar nuevo cliente/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Bloquear a Carlos Mendoza/i })).toBeNull();
+
+    // Ley 81 es solo badge informativo, no dispara PATCH al hacer clic
+    fireEvent.click(screen.getByText('AUTORIZADO'));
+    expect(mockFetchApi).toHaveBeenCalledTimes(1); // Solo el GET /clientes inicial
+
+    // Puede abrir la ficha del cliente
+    fireEvent.click(screen.getByRole('button', { name: /Ver ficha de Carlos Mendoza/i }));
+    expect(mockPush).toHaveBeenCalledWith('/qa-test/admin/clientes/c1');
+  });
+
+  it('valida el teléfono con la regla de reserva pública al registrar un cliente', async () => {
+    render(<AdminClientesPage />);
+
+    expect(await screen.findByText('Carlos Mendoza')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Registrar nuevo cliente/i }));
+
+    const inputTel = await screen.findByPlaceholderText('+50766001122');
+    fireEvent.change(inputTel, { target: { value: '123' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar cliente/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Verifica el número ingresado');
+    expect(mockFetchApi).not.toHaveBeenCalledWith('/clientes', expect.anything());
+
+    mockFetchApi.mockResolvedValueOnce({ id: 'nuevo-1' });
+    fireEvent.change(inputTel, { target: { value: ' 61234567 ' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar cliente/i }));
+
+    await waitFor(() => {
+      expect(mockFetchApi).toHaveBeenCalledWith('/clientes', {
+        method: 'POST',
+        body: expect.stringContaining('"telefonoWhatsapp":"+50761234567"'),
+      });
+    });
+  });
+
+  it('filtra localmente por dígitos equivalentes y construye enlaces wa.me con 507 para datos antiguos locales', async () => {
+    mockFetchApi.mockResolvedValueOnce([
+      {
+        ...sampleClientes[0],
+        id: 'c-legacy',
+        nombreCompleto: 'Pedro Local',
+        telefonoWhatsapp: '6555-1234',
+      },
+      sampleClientes[1],
+    ]);
+
+    render(<AdminClientesPage />);
+    expect(await screen.findByText('Pedro Local')).toBeTruthy();
+
+    const waLink = screen.getByRole('link', { name: /6555-1234/i });
+    expect(waLink.getAttribute('href')).toBe('https://wa.me/50765551234');
+
+    const searchInput = screen.getByPlaceholderText(/Buscar por nombre, WhatsApp o email/i);
+    fireEvent.change(searchInput, { target: { value: '+50765551234' } });
+    expect(screen.getByText('Pedro Local')).toBeTruthy();
+    expect(screen.queryByText('Luis Gómez')).toBeNull();
+
+    fireEvent.change(searchInput, { target: { value: '6000-2222' } });
+    expect(screen.getByText('Luis Gómez')).toBeTruthy();
+    expect(screen.queryByText('Pedro Local')).toBeNull();
+  });
+
+  it('filtra clientes localmente sin distinguir tildes, ñ ni mayúsculas', async () => {
+    mockFetchApi.mockResolvedValueOnce([
+      {
+        ...sampleClientes[0],
+        id: 'c-tildes',
+        nombreCompleto: 'José Ñandú Peña',
+        emailFacturacion: 'jose.pena@test.local',
+      },
+      sampleClientes[1],
+    ]);
+
+    render(<AdminClientesPage />);
+    expect(await screen.findByText('José Ñandú Peña')).toBeTruthy();
+
+    const searchInput = screen.getByPlaceholderText(/Buscar por nombre, WhatsApp o email/i);
+    fireEvent.change(searchInput, { target: { value: 'jose nandu' } });
+    expect(screen.getByText('José Ñandú Peña')).toBeTruthy();
+    expect(screen.queryByText('Luis Gómez')).toBeNull();
+
+    fireEvent.change(searchInput, { target: { value: 'GOMEZ' } });
+    expect(screen.getByText('Luis Gómez')).toBeTruthy();
+    expect(screen.queryByText('José Ñandú Peña')).toBeNull();
   });
 });

@@ -12,6 +12,7 @@ import {
   esFechaCalendarioValida,
   formatFechaCorta,
   formatHabitatLabel,
+  formatNumeroExpediente,
   formatSexoLabel,
 } from '@/lib/carnet-salud';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
@@ -43,6 +44,8 @@ import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ToastProvider, useToast } from '@/components/ui/toast';
+import { reservaClienteSchema } from '@/lib/types';
+import { construirUrlWhatsApp } from '@/lib/telefono';
 
 interface Cliente {
   id: string;
@@ -62,6 +65,7 @@ interface Paciente {
   id: string;
   clienteId: string;
   nombre: string;
+  numeroExpediente?: number;
   camposPersonalizados: Record<string, unknown>;
   activo: boolean;
   createdAt: string;
@@ -149,6 +153,8 @@ function PerfilClienteContent() {
 
   const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug });
   const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
+  const puedeModificarCliente =
+    currentUser?.rol === 'admin' || currentUser?.rol === 'recepcion';
   const { industria, configCamposPersonalizados, terminologiaCliente } = useTenant();
   const mostrarPacientes = requierePaciente(industria);
   const mostrarCarnetSalud = tieneCarnetSalud(industria);
@@ -162,6 +168,7 @@ function PerfilClienteContent() {
   // Edición inline de datos básicos (tab Resumen)
   const [editing, setEditing] = useState(false);
   const [formNombre, setFormNombre] = useState('');
+  const [formTelefono, setFormTelefono] = useState('');
   const [formEmail, setFormEmail] = useState('');
   const [formAceptaMkt, setFormAceptaMkt] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -195,6 +202,7 @@ function PerfilClienteContent() {
       const c = await fetchApi<Cliente>(`/clientes/${clienteId}`);
       setCliente(c);
       setFormNombre(c.nombreCompleto || '');
+      setFormTelefono(c.telefonoWhatsapp || '');
       setFormEmail(c.emailFacturacion || '');
       setFormAceptaMkt(c.aceptaMarketing);
       setFormNotas(c.notasPreferencia || '');
@@ -265,6 +273,20 @@ function PerfilClienteContent() {
 
   const handleGuardarDatos = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!puedeModificarCliente || !cliente) return;
+
+    const telefonoLimpio = formTelefono.trim();
+    const telefonoCambio = telefonoLimpio !== cliente.telefonoWhatsapp.trim();
+    let telefonoParaEnviar: string | undefined;
+    if (telefonoCambio) {
+      const telefonoResult = reservaClienteSchema.shape.telefono.safeParse(telefonoLimpio);
+      if (!telefonoResult.success) {
+        setSaveError(telefonoResult.error.issues[0]?.message || 'Verifica el número ingresado');
+        return;
+      }
+      telefonoParaEnviar = telefonoResult.data;
+    }
+
     setSaving(true);
     setSaveError('');
     setSuccessMsg('');
@@ -273,11 +295,13 @@ function PerfilClienteContent() {
         method: 'PATCH',
         body: JSON.stringify({
           nombreCompleto: formNombre.trim() || undefined,
+          ...(telefonoCambio && { telefonoWhatsapp: telefonoParaEnviar }),
           emailFacturacion: formEmail.trim() || undefined,
           aceptaMarketing: formAceptaMkt,
         }),
       });
       setCliente(actualizado);
+      setFormTelefono(actualizado.telefonoWhatsapp || '');
       setEditing(false);
       setSuccessMsg('Datos actualizados con éxito.');
       toast.success('Datos actualizados');
@@ -289,7 +313,7 @@ function PerfilClienteContent() {
   };
 
   const handleToggleBloqueo = async () => {
-    if (!cliente) return;
+    if (!puedeModificarCliente || !cliente) return;
     try {
       const actualizado = await fetchApi<Cliente>(`/clientes/${clienteId}`, {
         method: 'PATCH',
@@ -306,7 +330,7 @@ function PerfilClienteContent() {
   };
 
   const handleToggleMkt = async () => {
-    if (!cliente) return;
+    if (!puedeModificarCliente || !cliente) return;
     try {
       const actualizado = await fetchApi<Cliente>(`/clientes/${clienteId}`, {
         method: 'PATCH',
@@ -325,6 +349,7 @@ function PerfilClienteContent() {
 
   const handleGuardarNotas = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!puedeModificarCliente) return;
     setSavingNotas(true);
     setSaveError('');
     setSuccessMsg('');
@@ -353,7 +378,7 @@ function PerfilClienteContent() {
     e.preventDefault();
     if (!formPacienteNombre.trim()) {
       setPacienteErrorMsg(
-        `El nombre de ${terminologiaCliente === 'Dueño de mascota' ? 'la mascota' : 'el paciente'} es requerido.`,
+        `El nombre ${terminologiaCliente === 'Dueño de mascota' ? 'de la mascota' : 'del paciente'} es requerido.`,
       );
       return;
     }
@@ -451,7 +476,7 @@ function PerfilClienteContent() {
 
   const esVip = Number(cliente.totalGastado || 0) >= 50;
   const displayName = cliente.nombreCompleto || 'Cliente Registrado';
-  const cleanPhone = cliente.telefonoWhatsapp.replace(/[^0-9]/g, '');
+  const waUrl = construirUrlWhatsApp(cliente.telefonoWhatsapp);
 
   const tabs: { key: Tab; label: string; icon: typeof UserCheck; badge?: number }[] = [
     { key: 'resumen', label: 'Resumen', icon: UserCheck },
@@ -490,19 +515,27 @@ function PerfilClienteContent() {
             Bloqueado
           </Badge>
         )}
-        <Button type="button" variant="outline" size="sm" onClick={handleToggleMkt} title="Haz clic para cambiar permiso Ley 81">
-          <ShieldCheck className={cliente.aceptaMarketing ? 'text-primary' : 'text-muted-foreground'} />
-          <span>{cliente.aceptaMarketing ? 'Ley 81: Autorizado' : 'Ley 81: No opt-in'}</span>
-        </Button>
-        <Button
-          type="button"
-          variant={cliente.bloqueado ? 'outline' : 'destructive-soft'}
-          size="sm"
-          onClick={handleToggleBloqueo}
-        >
-          <Ban />
-          <span>{cliente.bloqueado ? 'Desbloquear' : 'Bloquear'}</span>
-        </Button>
+        {puedeModificarCliente ? (
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={handleToggleMkt} title="Haz clic para cambiar permiso Ley 81">
+              <ShieldCheck className={cliente.aceptaMarketing ? 'text-primary' : 'text-muted-foreground'} />
+              <span>{cliente.aceptaMarketing ? 'Ley 81: Autorizado' : 'Ley 81: No opt-in'}</span>
+            </Button>
+            <Button
+              type="button"
+              variant={cliente.bloqueado ? 'outline' : 'destructive-soft'}
+              size="sm"
+              onClick={handleToggleBloqueo}
+            >
+              <Ban />
+              <span>{cliente.bloqueado ? 'Desbloquear' : 'Bloquear'}</span>
+            </Button>
+          </>
+        ) : (
+          <Badge variant={cliente.aceptaMarketing ? 'primary' : 'neutral'}>
+            {cliente.aceptaMarketing ? 'Ley 81: Autorizado' : 'Ley 81: No opt-in'}
+          </Badge>
+        )}
       </AdminPageHeader>
 
       <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6">
@@ -569,15 +602,22 @@ function PerfilClienteContent() {
                 )}
 
                 <div className="space-y-2 text-xs pt-1 border-t border-border">
-                  <a
-                    href={`https://wa.me/${cleanPhone}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2.5 pt-2 text-foreground hover:text-primary transition-colors font-medium"
-                  >
-                    <MessageSquare className="size-4 text-muted-foreground shrink-0" />
-                    <span className="tabular">{cliente.telefonoWhatsapp}</span>
-                  </a>
+                  {waUrl ? (
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2.5 pt-2 text-foreground hover:text-primary transition-colors font-medium"
+                    >
+                      <MessageSquare className="size-4 text-muted-foreground shrink-0" />
+                      <span className="tabular">{cliente.telefonoWhatsapp}</span>
+                    </a>
+                  ) : (
+                    <div className="flex items-center gap-2.5 pt-2 text-muted-foreground font-medium">
+                      <MessageSquare className="size-4 text-muted-foreground shrink-0" />
+                      <span className="tabular">{cliente.telefonoWhatsapp}</span>
+                    </div>
+                  )}
                   {cliente.emailFacturacion && (
                     <a
                       href={`mailto:${cliente.emailFacturacion}`}
@@ -628,7 +668,7 @@ function PerfilClienteContent() {
               <Card>
                 <CardHeader className="border-b border-border pb-3">
                   <CardTitle>Datos del cliente</CardTitle>
-                  {!editing && (
+                  {!editing && puedeModificarCliente && (
                     <CardAction>
                       <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
                         Editar
@@ -638,13 +678,23 @@ function PerfilClienteContent() {
                 </CardHeader>
 
                 <CardContent className="space-y-4 pt-5">
-                  {editing ? (
+                  {editing && puedeModificarCliente ? (
                     <form onSubmit={handleGuardarDatos} className="space-y-4">
                       <Field label="Nombre completo">
                         <Input
                           type="text"
                           value={formNombre}
                           onChange={(e) => setFormNombre(e.target.value)}
+                        />
+                      </Field>
+                      <Field label="WhatsApp / Teléfono" required>
+                        <Input
+                          type="tel"
+                          required
+                          value={formTelefono}
+                          onChange={(e) => setFormTelefono(e.target.value)}
+                          placeholder="61234567"
+                          className="tabular"
                         />
                       </Field>
                       <Field label="Email de facturación">
@@ -663,6 +713,7 @@ function PerfilClienteContent() {
                           onClick={() => {
                             setEditing(false);
                             setFormNombre(cliente.nombreCompleto || '');
+                            setFormTelefono(cliente.telefonoWhatsapp || '');
                             setFormEmail(cliente.emailFacturacion || '');
                             setSaveError('');
                           }}
@@ -811,6 +862,7 @@ function PerfilClienteContent() {
                   ) : (
                     <div className="space-y-2.5">
                       {pacientesList.map((p) => {
+                        const expedienteLabel = formatNumeroExpediente(p.numeroExpediente);
                         const resumenCampos = Object.entries(p.camposPersonalizados || {})
                           .filter(([k, v]) => {
                             if (mostrarCarnetSalud && k === 'peso_kg') return false;
@@ -827,7 +879,14 @@ function PerfilClienteContent() {
                           <div key={p.id} className="bg-surface border border-border rounded-xl p-3.5 space-y-2">
                             <div className="flex items-center justify-between gap-2">
                               <div className="min-w-0">
-                                <span className="font-semibold text-sm text-foreground block">{p.nombre}</span>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-sm text-foreground">{p.nombre}</span>
+                                  {expedienteLabel && (
+                                    <Badge variant="neutral" className="tabular font-mono">
+                                      {expedienteLabel}
+                                    </Badge>
+                                  )}
+                                </div>
                                 {resumenCampos.length > 0 && (
                                   <span className="text-xs text-muted-foreground">
                                     {resumenCampos.join(' · ')}
@@ -936,38 +995,65 @@ function PerfilClienteContent() {
 
             {tab === 'notas' && (
               <Card>
-                <form onSubmit={handleGuardarNotas}>
-                  <CardHeader className="border-b border-border pb-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <StickyNote className="size-4 text-primary" />
-                        <CardTitle>Notas internas</CardTitle>
+                {puedeModificarCliente ? (
+                  <form onSubmit={handleGuardarNotas}>
+                    <CardHeader className="border-b border-border pb-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <StickyNote className="size-4 text-primary" />
+                          <CardTitle>Notas internas</CardTitle>
+                        </div>
+                        <CardDescription className="mt-1">
+                          Preferencias, alergias u observaciones que el equipo debe tener en cuenta al atender a este
+                          cliente.
+                        </CardDescription>
                       </div>
-                      <CardDescription className="mt-1">
-                        Preferencias, alergias u observaciones que el equipo debe tener en cuenta al atender a este
-                        cliente.
-                      </CardDescription>
-                    </div>
-                  </CardHeader>
+                    </CardHeader>
 
-                  <CardContent className="space-y-4 pt-5">
-                    <Field label="Observaciones">
-                      <Textarea
-                        rows={6}
-                        value={formNotas}
-                        onChange={(e) => setFormNotas(e.target.value)}
-                        placeholder="Ej. Preferencias de atención, indicaciones especiales..."
-                      />
-                    </Field>
-                    {saveError && <Alert variant="destructive">{saveError}</Alert>}
-                    <div className="flex justify-end">
-                      <Button type="submit" loading={savingNotas}>
-                        {!savingNotas && <Save />}
-                        <span>{savingNotas ? 'Guardando...' : 'Guardar notas'}</span>
-                      </Button>
-                    </div>
-                  </CardContent>
-                </form>
+                    <CardContent className="space-y-4 pt-5">
+                      <Field label="Observaciones">
+                        <Textarea
+                          rows={6}
+                          value={formNotas}
+                          onChange={(e) => setFormNotas(e.target.value)}
+                          placeholder="Ej. Preferencias de atención, indicaciones especiales..."
+                        />
+                      </Field>
+                      {saveError && <Alert variant="destructive">{saveError}</Alert>}
+                      <div className="flex justify-end">
+                        <Button type="submit" loading={savingNotas}>
+                          {!savingNotas && <Save />}
+                          <span>{savingNotas ? 'Guardando...' : 'Guardar notas'}</span>
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </form>
+                ) : (
+                  <>
+                    <CardHeader className="border-b border-border pb-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <StickyNote className="size-4 text-primary" />
+                          <CardTitle>Notas internas</CardTitle>
+                        </div>
+                        <CardDescription className="mt-1">
+                          Preferencias, alergias u observaciones registradas para este cliente.
+                        </CardDescription>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="pt-5">
+                      {cliente.notasPreferencia ? (
+                        <p className="text-sm text-foreground whitespace-pre-wrap">
+                          {cliente.notasPreferencia}
+                        </p>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          Sin notas internas registradas.
+                        </p>
+                      )}
+                    </CardContent>
+                  </>
+                )}
               </Card>
             )}
           </div>

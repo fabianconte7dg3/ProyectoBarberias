@@ -54,6 +54,7 @@ describe('CarnetPublicoClient y metadata pública', () => {
       negocio: { nombre: 'Vet Patitas', telefono: '6000-0000' },
       mascota: {
         nombre: 'Luna',
+        numeroExpediente: 7,
         especie: 'Gato',
         raza: 'Siamés',
         sexo: 'hembra',
@@ -94,6 +95,7 @@ describe('CarnetPublicoClient y metadata pública', () => {
     );
 
     expect(await screen.findByRole('heading', { name: 'Luna' })).toBeTruthy();
+    expect(screen.getByText('EXP-0007')).toBeTruthy();
     expect(screen.getByText('Vet Patitas')).toBeTruthy();
     expect(screen.getByText('Próximas dosis')).toBeTruthy();
     expect(screen.getAllByText('Triple felina').length).toBeGreaterThanOrEqual(1);
@@ -116,6 +118,7 @@ describe('CarnetPublicoClient y metadata pública', () => {
     };
     const mascota = {
       nombre: 'Luna',
+      numeroExpediente: 1,
       especie: null,
       raza: null,
       sexo: null,
@@ -162,6 +165,28 @@ describe('CarnetPublicoClient y metadata pública', () => {
     ).toBe('/vet-patitas/reservar');
   });
 
+  it('el botón de reservar en token inválido permite ajuste de línea para no cortarse en 360px con nombres largos', async () => {
+    mockedFetchPublic.mockRejectedValueOnce(new ApiError('Carnet no encontrado.', 404));
+
+    render(
+      <TenantProvider
+        tenant={{
+          ...tenantVet,
+          nombreComercial: 'Clínica Veterinaria Huellitas Felices Internacional',
+        }}
+      >
+        <CarnetPublicoClient tenantSlug="vet-patitas" token="invalido" />
+      </TenantProvider>,
+    );
+
+    const link = await screen.findByRole('link', {
+      name: /Reservar cita en Clínica Veterinaria Huellitas Felices Internacional/i,
+    });
+    expect(link.className).toContain('whitespace-normal');
+    expect(link.className).toContain('max-w-full');
+    expect(link.className).toContain('h-auto');
+  });
+
   it('distingue 429/red con botón Reintentar y oculta menciones veterinarias o reserva en negocios no veterinarios', async () => {
     mockedFetchPublic
       .mockRejectedValueOnce(new ApiError('Rate limit', 429))
@@ -198,6 +223,7 @@ describe('CarnetPublicoClient y metadata pública', () => {
       negocio: { nombre: 'Vet Patitas', telefono: null },
       mascota: {
         nombre: 'Luna',
+        numeroExpediente: 2,
         especie: 'Gato',
         raza: null,
         sexo: null,

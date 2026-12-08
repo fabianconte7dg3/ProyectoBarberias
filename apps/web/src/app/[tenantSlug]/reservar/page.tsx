@@ -284,23 +284,23 @@ export default function ReservarPage() {
 
   const mobileSummary = !hasServiceOrCombo ? (
     <div>
-      <p className="text-xs font-medium text-muted-foreground truncate">
+      <p className="text-xs font-medium text-muted-foreground leading-snug">
         Elige tu {servicioLabelLower}
       </p>
       <p className="text-sm font-semibold text-foreground">Paso 1 de 3</p>
     </div>
   ) : empleadoId === undefined ? (
     <div>
-      <p className="text-xs text-muted-foreground truncate">
+      <p className="text-xs text-muted-foreground leading-snug break-words">
         {resumenNombre} · ${Number(resumenPrecio ?? 0).toFixed(2)}
       </p>
-      <p className="text-xs font-semibold text-primary truncate">
+      <p className="text-xs font-semibold text-primary leading-snug">
         Ahora elige tu {empleadoLabelLower}
       </p>
     </div>
   ) : (
     <div>
-      <p className="text-xs text-muted-foreground truncate">
+      <p className="text-xs text-muted-foreground leading-snug break-words">
         {resumenNombre} · {resumenEmpleadoNombre ?? 'Cualquiera'}
       </p>
       <p className="text-sm font-bold text-foreground tabular">

@@ -11,7 +11,12 @@ import {
   useAdminAuth,
 } from './useAdminAuth';
 import { useAdminStore } from '@/lib/adminStore';
-import { ApiError, fetchApi, setActiveAdminTenantSlug } from '@/lib/api';
+import {
+  ApiError,
+  configurarNavegacion401ParaPruebas,
+  fetchApi,
+  setActiveAdminTenantSlug,
+} from '@/lib/api';
 
 const pushMock = vi.fn();
 
@@ -61,6 +66,7 @@ describe('useAdminAuth', () => {
   });
 
   afterEach(() => {
+    configurarNavegacion401ParaPruebas();
     cleanup();
     setActiveAdminTenantSlug(null);
   });
@@ -172,6 +178,38 @@ describe('useAdminAuth', () => {
     expect(result.current.isAuthorized).toBe(false);
     expect(useAdminStore.getState().user).toBeNull();
     expect(useAdminStore.getState().tenantSlug).toBeNull();
+  });
+
+  it('no llama router.push en 401 cuando api.ts ya inició la redirección al login', async () => {
+    const actualApi = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
+    const navigateSpy = vi.fn<(url: string) => void>();
+    actualApi.configurarNavegacion401ParaPruebas(navigateSpy);
+    window.history.replaceState({}, '', '/qa-test/admin/agenda');
+    useAdminStore.getState().login(
+      { id: 'u1', nombreCompleto: 'Barbero QA', rol: 'empleado' },
+      'qa-test',
+    );
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'Token expirado' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    mockedFetchApi.mockImplementationOnce((endpoint, opts) => actualApi.fetchApi(endpoint, opts));
+
+    const { result } = renderHook(() => useAdminAuth({ tenantSlug: 'qa-test' }));
+
+    await waitFor(() => {
+      expect(result.current.isChecking).toBe(false);
+    });
+
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenCalledWith('/qa-test/admin/login');
+    expect(pushMock).not.toHaveBeenCalled();
+
+    fetchSpy.mockRestore();
+    window.history.replaceState({}, '', '/');
   });
 
   it('saca a la pestaña vieja al login cuando otra pestaña inicia sesión en otro negocio (storage / focus)', async () => {

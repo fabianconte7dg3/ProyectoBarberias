@@ -26,6 +26,7 @@ import {
   construirUrlWhatsApp,
   formatFechaCorta,
   formatFechaHoraCorta,
+  formatNumeroExpediente,
   type PacienteBusquedaItem,
   type PacienteBusquedaResponse,
   type ProximaDosisItem,
@@ -260,7 +261,7 @@ function PacientesPageContent() {
                 type="search"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Buscar por mascota, dueño o teléfono..."
+                placeholder="Mascota, dueño, EXP o chip"
                 aria-label="Buscar pacientes"
                 leadingIcon={<Search className="size-4" aria-hidden="true" />}
                 trailingIcon={
@@ -310,7 +311,7 @@ function PacientesPageContent() {
                 }
                 description={
                   debouncedQuery
-                    ? 'Prueba buscando con otro nombre de mascota, dueño o número de teléfono.'
+                    ? 'Prueba buscando con otro expediente, microchip, nombre de mascota, dueño o teléfono.'
                     : 'Las mascotas aparecen aquí al registrarlas desde Clientes o al agendar una consulta.'
                 }
               />
@@ -321,54 +322,62 @@ function PacientesPageContent() {
                   {totalPacientes === 1 ? 'mascota' : 'mascotas'}
                 </p>
 
-                {pacientes.map((p) => (
-                  <Link
-                    key={p.id}
-                    href={`/${tenantSlug}/admin/pacientes/${p.id}`}
-                    className="block group focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 rounded-xl"
-                  >
-                    <Card
-                      variant="interactive"
-                      className="p-4 flex items-center justify-between gap-3 min-h-[76px]"
+                {pacientes.map((p) => {
+                  const expedienteLabel = formatNumeroExpediente(p.numeroExpediente);
+                  return (
+                    <Link
+                      key={p.id}
+                      href={`/${tenantSlug}/admin/pacientes/${p.id}`}
+                      className="block group focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 rounded-xl"
                     >
-                      <PacienteAvatarAuth
-                        pacienteId={p.id}
-                        tieneFoto={Boolean(p.tieneFoto)}
-                        nombre={p.nombre}
-                        size="sm"
-                      />
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-base font-semibold text-foreground truncate">
-                            {p.nombre}
-                          </span>
-                          {(p.especie || p.raza) && (
-                            <Badge variant="neutral">
-                              {[p.especie, p.raza].filter(Boolean).join(' · ')}
-                            </Badge>
-                          )}
-                        </div>
-                        <p className="text-xs sm:text-[13px] text-muted-foreground truncate">
-                          Dueño: {p.clienteNombre || 'Sin nombre'} ·{' '}
-                          <span className="tabular">{p.clienteTelefono}</span>
-                        </p>
-                        <p className="text-xs text-muted-foreground tabular">
-                          {p.ultimaVisita
-                            ? `Última visita: ${formatFechaCorta(p.ultimaVisita)}`
-                            : 'Sin visitas previas'}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 text-primary shrink-0">
-                        <span className="text-xs font-semibold hidden sm:inline">Abrir ficha</span>
-                        <ChevronRight
-                          className="size-5 transition-transform group-hover:translate-x-0.5"
-                          aria-hidden="true"
+                      <Card
+                        variant="interactive"
+                        className="p-4 flex items-center justify-between gap-3 min-h-[76px]"
+                      >
+                        <PacienteAvatarAuth
+                          pacienteId={p.id}
+                          tieneFoto={Boolean(p.tieneFoto)}
+                          nombre={p.nombre}
+                          size="sm"
                         />
-                      </div>
-                    </Card>
-                  </Link>
-                ))}
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="min-w-0 text-base font-semibold text-foreground break-words">
+                              {p.nombre}
+                            </span>
+                            {expedienteLabel && (
+                              <Badge variant="neutral" className="tabular font-mono">
+                                {expedienteLabel}
+                              </Badge>
+                            )}
+                            {(p.especie || p.raza) && (
+                              <Badge variant="neutral">
+                                {[p.especie, p.raza].filter(Boolean).join(' · ')}
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-xs sm:text-[13px] text-muted-foreground break-words">
+                            Dueño: {p.clienteNombre || 'Sin nombre'} ·{' '}
+                            <span className="tabular">{p.clienteTelefono}</span>
+                          </p>
+                          <p className="text-xs text-muted-foreground tabular">
+                            {p.ultimaVisita
+                              ? `Última visita: ${formatFechaCorta(p.ultimaVisita)}`
+                              : 'Sin visitas previas'}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 text-primary shrink-0">
+                          <span className="text-xs font-semibold hidden sm:inline">Abrir ficha</span>
+                          <ChevronRight
+                            className="size-5 transition-transform group-hover:translate-x-0.5"
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </Card>
+                    </Link>
+                  );
+                })}
 
                 {pacientes.length < totalPacientes && (
                   <div className="pt-2 flex justify-center">
@@ -466,6 +475,11 @@ function PacientesPageContent() {
                               >
                                 {item.pacienteNombre}
                               </Link>
+                              {formatNumeroExpediente(item.pacienteNumeroExpediente) && (
+                                <Badge variant="neutral" className="tabular font-mono">
+                                  {formatNumeroExpediente(item.pacienteNumeroExpediente)}
+                                </Badge>
+                              )}
                               {item.especie && <Badge variant="neutral">{item.especie}</Badge>}
                               <Badge variant={item.vencida ? 'destructive' : 'warning'} dot>
                                 {item.vencida ? 'Vencida' : 'Próxima'}
@@ -491,7 +505,7 @@ function PacientesPageContent() {
 
                         <div className="pt-2 border-t border-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="min-w-0 space-y-0.5">
-                            <p className="text-xs sm:text-[13px] text-foreground truncate">
+                            <p className="text-xs sm:text-[13px] text-foreground break-words">
                               Dueño: <strong>{item.clienteNombre || 'Sin nombre'}</strong> ·{' '}
                               <span className="tabular text-muted-foreground">
                                 {item.clienteTelefono}

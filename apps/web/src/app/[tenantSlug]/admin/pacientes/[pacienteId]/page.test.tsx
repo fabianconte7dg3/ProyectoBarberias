@@ -45,6 +45,7 @@ function makeFichaBase(): PacienteFichaResponse {
     paciente: {
       id: 'pac-1',
       nombre: 'Firulais',
+      numeroExpediente: 7,
       activo: true,
       tieneEnlaceCarnet: false,
       especie: 'Perro',
@@ -187,6 +188,7 @@ describe('AdminPacienteFichaPage', () => {
     );
 
     expect(await screen.findByRole('heading', { name: 'Firulais' })).toBeTruthy();
+    expect(screen.getByText('EXP-0007')).toBeTruthy();
     // Alergias destacadas
     expect(screen.getByText('Alergias conocidas')).toBeTruthy();
     expect(screen.getByText('Penicilina')).toBeTruthy();

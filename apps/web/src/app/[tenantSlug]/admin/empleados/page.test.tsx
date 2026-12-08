@@ -182,4 +182,58 @@ describe('AdminEmpleadosPage - interruptor Recibe reservas', () => {
       expect.anything(),
     );
   });
+
+  it('muestra aviso "Sin horario: no recibe reservas en línea" solo para usuarios activos con Reservas activado y tieneHorarioEfectivo=false, sin peticiones extra de horarios', async () => {
+    mockedFetchApi.mockImplementation(async (path: string) => {
+      if (path === '/usuarios') {
+        return [
+          {
+            id: 'admin-1',
+            nombreCompleto: 'Admin Sin Horario',
+            email: 'admin@demo.test',
+            rol: 'admin',
+            activo: true,
+            recibeReservas: true,
+            tieneHorarioEfectivo: false,
+          },
+          {
+            id: 'emp-con-propio',
+            nombreCompleto: 'Carlos Con Propio',
+            rol: 'empleado',
+            activo: true,
+            recibeReservas: true,
+            tieneHorarioEfectivo: true,
+          },
+          {
+            id: 'emp-apagado',
+            nombreCompleto: 'Luis Apagado',
+            rol: 'empleado',
+            activo: true,
+            recibeReservas: false,
+            tieneHorarioEfectivo: false,
+          },
+          {
+            id: 'emp-inactivo',
+            nombreCompleto: 'Pendiente PIN',
+            rol: 'empleado',
+            activo: false,
+            recibeReservas: true,
+            tieneHorarioEfectivo: false,
+          },
+        ];
+      }
+      return [];
+    });
+
+    render(
+      <TenantProvider tenant={tenantDemo}>
+        <AdminEmpleadosPage />
+      </TenantProvider>,
+    );
+
+    const avisos = await screen.findAllByText('Sin horario: no recibe reservas en línea');
+    expect(avisos).toHaveLength(1);
+    expect(mockedFetchApi).toHaveBeenCalledTimes(1);
+    expect(mockedFetchApi).toHaveBeenCalledWith('/usuarios');
+  });
 });

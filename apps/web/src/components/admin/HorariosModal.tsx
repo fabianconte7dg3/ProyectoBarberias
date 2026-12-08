@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { mensajeDeError } from '@/lib/errores';
-import { Clock, Calendar, Save, Plus, RefreshCw, RotateCcw } from 'lucide-react';
+import { Clock, Calendar, Save, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
-import { useTenant } from '@/lib/tenant-context';
 import {
   Dialog,
   DialogBody,
@@ -55,7 +54,6 @@ const LABEL_TIPO_BLOQUEO: Record<string, string> = {
 };
 
 export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: HorariosModalProps) {
-  const { terminologiaEmpleado } = useTenant();
   const [activeTab, setActiveTab] = useState<'semanal' | 'bloqueos'>('semanal');
   const [dias, setDias] = useState<Record<DiaSemana, DiaState>>(crearDiasPorDefecto);
   const [horarioLocalGuardado, setHorarioLocalGuardado] = useState<HorarioApi[]>([]);
@@ -67,6 +65,7 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
   const [sinHorarioGuardado, setSinHorarioGuardado] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmHeredarOpen, setConfirmHeredarOpen] = useState(false);
+  const [bloqueoAEliminar, setBloqueoAEliminar] = useState<BloqueoItem | null>(null);
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -89,6 +88,7 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
     setUsandoHorarioLocal(false);
     setTieneHorarioPropio(false);
     setConfirmHeredarOpen(false);
+    setBloqueoAEliminar(null);
     setError('');
     setSuccessMsg('');
     try {
@@ -277,6 +277,28 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
     }
   };
 
+  const handleConfirmEliminarBloqueo = async () => {
+    if (!bloqueoAEliminar) return;
+    setSaving(true);
+    setError('');
+    setSuccessMsg('');
+
+    try {
+      await fetchApi(`/horarios/bloqueos/${bloqueoAEliminar.id}`, {
+        method: 'DELETE',
+      });
+      setBloqueoAEliminar(null);
+      await loadHorarioAndBloqueos();
+      setSuccessMsg('Bloqueo eliminado correctamente.');
+    } catch (err) {
+      console.error('Error eliminando bloqueo:', err);
+      setBloqueoAEliminar(null);
+      setError(mensajeDeError(err) || 'Error al quitar el bloqueo.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <>
       <Dialog
@@ -361,16 +383,16 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
 
                       {usandoHorarioLocal && (
                         <Alert variant="info" title="Usando el horario del local">
-                          Este {terminologiaEmpleado.toLowerCase()} no tiene un horario propio
-                          guardado, así que usa automáticamente las horas del local precargadas abajo.
-                          Si guardas cambios, pasará a tener un horario propio.
+                          {empleadoNombre} no tiene un horario propio guardado, así que usa
+                          automáticamente las horas del local precargadas abajo. Si guardas cambios,
+                          pasará a tener un horario propio.
                         </Alert>
                       )}
 
                       {tieneHorarioPropio && hayHorarioLocal && (
                         <Alert
                           variant="neutral"
-                          title={`Horario propio de este ${terminologiaEmpleado.toLowerCase()}`}
+                          title={`Horario propio de ${empleadoNombre}`}
                         >
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                             <span>
@@ -505,7 +527,7 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
                         <EmptyState
                           icon={<Calendar />}
                           title="Sin bloqueos vigentes"
-                          description={`No hay bloqueos temporales vigentes para este ${terminologiaEmpleado.toLowerCase()}.`}
+                          description={`No hay bloqueos temporales vigentes para ${empleadoNombre}.`}
                         />
                       ) : (
                         <div className="space-y-2">
@@ -518,11 +540,32 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
                                 <Badge variant="primary" className="uppercase text-[11px]">
                                   {LABEL_TIPO_BLOQUEO[b.tipo] ?? b.tipo}
                                 </Badge>
-                                <span className="font-mono text-muted-foreground tabular">
-                                  {new Date(b.inicio).toLocaleString()} —{' '}
-                                  {new Date(b.fin).toLocaleString()}
-                                </span>
+                                {b.tipo !== 'lock_reserva' && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    disabled={saving}
+                                    onClick={() => setBloqueoAEliminar(b)}
+                                    title="Quitar bloqueo"
+                                    aria-label={`Quitar bloqueo ${LABEL_TIPO_BLOQUEO[b.tipo] ?? b.tipo}`}
+                                    className="text-muted-foreground hover:text-destructive shrink-0"
+                                  >
+                                    <Trash2 className="size-3.5" aria-hidden="true" />
+                                  </Button>
+                                )}
                               </div>
+                              <p className="font-mono text-muted-foreground tabular break-words">
+                                {new Date(b.inicio).toLocaleString([], {
+                                  dateStyle: 'short',
+                                  timeStyle: 'short',
+                                })}{' '}
+                                —{' '}
+                                {new Date(b.fin).toLocaleString([], {
+                                  dateStyle: 'short',
+                                  timeStyle: 'short',
+                                })}
+                              </p>
                               {b.notas && (
                                 <p className="text-xs text-muted-foreground">{b.notas}</p>
                               )}
@@ -554,6 +597,24 @@ export function HorariosModal({ isOpen, empleadoId, empleadoNombre, onClose }: H
         cancelLabel="Cancelar"
         loading={saving}
         onConfirm={handleVolverAHeredar}
+      />
+
+      <ConfirmDialog
+        open={Boolean(bloqueoAEliminar)}
+        onOpenChange={(open) => {
+          if (!open && !saving) setBloqueoAEliminar(null);
+        }}
+        title="¿Quitar bloqueo?"
+        description={
+          bloqueoAEliminar
+            ? `Se eliminará el bloqueo (${LABEL_TIPO_BLOQUEO[bloqueoAEliminar.tipo] ?? bloqueoAEliminar.tipo}) de ${empleadoNombre} y el horario volverá a estar disponible.`
+            : ''
+        }
+        variant="destructive"
+        confirmLabel="Quitar bloqueo"
+        cancelLabel="Cancelar"
+        loading={saving}
+        onConfirm={handleConfirmEliminarBloqueo}
       />
     </>
   );

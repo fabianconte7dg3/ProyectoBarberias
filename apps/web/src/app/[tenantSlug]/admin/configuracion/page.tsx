@@ -18,6 +18,7 @@ import {
   Image as ImageIcon,
   ArrowRight,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import { useTenant } from '@/lib/tenant-context';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
@@ -114,6 +115,8 @@ export default function AdminConfiguracionPage() {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [confirmKillSwitchOpen, setConfirmKillSwitchOpen] = useState(false);
+  const [bloqueoAEliminar, setBloqueoAEliminar] = useState<BloqueoHistorial | null>(null);
+  const [eliminandoBloqueo, setEliminandoBloqueo] = useState(false);
 
   const { currentUser, isChecking, isAuthorized } = useAdminAuth({
     tenantSlug,
@@ -203,6 +206,30 @@ export default function AdminConfiguracionPage() {
       setConfirmKillSwitchOpen(false);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleConfirmEliminarBloqueo = async () => {
+    if (!bloqueoAEliminar) return;
+    setEliminandoBloqueo(true);
+    setError('');
+    setSuccessMsg('');
+
+    try {
+      await fetchApi(`/horarios/bloqueos/${bloqueoAEliminar.id}`, {
+        method: 'DELETE',
+      });
+      setHistorialBloqueos((prev) => prev.filter((item) => item.id !== bloqueoAEliminar.id));
+      setBloqueoAEliminar(null);
+      setSuccessMsg('Bloqueo eliminado correctamente.');
+      fetchApi<AuditLog[]>('/audit?limit=25')
+        .then((resAudit) => setAuditLogs(resAudit || []))
+        .catch(() => {});
+    } catch (err) {
+      setBloqueoAEliminar(null);
+      setError(mensajeDeError(err) || 'Error al quitar el bloqueo.');
+    } finally {
+      setEliminandoBloqueo(false);
     }
   };
 
@@ -362,8 +389,8 @@ export default function AdminConfiguracionPage() {
                             Catálogo de {terminologiaServicio}s y Combos
                           </p>
                           <p className="text-xs text-muted-foreground">
-                            Gestiona los {terminologiaServicio.toLowerCase()}s de tu oferta
-                            profesional y los combos que los agrupan.
+                            Gestiona tu oferta de {terminologiaServicio.toLowerCase()}s y
+                            los combos disponibles.
                           </p>
                         </div>
                       </div>
@@ -576,7 +603,8 @@ export default function AdminConfiguracionPage() {
                             <TableHead>Tipo permiso</TableHead>
                             <TableHead>Período otorgado</TableHead>
                             <TableHead>Estado</TableHead>
-                            <TableHead className="text-right">Motivo / Notas</TableHead>
+                            <TableHead>Motivo / Notas</TableHead>
+                            <TableHead className="text-right">Acciones</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -627,9 +655,27 @@ export default function AdminConfiguracionPage() {
                                 </TableCell>
                                 <TableCell
                                   label="Motivo / Notas"
-                                  className="md:text-right text-muted-foreground"
+                                  className="text-muted-foreground"
                                 >
                                   {b.notas || 'Sin especificación'}
+                                </TableCell>
+                                <TableCell label="Acciones" className="md:text-right">
+                                  {b.tipo !== 'lock_reserva' ? (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      disabled={eliminandoBloqueo}
+                                      onClick={() => setBloqueoAEliminar(b)}
+                                      title="Quitar bloqueo"
+                                      aria-label={`Quitar bloqueo de ${b.empleado?.nombreCompleto || terminologiaEmpleado}`}
+                                      className="text-muted-foreground hover:text-destructive"
+                                    >
+                                      <Trash2 className="size-4" aria-hidden="true" />
+                                    </Button>
+                                  ) : (
+                                    <span className="text-xs text-muted-foreground">—</span>
+                                  )}
                                 </TableCell>
                               </TableRow>
                             );
@@ -749,6 +795,24 @@ export default function AdminConfiguracionPage() {
         confirmLabel={killSwitchActivo ? 'Reanudar operación' : 'Activar pausa'}
         loading={saving}
         onConfirm={handleConfirmToggleKillSwitch}
+      />
+
+      <ConfirmDialog
+        open={Boolean(bloqueoAEliminar)}
+        onOpenChange={(open) => {
+          if (!open && !eliminandoBloqueo) setBloqueoAEliminar(null);
+        }}
+        title="¿Quitar ausencia o bloqueo?"
+        description={
+          bloqueoAEliminar
+            ? `Se eliminará el bloqueo (${LABEL_TIPO_BLOQUEO[bloqueoAEliminar.tipo] ?? bloqueoAEliminar.tipo}) de ${bloqueoAEliminar.empleado?.nombreCompleto || terminologiaEmpleado} y su agenda volverá a estar disponible en ese período.`
+            : ''
+        }
+        variant="destructive"
+        confirmLabel="Quitar bloqueo"
+        cancelLabel="Cancelar"
+        loading={eliminandoBloqueo}
+        onConfirm={handleConfirmEliminarBloqueo}
       />
     </div>
   );

@@ -247,7 +247,7 @@ function RegistrarSaludForm({
         <DialogDescription>{DESCRIPCION_POR_TIPO[tipo]}</DialogDescription>
       </DialogHeader>
 
-      <form onSubmit={handleSubmit} className="flex flex-col min-h-0 flex-1">
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col min-h-0 flex-1">
         <DialogBody className="space-y-4">
           {tipo !== 'control' && (
             <div className="space-y-2">

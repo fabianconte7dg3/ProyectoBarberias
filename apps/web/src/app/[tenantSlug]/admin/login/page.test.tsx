@@ -62,6 +62,7 @@ describe('AdminLoginPage', () => {
     mockedFetchApi.mockReset();
     pushMock.mockReset();
     useAdminStore.setState({ user: null, tenantSlug: null, impersonation: null });
+    window.sessionStorage.clear();
   });
 
   afterEach(() => {
@@ -313,5 +314,21 @@ describe('AdminLoginPage', () => {
     });
     expect(useAdminStore.getState().tenantSlug).toBe('vet-demo');
     expect(useAdminStore.getState().user?.id).toBe('v-admin');
+  });
+
+  it('muestra el aviso de sesión vencida una sola vez cuando fue redirigido tras un 401', async () => {
+    window.sessionStorage.setItem('volumetrix:sesion-vencida', 'Tu sesión venció, vuelve a entrar');
+    mockedFetchApi.mockResolvedValueOnce([
+      { id: 'u1', nombreCompleto: 'Dra. Sofía', rol: 'empleado' },
+    ]);
+
+    render(
+      <TenantProvider tenant={tenantVeterinaria}>
+        <AdminLoginPage />
+      </TenantProvider>,
+    );
+
+    expect(await screen.findByText('Tu sesión venció, vuelve a entrar')).toBeTruthy();
+    expect(window.sessionStorage.getItem('volumetrix:sesion-vencida')).toBeNull();
   });
 });

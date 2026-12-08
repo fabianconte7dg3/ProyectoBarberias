@@ -93,7 +93,7 @@ describe('Dialog', () => {
     expect(screen.getByText('Botón externo').closest('[aria-hidden="true"]')).toBeTruthy();
     expect(document.body.style.overflow).toBe('hidden');
     expect(document.querySelectorAll('[data-base-ui-focus-guard]').length).toBeGreaterThanOrEqual(2);
-    expect(dialog.contains(document.activeElement)).toBe(true);
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
 
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar diálogo' }));
 

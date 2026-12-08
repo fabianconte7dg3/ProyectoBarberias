@@ -116,9 +116,11 @@ export function AdminSidebar() {
   ];
 
   const negocioItems: NavItem[] = [
+    ...(isAdmin || isEmpleado
+      ? [{ label: 'Clientes', href: `/${tenantSlug}/admin/clientes`, icon: UserCheck }]
+      : []),
     ...(isAdmin
       ? [
-          { label: 'Clientes', href: `/${tenantSlug}/admin/clientes`, icon: UserCheck },
           {
             label: `${terminologiaServicio}s`,
             href: `/${tenantSlug}/admin/servicios`,
@@ -190,6 +192,9 @@ export function AdminSidebar() {
       ? [
           { label: terminologiaAtencion.miEspacioLabel, href: `/${tenantSlug}/admin/mi-silla`, icon: miEspacioIcon },
           { label: 'Agenda', href: `/${tenantSlug}/admin/agenda`, icon: Calendar },
+          ...(!mostrarCarnetSalud && !mostrarHistorialClinico
+            ? [{ label: 'Clientes', href: `/${tenantSlug}/admin/clientes`, icon: UserCheck }]
+            : []),
           ...(mostrarCarnetSalud
             ? [
                 {

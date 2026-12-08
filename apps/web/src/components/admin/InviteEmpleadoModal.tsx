@@ -197,8 +197,8 @@ export function InviteEmpleadoModal({
               </Alert>
 
               <p className="text-xs text-muted-foreground">
-                Envía este enlace de activación a {terminologiaEmpleado.toLowerCase()} para que
-                ingrese y configure su PIN de acceso de 4 dígitos:
+                Comparte este enlace de activación con {nombreCompleto} para que ingrese y
+                configure su PIN de acceso de 4 dígitos:
               </p>
 
               <div className="p-3 bg-surface text-foreground border border-border rounded-xl font-mono text-xs break-all select-all">

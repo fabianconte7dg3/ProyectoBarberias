@@ -24,6 +24,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { useAdminStore, type AdminUser, type ImpersonationInfo } from '@/lib/adminStore';
 import {
+  estaRedirigiendoPor401,
   fetchApi,
   setActiveAdminTenantSlug,
   TENANT_MISMATCH_EVENT,
@@ -231,10 +232,15 @@ export function useAdminAuth({
             clearRetryTimer();
             retryAttemptRef.current = 0;
             setAuthError(null);
-            logoutRef.current();
+            const store = useAdminStore.getState();
+            if (!store.tenantSlug || store.tenantSlug === tenantSlug) {
+              logoutRef.current();
+            }
             setVerifiedUser(null);
             updateAuthStatus('unauthorized');
-            routerRef.current.push(`/${tenantSlug}/admin/login`);
+            if (!(typeof estaRedirigiendoPor401 === 'function' && estaRedirigiendoPor401())) {
+              routerRef.current.push(`/${tenantSlug}/admin/login`);
+            }
             return;
           }
 

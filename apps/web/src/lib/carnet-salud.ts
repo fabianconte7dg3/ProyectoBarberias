@@ -3,6 +3,7 @@ export type TipoRegistroSalud = 'vacuna' | 'desparasitacion' | 'control';
 export interface PacienteBusquedaItem {
   id: string;
   nombre: string;
+  numeroExpediente: number;
   especie: string | null;
   raza: string | null;
   clienteId: string;
@@ -39,6 +40,7 @@ export interface RegistroSaludItem {
 export interface PacienteFichaData {
   id: string;
   nombre: string;
+  numeroExpediente: number;
   activo: boolean;
   tieneEnlaceCarnet: boolean;
   tieneFoto?: boolean;
@@ -67,6 +69,7 @@ export interface ProximaDosisItem {
   registroId: string;
   pacienteId: string;
   pacienteNombre: string;
+  pacienteNumeroExpediente?: number;
   especie: string | null;
   clienteNombre: string | null;
   clienteTelefono: string;
@@ -97,6 +100,7 @@ export interface CarnetPublicoResponse {
   };
   mascota: {
     nombre: string;
+    numeroExpediente: number;
     especie: string | null;
     raza: string | null;
     sexo: string | null;
@@ -138,6 +142,13 @@ export function formatNumeroLimpio(valor: number, decimales = 1): string {
 
 export function formatPesoLbYKg(lb: number): string {
   return `${Number(lb.toFixed(2))} lb (${formatNumeroLimpio(lbAKg(lb), 1)} kg)`;
+}
+
+export function formatNumeroExpediente(numero: number | null | undefined): string | null {
+  if (typeof numero !== 'number' || !Number.isInteger(numero) || numero < 1) {
+    return null;
+  }
+  return `EXP-${String(numero).padStart(4, '0')}`;
 }
 
 export function hoyPanamaYYYYMMDD(ahora: Date = new Date()): string {
@@ -316,25 +327,7 @@ export function combinarSugerenciasNombre(
   return resultado;
 }
 
-export function normalizarTelefonoWhatsApp(telefono: string | null | undefined): string | null {
-  if (!telefono) return null;
-  const digitos = telefono.replace(/\D/g, '').replace(/^00/, '');
-  if (digitos.length < 7) return null;
-  if (digitos.length === 8 || digitos.length === 7) {
-    return `507${digitos}`;
-  }
-  return digitos;
-}
-
-export function construirUrlWhatsApp(
-  telefono: string | null | undefined,
-  mensaje?: string,
-): string | null {
-  const normalizado = normalizarTelefonoWhatsApp(telefono);
-  if (!normalizado) return null;
-  if (!mensaje) return `https://wa.me/${normalizado}`;
-  return `https://wa.me/${normalizado}?text=${encodeURIComponent(mensaje)}`;
-}
+export { normalizarTelefonoWhatsApp, construirUrlWhatsApp } from './telefono';
 
 export function construirMensajeProximaDosis(params: {
   clienteNombre: string | null | undefined;

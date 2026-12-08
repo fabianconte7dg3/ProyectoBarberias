@@ -40,6 +40,7 @@ import {
   formatFechaCorta,
   formatFechaHoraCorta,
   formatHabitatLabel,
+  formatNumeroExpediente,
   formatNumeroLimpio,
   formatPesoLbYKg,
   formatSexoLabel,
@@ -146,6 +147,7 @@ function FichaPacienteContent() {
     buildFichaForm({
       id: '',
       nombre: '',
+      numeroExpediente: 0,
       activo: true,
       tieneEnlaceCarnet: false,
       especie: null,
@@ -550,10 +552,11 @@ function FichaPacienteContent() {
   }
 
   const { paciente, cliente } = ficha;
+  const expedienteLabel = formatNumeroExpediente(paciente.numeroExpediente);
   const edad = calcularEdadMascota(paciente.fecha_nacimiento);
   const sexoLabel = formatSexoLabel(paciente.sexo);
   const habitatLabel = formatHabitatLabel(paciente.habitat);
-  const resumenMascota = [paciente.especie, paciente.raza, sexoLabel, edad]
+  const resumenMascota = [expedienteLabel, paciente.especie, paciente.raza, sexoLabel, edad]
     .filter(Boolean)
     .join(' · ');
 
@@ -965,7 +968,7 @@ function FichaPacienteContent() {
                         anulado ? 'bg-surface opacity-65' : 'bg-card',
                       )}
                     >
-                      <div className="flex items-start justify-between gap-3">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-2">
                             <span
@@ -1009,7 +1012,7 @@ function FichaPacienteContent() {
                           </p>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center justify-between gap-2 shrink-0 sm:justify-end">
                           {deltaLb !== null && (
                             <Badge
                               variant={
@@ -1228,6 +1231,14 @@ function FichaPacienteContent() {
               </form>
             ) : (
               <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 text-sm">
+                {expedienteLabel && (
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Expediente</dt>
+                    <dd className="font-medium text-foreground font-mono tabular">
+                      {expedienteLabel}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt className="text-xs text-muted-foreground">Especie</dt>
                   <dd className="font-medium text-foreground">{paciente.especie || '—'}</dd>

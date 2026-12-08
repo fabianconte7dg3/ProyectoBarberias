@@ -31,6 +31,8 @@ import { Textarea } from '@/components/ui/textarea';
 interface BalanceState {
   fecha: string;
   efectivoEsperado: number;
+  ventasEfectivo?: number;
+  propinasEfectivo?: number;
   cantidadTransaccionesEfectivo: number;
 }
 
@@ -201,9 +203,12 @@ export default function AdminCajaPage() {
         ) : (
           <>
             {/* Indicador de pasos */}
-            <nav aria-label="Pasos del arqueo de caja" className="grid grid-cols-2 gap-3">
+            <nav
+              aria-label="Pasos del arqueo de caja"
+              className="flex flex-wrap gap-2.5 sm:grid sm:grid-cols-2 sm:gap-3"
+            >
               <div
-                className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm ${
+                className={`flex-1 min-w-[160px] flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm ${
                   paso === 'conteo'
                     ? 'border-primary-border bg-primary-soft text-foreground font-semibold'
                     : 'border-border bg-surface text-muted-foreground'
@@ -218,11 +223,11 @@ export default function AdminCajaPage() {
                 >
                   {paso === 'revision' ? <CheckCircle2 className="size-3.5" /> : '1'}
                 </span>
-                <span className="truncate">1. Contar efectivo</span>
+                <span className="leading-snug">1. Contar efectivo</span>
               </div>
 
               <div
-                className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm ${
+                className={`flex-1 min-w-[160px] flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm ${
                   paso === 'revision'
                     ? 'border-primary-border bg-primary-soft text-foreground font-semibold'
                     : 'border-border bg-surface text-muted-foreground'
@@ -237,7 +242,7 @@ export default function AdminCajaPage() {
                 >
                   2
                 </span>
-                <span className="truncate">2. Diferencia y cierre</span>
+                <span className="leading-snug">2. Diferencia y cierre</span>
               </div>
             </nav>
 
@@ -247,7 +252,12 @@ export default function AdminCajaPage() {
                 variant="card"
                 label="Efectivo esperado (sistema)"
                 value={`$${(balance.efectivoEsperado || 0).toFixed(2)}`}
-                hint="Cobros en efectivo y mixto del día"
+                hint={
+                  <span className="tabular">
+                    Ventas: ${(balance.ventasEfectivo ?? 0).toFixed(2)} · Propinas: $
+                    {(balance.propinasEfectivo ?? 0).toFixed(2)}
+                  </span>
+                }
                 icon={<DollarSign />}
               />
 
@@ -367,6 +377,14 @@ export default function AdminCajaPage() {
                         <span className="font-semibold text-foreground tabular">
                           ${(balance.efectivoEsperado || 0).toFixed(2)}
                         </span>
+                      </div>
+                      <div className="flex justify-between items-center text-xs text-muted-foreground pl-3">
+                        <span>Ventas en efectivo</span>
+                        <span className="tabular">${(balance.ventasEfectivo ?? 0).toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between items-center text-xs text-muted-foreground pl-3">
+                        <span>Propinas en efectivo</span>
+                        <span className="tabular">${(balance.propinasEfectivo ?? 0).toFixed(2)}</span>
                       </div>
                       <div className="flex justify-between items-center text-sm">
                         <span className="text-muted-foreground">Declarado físicamente</span>

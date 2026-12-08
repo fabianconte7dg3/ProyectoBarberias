@@ -94,6 +94,7 @@ describe('AdminPacientesPage', () => {
             {
               id: 'pac-1',
               nombre: 'Luna',
+              numeroExpediente: 1,
               especie: 'Perro',
               raza: 'Poodle',
               clienteId: 'cli-1',
@@ -111,6 +112,7 @@ describe('AdminPacientesPage', () => {
             {
               id: 'pac-2',
               nombre: 'Michi',
+              numeroExpediente: 2,
               especie: 'Gato',
               raza: null,
               clienteId: 'cli-2',
@@ -128,6 +130,7 @@ describe('AdminPacientesPage', () => {
             {
               id: 'pac-2',
               nombre: 'Michi',
+              numeroExpediente: 2,
               especie: 'Gato',
               raza: null,
               clienteId: 'cli-2',
@@ -148,10 +151,12 @@ describe('AdminPacientesPage', () => {
     );
 
     expect(await screen.findByText('Luna')).toBeTruthy();
+    expect(screen.getByText('EXP-0001')).toBeTruthy();
     expect(screen.getByText(/Mostrando 1 de 2 mascotas/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar más' }));
     expect(await screen.findByText('Michi')).toBeTruthy();
+    expect(screen.getByText('EXP-0002')).toBeTruthy();
 
     const searchInput = screen.getByRole('searchbox', { name: 'Buscar pacientes' });
     fireEvent.change(searchInput, { target: { value: 'Michi' } });
@@ -181,6 +186,7 @@ describe('AdminPacientesPage', () => {
             registroId: 'reg-1',
             pacienteId: 'pac-1',
             pacienteNombre: 'Firulais',
+            pacienteNumeroExpediente: 3,
             especie: 'Perro',
             clienteNombre: 'Juan Díaz',
             clienteTelefono: '63334444',
@@ -214,6 +220,7 @@ describe('AdminPacientesPage', () => {
     fireEvent.click(proximasTab);
 
     expect(await screen.findByText('Vencida')).toBeTruthy();
+    expect(screen.getByText('EXP-0003')).toBeTruthy();
     expect(screen.getByText('Vacuna: Rabia')).toBeTruthy();
 
     const waLink = screen.getByRole('link', { name: /Avisar por WhatsApp/i });

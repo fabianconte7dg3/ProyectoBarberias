@@ -328,7 +328,7 @@ describe('HorariosModal', () => {
     await waitFor(() => {
       expect(screen.queryByText(/Usando el horario del local/i)).not.toBeNull();
     });
-    expect(screen.queryByText(/Este barbero no tiene un horario propio guardado/i)).not.toBeNull();
+    expect(screen.queryByText(/Carlos no tiene un horario propio guardado/i)).not.toBeNull();
     expect(screen.queryByText(/Este horario aún no está guardado/i)).toBeNull();
 
     const inicioInput = screen.getByLabelText('Inicio turno Lunes') as HTMLInputElement;
@@ -367,7 +367,7 @@ describe('HorariosModal', () => {
     renderModal();
 
     await waitFor(() => {
-      expect(screen.queryByText(/Horario propio de este barbero/i)).not.toBeNull();
+      expect(screen.queryByText(/Horario propio de Carlos/i)).not.toBeNull();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Usar horario del local/i }));
@@ -389,5 +389,56 @@ describe('HorariosModal', () => {
       expect(screen.queryByText(/Usando el horario del local/i)).not.toBeNull();
     });
     expect((screen.getByLabelText('Inicio turno Lunes') as HTMLInputElement).value).toBe('08:00');
+  });
+
+  it('permite quitar un bloqueo con ConfirmDialog y oculta el botón para lock_reserva', async () => {
+    mockedFetchApi
+      .mockResolvedValueOnce([]) // GET /horarios/empleado/emp-1
+      .mockResolvedValueOnce([
+        {
+          id: 'blq-1',
+          inicio: '2026-12-20T09:00:00Z',
+          fin: '2026-12-20T18:00:00Z',
+          tipo: 'vacaciones',
+          notas: 'Viaje',
+        },
+        {
+          id: 'blq-lock',
+          inicio: '2026-12-21T09:00:00Z',
+          fin: '2026-12-21T09:30:00Z',
+          tipo: 'lock_reserva',
+        },
+      ]) // GET /horarios/bloqueos/emp-1
+      .mockResolvedValueOnce([]) // GET /horarios/local
+      .mockResolvedValueOnce({ success: true, id: 'blq-1' }) // DELETE /horarios/bloqueos/blq-1
+      .mockResolvedValueOnce([]) // reload horarios
+      .mockResolvedValueOnce([]) // reload bloqueos
+      .mockResolvedValueOnce([]); // reload local
+
+    renderModal();
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Bloqueos y Vacaciones/i)).not.toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /Bloqueos y Vacaciones/i }));
+
+    expect(await screen.findByText('Viaje')).toBeTruthy();
+
+    // Solo hay botón de quitar para el bloqueo administrativo (no para lock_reserva)
+    const quitarBtns = screen.getAllByRole('button', { name: /Quitar bloqueo/i });
+    expect(quitarBtns).toHaveLength(1);
+
+    fireEvent.click(quitarBtns[0]);
+    expect(await screen.findByText(/¿Quitar bloqueo\?/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Quitar bloqueo$/i }));
+
+    await waitFor(() => {
+      expect(mockedFetchApi).toHaveBeenCalledWith('/horarios/bloqueos/blq-1', {
+        method: 'DELETE',
+      });
+    });
+    expect(await screen.findByText(/Bloqueo eliminado correctamente/i)).toBeTruthy();
   });
 });

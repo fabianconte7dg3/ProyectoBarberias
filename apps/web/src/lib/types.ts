@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { parse, isPast } from 'date-fns';
-import { parsePhoneNumberWithError } from 'libphonenumber-js';
+import { MAX_TELEFONO_CLIENTE, normalizarTelefonoE164 } from './telefono';
 
 // MOCK: Tipos que posteriormente se autogenerarán desde OpenAPI (NestJS)
 export interface Servicio {
@@ -63,7 +63,7 @@ export const reservaFechaHoraSchema = z.object({
 export type ReservaFechaHoraState = z.infer<typeof reservaFechaHoraSchema>;
 
 export const MAX_NOMBRE_CLIENTE = 255; // Coincide con CreateClienteDto.nombreCompleto (@MaxLength(255))
-export const MAX_TELEFONO_CLIENTE = 30; // Coincide con CreateClienteDto.telefonoWhatsapp (@MaxLength(30))
+export { MAX_TELEFONO_CLIENTE }; // Coincide con CreateClienteDto.telefonoWhatsapp (@MaxLength(30))
 export const MAX_MOTIVO_CITA = 2000; // Coincide con CreateCitaDto.notas (@MaxLength(2000))
 export const MAX_NOMBRE_PACIENTE = 100; // Coincide con CreateCitaDto.pacienteNombre (@MaxLength(100))
 export const MAX_ESPECIE_PACIENTE = 60; // Coincide con CreateCitaDto.pacienteEspecie (@MaxLength(60))
@@ -80,17 +80,10 @@ export const reservaClienteSchema = z.object({
     .trim()
     .min(1, 'El teléfono es requerido')
     .max(MAX_TELEFONO_CLIENTE, `El teléfono no puede superar los ${MAX_TELEFONO_CLIENTE} caracteres`)
-    .refine((val) => {
-      try {
-        // Intentamos parsear asumiendo Panamá (+507) si no proveen código de país
-        const phoneNumber = parsePhoneNumberWithError(val, 'PA');
-        return phoneNumber.isValid();
-      } catch {
-        return false;
-      }
-    }, {
+    .refine((val) => normalizarTelefonoE164(val) !== null, {
       message: 'Verifica el número ingresado',
-    }),
+    })
+    .transform((val) => normalizarTelefonoE164(val) ?? val),
 });
 
 export type ReservaClienteState = z.infer<typeof reservaClienteSchema>;

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
@@ -48,6 +48,7 @@ interface UsuarioStaff {
   porcentajeComisionProducto?: string;
   activo: boolean;
   recibeReservas?: boolean;
+  tieneHorarioEfectivo?: boolean;
   tokenActivacion?: string;
 }
 
@@ -88,12 +89,7 @@ export default function AdminEmpleadosPage() {
   });
   const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
-  useEffect(() => {
-    if (!canRender) return;
-    loadStaff();
-  }, [canRender]);
-
-  async function loadStaff() {
+  const loadStaff = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
@@ -105,7 +101,28 @@ export default function AdminEmpleadosPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!canRender) return;
+    let cancelado = false;
+    (async () => {
+      try {
+        const res = await fetchApi<UsuarioStaff[]>('/usuarios');
+        if (cancelado) return;
+        setStaff(res || []);
+      } catch (err) {
+        if (cancelado) return;
+        console.error('Error cargando lista de staff:', err);
+        setError(mensajeDeError(err) || 'Error al obtener integrantes del equipo.');
+      } finally {
+        if (!cancelado) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [canRender]);
 
   const openComisionModal = (u: UsuarioStaff) => {
     setComisionModalError('');
@@ -245,7 +262,7 @@ export default function AdminEmpleadosPage() {
           <EmptyState
             icon={<Users />}
             title="Aún no hay integrantes en el equipo"
-            description={`Invita a tu primer ${terminologiaEmpleado.toLowerCase()} para asignar horarios y comisiones.`}
+            description={`Invita al primer integrante (${terminologiaEmpleado.toLowerCase()}) para asignar horarios y comisiones.`}
             action={
               <Button size="sm" onClick={() => setIsInviteModalOpen(true)}>
                 <UserPlus aria-hidden="true" />
@@ -302,25 +319,32 @@ export default function AdminEmpleadosPage() {
 
                   <TableCell label="Reservas">
                     {u.rol === 'empleado' || u.rol === 'admin' ? (
-                      <div className="inline-flex items-center justify-end md:justify-start gap-2.5">
-                        <Switch
-                          checked={u.recibeReservas ?? true}
-                          onCheckedChange={(checked) => handleToggleDisponibilidad(u, checked)}
-                          disabled={
-                            savingDisponibilidadIds.has(u.id) || currentUser?.rol !== 'admin'
-                          }
-                          aria-label={`Recibe reservas: ${u.nombreCompleto}`}
-                        />
-                        <span
-                          className={cn(
-                            'text-xs font-medium',
-                            (u.recibeReservas ?? true)
-                              ? 'text-foreground'
-                              : 'text-muted-foreground',
-                          )}
-                        >
-                          {(u.recibeReservas ?? true) ? 'Activado' : 'Apagado'}
-                        </span>
+                      <div className="flex flex-col items-end md:items-start gap-1">
+                        <div className="inline-flex items-center justify-end md:justify-start gap-2.5">
+                          <Switch
+                            checked={u.recibeReservas ?? true}
+                            onCheckedChange={(checked) => handleToggleDisponibilidad(u, checked)}
+                            disabled={
+                              savingDisponibilidadIds.has(u.id) || currentUser?.rol !== 'admin'
+                            }
+                            aria-label={`Recibe reservas: ${u.nombreCompleto}`}
+                          />
+                          <span
+                            className={cn(
+                              'text-xs font-medium',
+                              (u.recibeReservas ?? true)
+                                ? 'text-foreground'
+                                : 'text-muted-foreground',
+                            )}
+                          >
+                            {(u.recibeReservas ?? true) ? 'Activado' : 'Apagado'}
+                          </span>
+                        </div>
+                        {u.activo && (u.recibeReservas ?? true) && u.tieneHorarioEfectivo === false && (
+                          <p className="text-xs font-medium text-warning">
+                            Sin horario: no recibe reservas en línea
+                          </p>
+                        )}
                       </div>
                     ) : (
                       <span className="text-xs text-muted-foreground">—</span>
@@ -468,7 +492,10 @@ export default function AdminEmpleadosPage() {
           isOpen={!!horariosModalEmpleado}
           empleadoId={horariosModalEmpleado.id}
           empleadoNombre={horariosModalEmpleado.nombre}
-          onClose={() => setHorariosModalEmpleado(null)}
+          onClose={() => {
+            setHorariosModalEmpleado(null);
+            void loadStaff();
+          }}
         />
       )}
 

@@ -225,6 +225,7 @@ describe('AdminLayout y AdminSidebar (aislamiento entre negocios)', () => {
     expect(container.querySelector('.lucide-armchair')).toBeNull();
     expect(container.querySelector('.lucide-scissors')).toBeNull();
     expect(screen.queryAllByRole('button', { name: /^Agenda$/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryAllByRole('button', { name: 'Clientes' }).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole('button', { name: 'Caja' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reportes' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Configuración' })).toBeNull();
@@ -260,6 +261,7 @@ describe('AdminLayout y AdminSidebar (aislamiento entre negocios)', () => {
       </TenantProvider>,
     );
     expect(screen.queryAllByRole('button', { name: /Mi silla/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryAllByRole('button', { name: 'Clientes' }).length).toBeGreaterThanOrEqual(1);
     expect(container.querySelector('.lucide-armchair')).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Pacientes' })).toBeNull();
   });

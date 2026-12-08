@@ -58,27 +58,35 @@ describe('AdminCajaPage', () => {
     expect(mockFetchApi).not.toHaveBeenCalled();
   });
 
-  it('ejecuta el flujo de dos pasos (contar -> ver diferencia y cerrar) enviando el payload exacto a la API', async () => {
+  it('ejecuta el flujo de dos pasos (contar -> ver diferencia y cerrar) mostrando desglose de ventas y propinas en efectivo', async () => {
     mockFetchApi
       .mockResolvedValueOnce({
         fecha: '2026-12-07',
         efectivoEsperado: 79,
+        ventasEfectivo: 70,
+        propinasEfectivo: 9,
         cantidadTransaccionesEfectivo: 7,
       })
       .mockResolvedValueOnce({ ok: true });
 
     render(<AdminCajaPage />);
 
-    // Paso 1: Contar efectivo
+    // Paso 1: Contar efectivo y ver desglose ventas + propinas
     const input = await screen.findByPlaceholderText('0.00');
     expect(screen.getByText('$79.00')).toBeTruthy();
+    expect(screen.getByText(/Ventas: \$70\.00/i)).toBeTruthy();
+    expect(screen.getByText(/Propinas: \$9\.00/i)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Realizar arqueo y cerrar caja/i })).toBeNull();
 
     fireEvent.change(input, { target: { value: '75.50' } });
     fireEvent.click(screen.getByRole('button', { name: /Ver diferencia/i }));
 
-    // Paso 2: Ver diferencia y cerrar
+    // Paso 2: Ver diferencia y desglose antes de cerrar
     expect(await screen.findByText(/FALTANTE \(-\$3\.50\)/i)).toBeTruthy();
+    expect(screen.getByText('Ventas en efectivo')).toBeTruthy();
+    expect(screen.getByText('$70.00')).toBeTruthy();
+    expect(screen.getByText('Propinas en efectivo')).toBeTruthy();
+    expect(screen.getByText('$9.00')).toBeTruthy();
     expect(screen.getByText('Alerta de descuadre financiero')).toBeTruthy();
 
     const notesInput = screen.getByPlaceholderText(/Faltante de \$0\.50/i);

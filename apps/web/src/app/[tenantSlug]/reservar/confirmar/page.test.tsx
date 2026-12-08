@@ -4,7 +4,7 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 import ConfirmarReservaPage from './page';
 import { TenantProvider, type TenantPublica } from '@/lib/tenant-context';
 import { useBookingStore } from '@/lib/store';
-import { fetchPublic } from '@/lib/api';
+import { ApiError, fetchPublic } from '@/lib/api';
 
 const replaceMock = vi.fn();
 
@@ -277,7 +277,7 @@ describe('ConfirmarReservaPage - validación de motivo, mascota/paciente y enví
     expect(useBookingStore.getState().hora).toBeUndefined();
     expect(replaceMock).not.toHaveBeenCalled();
 
-    const btnVolver = screen.getByRole('button', { name: /Elegir otro barbero/i });
+    const btnVolver = screen.getByRole('button', { name: /Cambiar de barbero/i });
     fireEvent.click(btnVolver);
     expect(replaceMock).toHaveBeenCalledWith('/veterinaria-piloto/reservar');
   });
@@ -309,5 +309,37 @@ describe('ConfirmarReservaPage - validación de motivo, mascota/paciente y enví
     });
     expect(mockedFetchPublic).toHaveBeenCalledWith('/clientes/publico', expect.anything());
     expect(await screen.findByText(/¡Reserva confirmada!/i)).toBeTruthy();
+  });
+
+  it('cuando el servidor rechaza la reserva muestra el aviso con role="alert" y hace scrollIntoView para que sea visible en móvil', async () => {
+    const scrollIntoViewMock = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+    mockedFetchPublic
+      .mockResolvedValueOnce([
+        { id: 'emp-1', nombreCompleto: 'Dr. Vet', rol: 'empleado', recibeReservas: true },
+      ])
+      .mockResolvedValueOnce({ id: 'cli-1' })
+      .mockRejectedValueOnce(new ApiError('Ya tienes una reserva pendiente', 409));
+
+    render(
+      <TenantProvider tenant={tenantBarberia}>
+        <ConfirmarReservaPage />
+      </TenantProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Nombre y apellido/i), {
+      target: { value: 'Luis Pérez' },
+    });
+    fireEvent.change(screen.getByLabelText(/WhatsApp/i), {
+      target: { value: '61234567' },
+    });
+
+    const btnConfirmar = screen.getAllByRole('button', { name: /Confirmar reserva/i })[0] as HTMLButtonElement;
+    fireEvent.click(btnConfirmar);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Ya tienes una reserva pendiente');
+    expect(scrollIntoViewMock).toHaveBeenCalled();
   });
 });

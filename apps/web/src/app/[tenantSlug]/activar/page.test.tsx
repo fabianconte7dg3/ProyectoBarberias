@@ -91,7 +91,7 @@ describe('ActivarPage (staff PIN)', () => {
     await waitFor(() => {
       expect(screen.queryByText(/¡Cuenta Activada!/i)).not.toBeNull();
     });
-    expect(screen.queryByText(/Este enlace ya se usó o venció/i)).toBeNull();
+    expect(screen.queryByText(/Este enlace no es válido, ya se usó o venció/i)).toBeNull();
   });
 
   it('muestra el aviso y botón a inicio de sesión cuando el token es inválido o venció', async () => {
@@ -100,7 +100,7 @@ describe('ActivarPage (staff PIN)', () => {
     renderPage();
 
     await waitFor(() => {
-      expect(screen.queryByText('Este enlace ya se usó o venció')).not.toBeNull();
+      expect(screen.queryByText('Este enlace no es válido, ya se usó o venció')).not.toBeNull();
     });
 
     expect(screen.queryByText(/Pide un nuevo enlace/i)).not.toBeNull();
@@ -115,7 +115,7 @@ describe('ActivarPage (staff PIN)', () => {
 
     renderPage();
 
-    expect(screen.queryByText('Este enlace ya se usó o venció')).not.toBeNull();
+    expect(screen.queryByText('Este enlace no es válido, ya se usó o venció')).not.toBeNull();
     expect(mockedFetchPublic).not.toHaveBeenCalled();
     expect(screen.queryAllByPlaceholderText('••••')).toHaveLength(0);
 

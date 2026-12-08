@@ -44,7 +44,7 @@ export function EnlaceActivacionInvalido({
 
   return (
     <div className="space-y-5">
-      <Alert variant="destructive" title="Este enlace ya se usó o venció">
+      <Alert variant="destructive" title="Este enlace no es válido, ya se usó o venció">
         {descripcion}
       </Alert>
 

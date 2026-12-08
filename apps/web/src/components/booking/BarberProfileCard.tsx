@@ -39,7 +39,7 @@ export function BarberProfileCard({ empleado }: Props) {
         />
 
         <div className="min-w-0 flex-1 space-y-0.5">
-          <h3 className="text-sm sm:text-base font-semibold text-foreground truncate">
+          <h3 className="text-sm sm:text-base font-semibold text-foreground leading-snug break-words">
             {empleado.nombre}
           </h3>
           <p className="text-xs text-muted-foreground">

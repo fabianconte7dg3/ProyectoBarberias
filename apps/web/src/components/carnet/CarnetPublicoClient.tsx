@@ -21,6 +21,7 @@ import {
   calcularEdadMascota,
   extraerProximasDosisPublico,
   formatFechaCorta,
+  formatNumeroExpediente,
   formatNumeroLimpio,
   formatPesoLbYKg,
   formatSexoLabel,
@@ -164,7 +165,7 @@ export function CarnetPublicoClient({ tenantSlug, token }: CarnetPublicoClientPr
   if (errorTipo === 'not_found' || !data) {
     return (
       <div className="min-h-screen bg-surface flex items-center justify-center px-4 py-10">
-        <Card className="max-w-md w-full p-6 sm:p-8 text-center space-y-5">
+        <Card className="max-w-md w-full min-w-0 p-6 sm:p-8 text-center space-y-5">
           <div className="mx-auto size-14 rounded-full bg-surface border border-border flex items-center justify-center text-muted-foreground">
             <PawPrint className="size-7" aria-hidden="true" />
           </div>
@@ -179,13 +180,18 @@ export function CarnetPublicoClient({ tenantSlug, token }: CarnetPublicoClientPr
             </p>
           </div>
           {esVeterinaria && (
-            <div className="space-y-2 pt-1">
+            <div className="space-y-2 pt-1 min-w-0">
               <Link
                 href={reservarHref}
-                className={cn(buttonVariants({ variant: 'default', size: 'lg' }), 'w-full')}
+                className={cn(
+                  buttonVariants({ variant: 'default', size: 'lg' }),
+                  'w-full max-w-full h-auto min-h-12 py-2.5 px-4 whitespace-normal text-center leading-snug',
+                )}
               >
                 <CalendarPlus aria-hidden="true" />
-                <span>Reservar cita en {tenant.nombreComercial}</span>
+                <span className="min-w-0 break-words">
+                  Reservar cita en {tenant.nombreComercial}
+                </span>
               </Link>
               {tenant.telefonoNegocio && (
                 <p className="text-xs text-muted-foreground pt-1 tabular">
@@ -200,6 +206,7 @@ export function CarnetPublicoClient({ tenantSlug, token }: CarnetPublicoClientPr
   }
 
   const { negocio, mascota } = data;
+  const expedienteLabel = formatNumeroExpediente(mascota.numeroExpediente);
   const edad = calcularEdadMascota(mascota.fechaNacimiento);
   const sexoLabel = formatSexoLabel(mascota.sexo);
 
@@ -275,7 +282,14 @@ export function CarnetPublicoClient({ tenantSlug, token }: CarnetPublicoClientPr
                 size="md"
               />
               <div className="min-w-0">
-                <CardTitle className="text-lg sm:text-xl">{mascota.nombre}</CardTitle>
+                <div className="flex flex-wrap items-center gap-2">
+                  <CardTitle className="text-lg sm:text-xl">{mascota.nombre}</CardTitle>
+                  {expedienteLabel && (
+                    <Badge variant="neutral" className="tabular font-mono">
+                      {expedienteLabel}
+                    </Badge>
+                  )}
+                </div>
                 {(mascota.especie || mascota.raza) && (
                   <p className="text-xs sm:text-[13px] text-muted-foreground">
                     {[mascota.especie, mascota.raza].filter(Boolean).join(' · ')}
@@ -506,10 +520,13 @@ export function CarnetPublicoClient({ tenantSlug, token }: CarnetPublicoClientPr
         <div className="pt-1 pb-4 print:hidden">
           <Link
             href={reservarHref}
-            className={cn(buttonVariants({ variant: 'default', size: 'lg' }), 'w-full')}
+            className={cn(
+              buttonVariants({ variant: 'default', size: 'lg' }),
+              'w-full max-w-full h-auto min-h-12 py-2.5 px-4 whitespace-normal text-center leading-snug',
+            )}
           >
             <CalendarPlus aria-hidden="true" />
-            <span>Reservar cita en {negocio.nombre}</span>
+            <span className="min-w-0 break-words">Reservar cita en {negocio.nombre}</span>
           </Link>
         </div>
       </div>

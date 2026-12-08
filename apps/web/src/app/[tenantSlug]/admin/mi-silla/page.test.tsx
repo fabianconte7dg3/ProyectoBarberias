@@ -502,4 +502,91 @@ describe('MiSillaPage (sin layout)', () => {
     }) as HTMLButtonElement;
     expect(btnBarberia.disabled).toBe(true);
   });
+
+  it('pide confirmación con ConfirmDialog antes de cancelar una cita desde Mi silla / Mi turno', async () => {
+    useAdminStore.getState().login(
+      { id: 'v-emp', nombreCompleto: 'Dr. Mateo', rol: 'empleado' },
+      'veterinaria-piloto',
+    );
+
+    const now = Date.now();
+    const iso = (offsetMin: number) => new Date(now + offsetMin * 60_000).toISOString();
+
+    let patchCalls = 0;
+    let resolverPatch!: (value: { id: string; estado: string }) => void;
+    mockedFetchApi.mockImplementation(async (path: string, opts?: RequestInit) => {
+      if (path === '/auth/me') {
+        return {
+          userId: 'v-emp',
+          tenantId: 't-vet',
+          tenantSlug: 'veterinaria-piloto',
+          rol: 'empleado',
+          nombreCompleto: 'Dr. Mateo',
+        };
+      }
+      if (path.startsWith('/citas?fecha=')) {
+        return [
+          {
+            id: 'c-pend-1',
+            inicioEstimado: iso(30),
+            finEstimado: iso(60),
+            estado: 'programada',
+            origen: 'manual',
+            empleadoId: 'v-emp',
+            empleadoNombre: 'Dr. Mateo',
+            clienteId: 'cli-2',
+            clienteNombre: 'Andrés Paredes',
+            clienteTelefono: '60000002',
+            servicioId: 's-2',
+            servicioNombre: 'Vacunación',
+            servicioPrecio: 22,
+            servicioDuracion: 30,
+          },
+        ];
+      }
+      if (path.startsWith('/reportes/mi-desempeno')) {
+        return { totalCitas: 0, comisionTotal: 0, propinaTotal: 0 };
+      }
+      if (path === '/citas/c-pend-1/estado' && opts?.method === 'PATCH') {
+        patchCalls += 1;
+        return new Promise((resolve) => {
+          resolverPatch = resolve;
+        });
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+
+    render(
+      <TenantProvider tenant={tenantVet}>
+        <MiSillaPage />
+      </TenantProvider>,
+    );
+
+    await screen.findByText('Siguientes turnos');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Opciones' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    expect(mockedFetchApi).not.toHaveBeenCalledWith('/citas/c-pend-1/estado', expect.anything());
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    expect(screen.getByText('¿Cancelar esta cita?')).toBeTruthy();
+
+    const btnConfirmar = screen.getByRole('button', { name: 'Cancelar cita' }) as HTMLButtonElement;
+    fireEvent.click(btnConfirmar);
+    fireEvent.click(btnConfirmar);
+
+    await waitFor(() => {
+      expect(mockedFetchApi).toHaveBeenCalledWith('/citas/c-pend-1/estado', {
+        method: 'PATCH',
+        body: JSON.stringify({ estado: 'cancelada' }),
+      });
+    });
+    expect(patchCalls).toBe(1);
+    expect(btnConfirmar.disabled).toBe(true);
+
+    resolverPatch({ id: 'c-pend-1', estado: 'cancelada' });
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
+  });
 });

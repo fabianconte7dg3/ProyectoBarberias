@@ -158,16 +158,16 @@ export default function AdminServiciosPage() {
           method: 'PATCH',
           body: JSON.stringify(body),
         });
-        setSuccessMsg(`${terminologiaServicio} actualizado con éxito.`);
+        setSuccessMsg(`${terminologiaServicio}: cambios guardados con éxito.`);
       } else {
         await fetchApi('/servicios', { method: 'POST', body: JSON.stringify(body) });
-        setSuccessMsg(`${terminologiaServicio} creado con éxito.`);
+        setSuccessMsg(`${terminologiaServicio}: registro creado con éxito.`);
       }
 
       setIsModalOpen(false);
       loadData();
     } catch (err) {
-      setModalError(mensajeDeError(err) || `Error al guardar el ${terminologiaServicio.toLowerCase()}.`);
+      setModalError(mensajeDeError(err) || `Error al guardar (${terminologiaServicio.toLowerCase()}).`);
     } finally {
       setSaving(false);
     }
@@ -373,7 +373,7 @@ export default function AdminServiciosPage() {
         </Button>
         <Button size="sm" onClick={() => handleOpenModal()}>
           <Plus aria-hidden="true" />
-          <span>Nuevo {terminologiaServicio}</span>
+          <span>Agregar {terminologiaServicio}</span>
         </Button>
       </AdminPageHeader>
 
@@ -438,12 +438,12 @@ export default function AdminServiciosPage() {
           ) : servicios.length === 0 ? (
             <EmptyState
               icon={<Sparkles />}
-              title={`Sin ${terminologiaServicio.toLowerCase()}s registrados`}
-              description={`Agrega tu primer ${terminologiaServicio.toLowerCase()} para habilitar reservas y cobros.`}
+              title={`Aún no hay ${terminologiaServicio.toLowerCase()}s`}
+              description={`Agrega tu primera opción de ${terminologiaServicio.toLowerCase()} para habilitar reservas y cobros.`}
               action={
                 <Button size="sm" onClick={() => handleOpenModal()}>
                   <Plus aria-hidden="true" />
-                  <span>Nuevo {terminologiaServicio}</span>
+                  <span>Agregar {terminologiaServicio}</span>
                 </Button>
               }
             />
@@ -540,7 +540,7 @@ export default function AdminServiciosPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Combo</TableHead>
-                    <TableHead>{terminologiaServicio}s incluidos</TableHead>
+                    <TableHead>{terminologiaServicio}s del combo</TableHead>
                     <TableHead>Duración</TableHead>
                     <TableHead className="text-right">Precio</TableHead>
                     <TableHead className="text-right">Acciones</TableHead>
@@ -601,7 +601,7 @@ export default function AdminServiciosPage() {
               {editingId ? `Editar ${terminologiaServicio}` : `Agregar ${terminologiaServicio}`}
             </DialogTitle>
             <DialogDescription>
-              Define el nombre, duración y precio base del {terminologiaServicio.toLowerCase()}.
+              Define el nombre, duración y precio base.
             </DialogDescription>
           </DialogHeader>
 
@@ -734,7 +734,7 @@ export default function AdminServiciosPage() {
 
               <div className="space-y-2">
                 <p className="text-xs font-medium text-muted-foreground">
-                  {terminologiaServicio}s incluidos (mínimo 2):
+                  {terminologiaServicio}s del combo (mínimo 2):
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {serviciosParaCombo.map((s) => {

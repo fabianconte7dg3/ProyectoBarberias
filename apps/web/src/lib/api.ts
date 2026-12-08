@@ -1,6 +1,15 @@
+import {
+  isValidTenantSlug,
+  RESERVED_SUBDOMAINS,
+  resolveTenantSubdomain,
+} from './tenant-routing';
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 export const TENANT_MISMATCH_EVENT = 'volumetrix:tenant-mismatch';
+export const SESSION_EXPIRED_NOTICE = 'Tu sesión venció, vuelve a entrar';
+export const SESSION_EXPIRED_ACTION_MESSAGE = 'Tu sesión venció. Vuelve a entrar para continuar.';
+const SESSION_EXPIRED_STORAGE_KEY = 'volumetrix:sesion-vencida';
 
 export class ApiError extends Error {
   constructor(
@@ -13,6 +22,10 @@ export class ApiError extends Error {
 }
 
 let activeAdminTenantSlug: string | null = null;
+let redirigiendoPor401 = false;
+let navegarALogin = (url: string) => {
+  window.location.replace(url);
+};
 
 /**
  * Registra el slug del panel admin activo en esta pestaña para abortar
@@ -20,6 +33,37 @@ let activeAdminTenantSlug: string | null = null;
  */
 export function setActiveAdminTenantSlug(slug: string | null) {
   activeAdminTenantSlug = slug;
+  if (slug !== null) {
+    redirigiendoPor401 = false;
+  }
+}
+
+export function estaRedirigiendoPor401(): boolean {
+  return redirigiendoPor401;
+}
+
+/**
+ * Lee y consume el aviso de sesión vencida guardado antes de redirigir al login.
+ */
+export function consumirAvisoSesionVencida(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const aviso = window.sessionStorage?.getItem(SESSION_EXPIRED_STORAGE_KEY) ?? null;
+    if (aviso) {
+      window.sessionStorage.removeItem(SESSION_EXPIRED_STORAGE_KEY);
+    }
+    return aviso;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Solo para pruebas: intercepta la navegación al login y reinicia el guard de 401.
+ */
+export function configurarNavegacion401ParaPruebas(fn?: (url: string) => void) {
+  redirigiendoPor401 = false;
+  navegarALogin = fn ?? ((url: string) => window.location.replace(url));
 }
 
 function getStoredAdminTenantSlug(): string | null {
@@ -43,6 +87,11 @@ function getStoredAdminTenantSlug(): string | null {
 function clearTenantLocalSession() {
   if (typeof window === 'undefined') return;
   try {
+    const currentSlug = activeAdminTenantSlug ?? obtenerSlugPanelAdminActual(true);
+    const storedSlug = getStoredAdminTenantSlug();
+    if (storedSlug && currentSlug && storedSlug !== currentSlug) {
+      return;
+    }
     // Limpiar adminStore de Zustand (persist key = 'admin-storage')
     const stored = localStorage.getItem('admin-storage');
     if (stored) {
@@ -119,14 +168,75 @@ function assertSesionNegocio(normalizedEndpoint: string) {
   }
 }
 
+function obtenerSlugPanelAdminActual(incluirLogin = false): string | null {
+  if (typeof window === 'undefined') return null;
+  const pathname = window.location.pathname || '';
+
+  const matchConSlug = pathname.match(/^\/([^/]+)\/admin(?:\/(.*))?$/);
+  if (matchConSlug) {
+    const slug = matchConSlug[1];
+    const resto = matchConSlug[2] ?? '';
+    if (!isValidTenantSlug(slug) || RESERVED_SUBDOMAINS.has(slug)) {
+      return null;
+    }
+    if (!incluirLogin && (resto === 'login' || resto.startsWith('login/'))) {
+      return null;
+    }
+    return slug;
+  }
+
+  const matchSubdominio = pathname.match(/^\/admin(?:\/(.*))?$/);
+  if (matchSubdominio) {
+    const resto = matchSubdominio[1] ?? '';
+    if (!incluirLogin && (resto === 'login' || resto.startsWith('login/'))) {
+      return null;
+    }
+    const slug = activeAdminTenantSlug || resolveTenantSubdomain(window.location.host);
+    if (isValidTenantSlug(slug) && !RESERVED_SUBDOMAINS.has(slug)) {
+      return slug;
+    }
+  }
+
+  return null;
+}
+
 /**
  * Interceptor global 401: solo limpia la sesión del contexto que expiró, y nunca
  * en endpoints de login/activación donde 401 es un intento fallido.
+ * Solo redirige automáticamente en peticiones GET del panel `/<slug>/admin/*`;
+ * en POST/PUT/PATCH/DELETE y subidas devuelve un mensaje amigable sin navegar
+ * para no perder los datos del formulario.
  */
-function manejar401(status: number, normalizedEndpoint: string) {
-  if (status !== 401 || shouldSkipClearOn401(normalizedEndpoint)) return;
-  if (normalizedEndpoint.startsWith(SUPER_ADMIN_PREFIX)) clearSuperAdminToken();
-  else clearTenantLocalSession();
+function manejar401(
+  status: number,
+  normalizedEndpoint: string,
+  method = 'GET',
+): string | null {
+  if (status !== 401 || shouldSkipClearOn401(normalizedEndpoint)) return null;
+  if (normalizedEndpoint.startsWith(SUPER_ADMIN_PREFIX)) {
+    clearSuperAdminToken();
+    return null;
+  }
+  clearTenantLocalSession();
+
+  const pathOnly = normalizedEndpoint.split('?')[0];
+  if (pathOnly === '/auth/logout') return null;
+
+  if (method.toUpperCase() !== 'GET') {
+    return SESSION_EXPIRED_ACTION_MESSAGE;
+  }
+
+  const slug = obtenerSlugPanelAdminActual();
+  if (!slug || redirigiendoPor401) return null;
+
+  redirigiendoPor401 = true;
+  try {
+    window.sessionStorage?.setItem(SESSION_EXPIRED_STORAGE_KEY, SESSION_EXPIRED_NOTICE);
+  } catch {
+    // Ignorar si sessionStorage no está disponible
+  }
+  navegarALogin(`/${slug}/admin/login`);
+  return null;
 }
 
 /**
@@ -164,6 +274,7 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
     }
   }
 
+  const method = (options.method || 'GET').toUpperCase();
   const response = await fetch(url, {
     ...options,
     headers,
@@ -171,14 +282,16 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
   });
 
   if (!response.ok) {
-    manejar401(response.status, normalizedEndpoint);
+    const overrideMessage = manejar401(response.status, normalizedEndpoint, method);
 
-    let errorMessage = 'Error en la petición';
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.message || errorMessage;
-    } catch {
-      // Ignorar si no es JSON
+    let errorMessage = overrideMessage || 'Error en la petición';
+    if (!overrideMessage) {
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.message || errorMessage;
+      } catch {
+        // Ignorar si no es JSON
+      }
     }
     throw new ApiError(errorMessage, response.status);
   }
@@ -187,6 +300,7 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
   // previo para que un contexto de SuperAdmin no contamine el del tenant.
   if (TENANT_LOGIN_ENDPOINTS.some((loginEndpoint) => normalizedEndpoint.startsWith(loginEndpoint))) {
     clearSuperAdminToken();
+    redirigiendoPor401 = false;
   }
 
   return response.json() as Promise<T>;
@@ -212,7 +326,7 @@ export async function fetchApiBlob(endpoint: string): Promise<Blob | null> {
   const normalized = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   assertSesionNegocio(normalized);
   const response = await fetch(`${API_URL}${normalized}`, { credentials: 'include' });
-  manejar401(response.status, normalized);
+  manejar401(response.status, normalized, 'GET');
   if (response.status === 204) return null;
   if (!response.ok) throw new ApiError(await leerMensajeError(response), response.status);
   return response.blob();
@@ -232,8 +346,8 @@ export async function fetchApiForm<T>(
     credentials: 'include',
   });
   if (!response.ok) {
-    manejar401(response.status, normalized);
-    throw new ApiError(await leerMensajeError(response), response.status);
+    const overrideMessage = manejar401(response.status, normalized, method);
+    throw new ApiError(overrideMessage ?? (await leerMensajeError(response)), response.status);
   }
   return response.json() as Promise<T>;
 }

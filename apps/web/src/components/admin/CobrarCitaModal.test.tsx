@@ -154,4 +154,127 @@ describe('CobrarCitaModal', () => {
     expect(screen.getByText('Firulais')).toBeTruthy();
     expect(screen.getByText(/Nota clínica — Firulais/i)).toBeTruthy();
   });
+
+  it('ubica Propina antes de Efectivo recibido, suma propina al total y vuelto en centavos, y exige efectivo suficiente (incluido cobro grupal)', async () => {
+    const onSuccess = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <TenantProvider tenant={tenantDemo}>
+        <CobrarCitaModal
+          cita={{ ...citaDemo, grupoReservaId: 'grp-1', servicioPrecio: 10.1 }}
+          citasDelGrupo={[
+            { ...citaDemo, id: 'cita-1', grupoReservaId: 'grp-1', servicioPrecio: 10.1 },
+            { ...citaDemo, id: 'cita-2', grupoReservaId: 'grp-1', empleadoNombre: 'Dra. Ana', servicioPrecio: 5.2 },
+          ]}
+          isOpen={true}
+          onClose={onClose}
+          onSuccess={onSuccess}
+        />
+      </TenantProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockedFetchApi).toHaveBeenCalledWith('/productos');
+    });
+
+    const inputPropina = screen.getByLabelText(/Propina para el grupo/i) as HTMLInputElement;
+    const inputEfectivo = screen.getByLabelText(/Efectivo recibido/i) as HTMLInputElement;
+
+    // Propina debe aparecer ANTES de Efectivo recibido en el DOM
+    expect(
+      inputPropina.compareDocumentPosition(inputEfectivo) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Servicios = 10.10 + 5.20 = 15.30; Propina = 2.30 -> Total = 17.60
+    fireEvent.change(inputPropina, { target: { value: '2.30' } });
+
+    expect(screen.getByText('$15.30')).toBeTruthy();
+    expect(screen.getByText('$2.30')).toBeTruthy();
+    expect(screen.getByText('$17.60')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Confirmar cobro ($17.60)' })).toBeTruthy();
+    expect(inputEfectivo.getAttribute('placeholder')).toBe('Ej. 17.60');
+
+    // Efectivo 16.00 cubre 15.30 pero NO 17.60 -> vuelto $0.00 y rechaza cobro
+    fireEvent.change(inputEfectivo, { target: { value: '16.00' } });
+    expect(screen.getByText('$0.00')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cobro ($17.60)' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('El efectivo ingresado es menor al total del cobro');
+
+    // Efectivo 20.00 -> vuelto = 20.00 - 17.60 = 2.40 y envía propina aparte
+    fireEvent.change(inputEfectivo, { target: { value: '20.00' } });
+    expect(screen.getByText('$2.40')).toBeTruthy();
+
+    mockedFetchApi.mockResolvedValueOnce({ id: 'tx-grupo' });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cobro ($17.60)' }));
+
+    await waitFor(() => {
+      expect(mockedFetchApi).toHaveBeenCalledWith(
+        '/citas/grupo/grp-1/cobrar',
+        expect.anything(),
+      );
+    });
+
+    const postCall = mockedFetchApi.mock.calls.find((c) => c[0].includes('/cobrar'));
+    const body = JSON.parse((postCall?.[1] as RequestInit).body as string);
+    expect(body.montoEfectivoIngresado).toBe(20);
+    expect(body.propinaEmpleado).toBe(2.3);
+  });
+
+  it('en cobro mixto muestra parte en efectivo y restante por otro medio sin vuelto, valida 0 < efectivo < total + propina y envía montoEfectivoIngresado', async () => {
+    const onSuccess = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <TenantProvider tenant={tenantDemo}>
+        <CobrarCitaModal
+          cita={citaDemo} // servicioPrecio: 10
+          isOpen={true}
+          onClose={onClose}
+          onSuccess={onSuccess}
+        />
+      </TenantProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockedFetchApi).toHaveBeenCalledWith('/productos');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Mixto/i }));
+
+    expect(screen.queryByText(/Vuelto \/ Cambio/i)).toBeNull();
+    expect(screen.getByText(/Restante por otro medio/i)).toBeTruthy();
+
+    const inputPropina = screen.getByDisplayValue('0') as HTMLInputElement;
+    fireEvent.change(inputPropina, { target: { value: '2.00' } }); // total + propina = 12.00
+
+    const inputParteEfectivo = screen.getByLabelText(/Parte pagada en efectivo/i) as HTMLInputElement;
+
+    // 0 -> rechazado
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cobro ($12.00)' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('mayor a $0.00');
+
+    // Igual al total + propina (12.00) -> rechazado
+    fireEvent.change(inputParteEfectivo, { target: { value: '12.00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cobro ($12.00)' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('menor al total combinado');
+
+    // Parte válida: $5.00 en efectivo -> restante $7.00 por otro medio, sin vuelto
+    fireEvent.change(inputParteEfectivo, { target: { value: '5.00' } });
+    expect(screen.getByText('$7.00')).toBeTruthy();
+
+    mockedFetchApi.mockResolvedValueOnce({ id: 'tx-mix' });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cobro ($12.00)' }));
+
+    await waitFor(() => {
+      expect(mockedFetchApi).toHaveBeenCalledWith('/citas/cita-1/cobrar', expect.anything());
+    });
+
+    const postCall = mockedFetchApi.mock.calls.find((c) => c[0].includes('/cobrar'));
+    const body = JSON.parse((postCall?.[1] as RequestInit).body as string);
+    expect(body.metodoPago).toBe('mixto');
+    expect(body.montoEfectivoIngresado).toBe(5);
+    expect(body.propinaEmpleado).toBe(2);
+  });
 });

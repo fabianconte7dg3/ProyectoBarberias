@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { CitaCard, type CitaAgenda } from './CitaCard';
 import { TenantProvider, type TenantPublica } from '@/lib/tenant-context';
 
@@ -188,5 +188,63 @@ describe('CitaCard (terminología por industria)', () => {
     );
 
     expect(screen.queryByRole('link', { name: 'Ver ficha de Firulais' })).toBeNull();
+  });
+
+  it('pide confirmación con ConfirmDialog antes de cancelar una cita desde la agenda', () => {
+    const onStatusChange = vi.fn();
+
+    render(
+      <TenantProvider tenant={baseTenant}>
+        <CitaCard cita={makeCita('programada')} onStatusChange={onStatusChange} canEdit />
+      </TenantProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Opciones de cita' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Cancelar cita' }));
+
+    expect(onStatusChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    expect(screen.getByText('¿Cancelar esta cita?')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(onStatusChange).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Opciones de cita' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Cancelar cita' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar cita' }));
+
+    expect(onStatusChange).toHaveBeenCalledTimes(1);
+    expect(onStatusChange).toHaveBeenCalledWith('cita-programada', 'cancelada');
+  });
+
+  it('evita el doble envío si se confirma cancelar repetidamente mientras la acción está en curso', async () => {
+    let resolver!: () => void;
+    const onStatusChange = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolver = resolve;
+        }),
+    );
+
+    render(
+      <TenantProvider tenant={baseTenant}>
+        <CitaCard cita={makeCita('programada')} onStatusChange={onStatusChange} canEdit />
+      </TenantProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Opciones de cita' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Cancelar cita' }));
+
+    const btnConfirmar = screen.getByRole('button', { name: 'Cancelar cita' }) as HTMLButtonElement;
+    fireEvent.click(btnConfirmar);
+    fireEvent.click(btnConfirmar);
+
+    expect(onStatusChange).toHaveBeenCalledTimes(1);
+    expect(btnConfirmar.disabled).toBe(true);
+
+    resolver();
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    });
   });
 });

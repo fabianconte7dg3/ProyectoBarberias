@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useRef, useState, Suspense } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { format, parse } from 'date-fns';
@@ -25,6 +25,7 @@ import {
   MAX_NOMBRE_PACIENTE,
   reservaClienteSchema,
 } from '@/lib/types';
+import { normalizarTelefonoE164 } from '@/lib/telefono';
 import { fetchPublic } from '@/lib/api';
 import { useTenant } from '@/lib/tenant-context';
 import { requiereMotivo } from '@/lib/industrias';
@@ -68,6 +69,13 @@ function ConfirmarContent() {
   const [status, setStatus] = useState<FormStatus>(isSuccessQuery ? 'success' : 'idle');
   const [errorMessage, setErrorMessage] = useState('');
   const [profesionalNoDisponible, setProfesionalNoDisponible] = useState<string | null>(null);
+  const errorAlertRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (status === 'error') {
+      errorAlertRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    }
+  }, [status, errorMessage]);
 
   const motivoRequerido = requiereMotivo(tenant.industria);
   const esVeterinaria = tenant.industria === 'veterinaria';
@@ -183,7 +191,7 @@ function ConfirmarContent() {
           },
           body: JSON.stringify({
             nombreCompleto: nombre.trim(),
-            telefonoWhatsapp: telefono.trim(),
+            telefonoWhatsapp: normalizarTelefonoE164(telefono) ?? telefono.trim(),
           }),
         });
         clienteId = nuevoCliente.id;
@@ -276,7 +284,7 @@ function ConfirmarContent() {
           </div>
           <Button type="button" onClick={() => router.replace(`/${tenantSlug}/reservar`)}>
             <ArrowLeft className="size-4" aria-hidden="true" />
-            <span>Elegir otro {empleadoLabelLower}</span>
+            <span>Cambiar de {empleadoLabelLower}</span>
           </Button>
         </Card>
       </div>
@@ -331,7 +339,12 @@ function ConfirmarContent() {
           </div>
 
           {status === 'error' && (
-            <Alert variant="destructive" title="No se pudo procesar la reserva">
+            <Alert
+              ref={errorAlertRef}
+              variant="destructive"
+              role="alert"
+              title="No se pudo procesar la reserva"
+            >
               {errorMessage}
             </Alert>
           )}

@@ -1,7 +1,7 @@
 'use client';
 
 import { PacienteAvatarAuth } from '@/components/pacientes/PacienteAvatar';
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
@@ -11,6 +11,7 @@ import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { useTenant } from '@/lib/tenant-context';
 import { getTerminologiaAtencion, tieneCarnetSalud } from '@/lib/industrias';
+import { construirUrlWhatsApp } from '@/lib/telefono';
 import { IndustryIcon } from '@/components/shared/IndustryIcon';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { CitaAgenda } from '@/components/admin/CitaCard';
@@ -24,6 +25,7 @@ import { Badge } from '@/components/ui/badge';
 import { Alert } from '@/components/ui/alert';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatCard } from '@/components/ui/stat-card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
   Table,
   TableBody,
@@ -76,6 +78,9 @@ export default function MiSillaPage() {
   const [citaParaCobrar, setCitaParaCobrar] = useState<CitaAgenda | null>(null);
   const [isMiDesempenoOpen, setIsMiDesempenoOpen] = useState(false);
   const [menuAbierto, setMenuAbierto] = useState<string | null>(null);
+  const [citaACancelar, setCitaACancelar] = useState<CitaAgenda | null>(null);
+  const [canceling, setCanceling] = useState(false);
+  const cancelLockRef = useRef(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -143,8 +148,9 @@ export default function MiSillaPage() {
   };
 
   const handleWhatsapp = (telefono: string) => {
-    if (!telefono) return;
-    window.open(`https://wa.me/${telefono.replace(/\D/g, '')}`, '_blank');
+    const waUrl = construirUrlWhatsApp(telefono);
+    if (!waUrl) return;
+    window.open(waUrl, '_blank');
   };
 
   if (!canRender || !currentUser) {
@@ -469,7 +475,10 @@ export default function MiSillaPage() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleStatusChange(cita.id, 'cancelada')}
+                                onClick={() => {
+                                  setMenuAbierto(null);
+                                  setCitaACancelar(cita);
+                                }}
                                 className="w-full flex items-center gap-2 px-3 min-h-11 text-xs font-medium rounded-lg text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors text-left cursor-pointer"
                               >
                                 <XCircle size={14} aria-hidden="true" />
@@ -526,7 +535,7 @@ export default function MiSillaPage() {
           <section className="space-y-3" aria-label="Completados de hoy">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-foreground">
-                {terminologiaServicio}s de hoy (Completados)
+                {terminologiaServicio}s de hoy (Historial)
               </h2>
               <span className="text-xs text-muted-foreground tabular">
                 {completadas.length}
@@ -612,6 +621,35 @@ export default function MiSillaPage() {
       <MiDesempenoModal
         isOpen={isMiDesempenoOpen}
         onClose={() => setIsMiDesempenoOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(citaACancelar)}
+        onOpenChange={(open) => {
+          if (!open) setCitaACancelar(null);
+        }}
+        title="¿Cancelar esta cita?"
+        description={
+          citaACancelar
+            ? `Se cancelará la cita de ${citaACancelar.clienteNombre} (${citaACancelar.comboNombre || citaACancelar.servicioNombre}) de las ${format(new Date(citaACancelar.inicioEstimado), 'HH:mm')}.`
+            : ''
+        }
+        confirmLabel="Cancelar cita"
+        cancelLabel="Volver"
+        variant="destructive"
+        loading={canceling}
+        onConfirm={async () => {
+          if (!citaACancelar || cancelLockRef.current) return;
+          cancelLockRef.current = true;
+          setCanceling(true);
+          try {
+            await handleStatusChange(citaACancelar.id, 'cancelada');
+            setCitaACancelar(null);
+          } finally {
+            cancelLockRef.current = false;
+            setCanceling(false);
+          }
+        }}
       />
     </div>
   );

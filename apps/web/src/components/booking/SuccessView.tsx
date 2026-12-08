@@ -6,18 +6,13 @@ import { useTenant } from '@/lib/tenant-context';
 import { Card } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { normalizarTelefonoWhatsApp } from '@/lib/telefono';
+
+export { normalizarTelefonoWhatsApp };
 
 interface Props {
   tenantSlug: string;
   pacienteNombre?: string | null;
-}
-
-export function normalizarTelefonoWhatsApp(telefono: string | null | undefined): string | null {
-  if (!telefono) return null;
-  const digitos = telefono.replace(/\D/g, '');
-  if (!digitos) return null;
-  // Los números panameños locales tienen 8 dígitos y requieren prefijo 507 para wa.me.
-  return digitos.length === 8 ? `507${digitos}` : digitos;
 }
 
 export function SuccessView({ tenantSlug, pacienteNombre }: Props) {

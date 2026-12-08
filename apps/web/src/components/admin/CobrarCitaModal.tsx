@@ -142,21 +142,38 @@ export function CobrarCitaModal({
   const esGrupal = Boolean(citasDelGrupo && citasDelGrupo.length > 1);
   const citasParaCobrar = esGrupal ? citasDelGrupo! : [cita];
 
-  const totalServicio = Number(cita.comboPrecio ?? cita.servicioPrecio ?? 0);
-  const totalServicios = citasParaCobrar.reduce(
-    (acc, c) => acc + Number(c.comboPrecio ?? c.servicioPrecio ?? 0),
+  const totalServicioCentavos = Math.round(Number(cita.comboPrecio ?? cita.servicioPrecio ?? 0) * 100);
+  const totalServicio = totalServicioCentavos / 100;
+  const totalServiciosCentavos = citasParaCobrar.reduce(
+    (acc, c) => acc + Math.round(Number(c.comboPrecio ?? c.servicioPrecio ?? 0) * 100),
     0,
   );
-  const totalProductos = esGrupal
+  const totalProductosCentavos = esGrupal
     ? 0
-    : productosSeleccionados.reduce((acc, p) => acc + p.precioVenta * p.cantidad, 0);
-  const totalCobro = totalServicios + totalProductos;
+    : productosSeleccionados.reduce(
+        (acc, p) => acc + Math.round(p.precioVenta * 100) * p.cantidad,
+        0,
+      );
+  const subtotalCobroCentavos = totalServiciosCentavos + totalProductosCentavos;
 
-  // Cálculo exacto de vuelto en centavos enteros para evitar imprecisiones de coma flotante
-  const efectivoCentavos = Math.round((parseFloat(montoEfectivo) || 0) * 100);
-  const totalCentavos = Math.round(totalCobro * 100);
+  const parseCentavos = (raw: string): number => {
+    const n = Number(raw);
+    if (!raw.trim() || !Number.isFinite(n) || n <= 0) return 0;
+    return Math.round(n * 100);
+  };
+
+  // Cálculo exacto en centavos enteros para evitar imprecisiones de coma flotante
+  const propinaCentavos = parseCentavos(propinaEmpleado);
+  const totalCentavos = subtotalCobroCentavos + propinaCentavos;
+  const efectivoCentavos = parseCentavos(montoEfectivo);
   const vueltoCentavos = Math.max(0, efectivoCentavos - totalCentavos);
+  const restanteMixtoCentavos = Math.max(0, totalCentavos - efectivoCentavos);
+
+  const subtotalCobroStr = (subtotalCobroCentavos / 100).toFixed(2);
+  const propinaStr = (propinaCentavos / 100).toFixed(2);
+  const totalCobroStr = (totalCentavos / 100).toFixed(2);
   const vuelto = (vueltoCentavos / 100).toFixed(2);
+  const restanteMixto = (restanteMixtoCentavos / 100).toFixed(2);
 
   const handleAddProducto = (prodId: string) => {
     const p = catalogProductos.find((item) => item.id === prodId);
@@ -216,8 +233,25 @@ export function CobrarCitaModal({
     }
 
     if (metodoPago === 'efectivo' && efectivoCentavos < totalCentavos) {
-      setError('El efectivo ingresado es menor al total del cobro');
+      setError(
+        propinaCentavos > 0
+          ? 'El efectivo ingresado es menor al total del cobro (incluyendo propina)'
+          : 'El efectivo ingresado es menor al total del cobro',
+      );
       return;
+    }
+
+    if (metodoPago === 'mixto') {
+      if (efectivoCentavos <= 0) {
+        setError('En pago mixto, la parte pagada en efectivo debe ser mayor a $0.00');
+        return;
+      }
+      if (efectivoCentavos >= totalCentavos) {
+        setError(
+          `En pago mixto, la parte pagada en efectivo debe ser menor al total combinado ($${totalCobroStr})`,
+        );
+        return;
+      }
     }
 
     setIsLoading(true);
@@ -235,8 +269,11 @@ export function CobrarCitaModal({
         body: JSON.stringify({
           idempotencyKey,
           metodoPago,
-          montoEfectivoIngresado: metodoPago === 'efectivo' ? parseFloat(montoEfectivo) : undefined,
-          propinaEmpleado: parseFloat(propinaEmpleado) || 0,
+          montoEfectivoIngresado:
+            metodoPago === 'efectivo' || metodoPago === 'mixto'
+              ? efectivoCentavos / 100
+              : undefined,
+          propinaEmpleado: propinaCentavos / 100,
           rucCliente: rucCliente.trim() || undefined,
           nombreFiscalCliente: nombreFiscalCliente.trim() || undefined,
           ...(!esGrupal && {
@@ -435,14 +472,56 @@ export function CobrarCitaModal({
               </div>
             )}
 
-            {/* Total combinado */}
-            <div className="rounded-xl border border-primary-border bg-primary-soft px-4 py-3 flex items-center justify-between gap-3">
-              <span className="text-sm font-semibold text-foreground">
-                Total combinado a cobrar
-              </span>
-              <span className="text-xl font-semibold text-primary tabular">
-                ${totalCobro.toFixed(2)}
-              </span>
+            {/* Propina (antes de Efectivo recibido para sumar al total a cobrar) */}
+            <Field
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  <HeartHandshake className="size-3.5 text-outline" aria-hidden="true" />
+                  <span>
+                    {esGrupal
+                      ? 'Propina para el grupo, repartida en partes iguales ($)'
+                      : `Propina para ${cita.empleadoNombre} ($)`}
+                  </span>
+                </span>
+              }
+            >
+              <Input
+                type="number"
+                step="0.01"
+                min="0"
+                value={propinaEmpleado}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '' || Number(val) >= 0) setPropinaEmpleado(val);
+                }}
+                className="tabular"
+              />
+            </Field>
+
+            {/* Total combinado con desglose */}
+            <div className="rounded-xl border border-primary-border bg-primary-soft px-4 py-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                <span>
+                  {esGrupal
+                    ? `${terminologiaServicio}s`
+                    : productosSeleccionados.length > 0
+                      ? `${terminologiaServicio} y productos`
+                      : terminologiaServicio}
+                </span>
+                <span className="font-medium text-foreground tabular">${subtotalCobroStr}</span>
+              </div>
+              <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                <span>Propina</span>
+                <span className="font-medium text-foreground tabular">${propinaStr}</span>
+              </div>
+              <div className="border-t border-primary-border/50 pt-1.5 flex items-center justify-between gap-3">
+                <span className="text-sm font-semibold text-foreground">
+                  Total combinado a cobrar
+                </span>
+                <span className="text-xl font-semibold text-primary tabular">
+                  ${totalCobroStr}
+                </span>
+              </div>
             </div>
 
             {/* Método de pago */}
@@ -496,15 +575,25 @@ export function CobrarCitaModal({
               </div>
             </div>
 
-            {/* Efectivo recibido y vuelto */}
+            {/* Efectivo recibido y vuelto (efectivo) o parte en efectivo y restante (mixto) */}
             {(metodoPago === 'efectivo' || metodoPago === 'mixto') && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-border bg-surface p-3.5">
-                <Field label="Efectivo recibido ($)">
+                <Field
+                  label={
+                    metodoPago === 'mixto'
+                      ? 'Parte pagada en efectivo ($)'
+                      : 'Efectivo recibido ($)'
+                  }
+                >
                   <Input
                     type="number"
                     step="0.01"
                     min="0"
-                    placeholder={`Ej. ${totalCobro.toFixed(2)}`}
+                    placeholder={
+                      metodoPago === 'mixto'
+                        ? `Menor a $${totalCobroStr}`
+                        : `Ej. ${totalCobroStr}`
+                    }
                     value={montoEfectivo}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -516,40 +605,16 @@ export function CobrarCitaModal({
 
                 <div className="flex flex-col gap-1.5">
                   <span className="text-[13px] font-medium text-foreground">
-                    Vuelto / Cambio ($)
+                    {metodoPago === 'mixto'
+                      ? 'Restante por otro medio ($)'
+                      : 'Vuelto / Cambio ($)'}
                   </span>
                   <div className="min-h-11 h-11 rounded-lg border border-border bg-card px-3.5 flex items-center text-sm font-semibold text-success tabular">
-                    ${vuelto}
+                    ${metodoPago === 'mixto' ? restanteMixto : vuelto}
                   </div>
                 </div>
               </div>
             )}
-
-            {/* Propina */}
-            <Field
-              label={
-                <span className="inline-flex items-center gap-1.5">
-                  <HeartHandshake className="size-3.5 text-outline" aria-hidden="true" />
-                  <span>
-                    {esGrupal
-                      ? 'Propina para el grupo, repartida en partes iguales ($)'
-                      : `Propina para ${cita.empleadoNombre} ($)`}
-                  </span>
-                </span>
-              }
-            >
-              <Input
-                type="number"
-                step="0.50"
-                min="0"
-                value={propinaEmpleado}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === '' || Number(val) >= 0) setPropinaEmpleado(val);
-                }}
-                className="tabular"
-              />
-            </Field>
 
             {/* Datos fiscales opcionales DGI */}
             <div className="border-t border-border pt-3 space-y-2.5">
@@ -615,7 +680,7 @@ export function CobrarCitaModal({
               Cancelar
             </Button>
             <Button type="submit" loading={isLoading}>
-              {isLoading ? 'Procesando...' : `Confirmar cobro ($${totalCobro.toFixed(2)})`}
+              {isLoading ? 'Procesando...' : `Confirmar cobro ($${totalCobroStr})`}
             </Button>
           </DialogFooter>
         </form>

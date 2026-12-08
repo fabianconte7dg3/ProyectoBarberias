@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { format } from 'date-fns';
 import {
@@ -14,8 +14,10 @@ import {
   PawPrint,
 } from 'lucide-react';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useTenant } from '@/lib/tenant-context';
 import { getTerminologiaAtencion, tieneCarnetSalud } from '@/lib/industrias';
+import { construirUrlWhatsApp } from '@/lib/telefono';
 import { cn } from '@/lib/utils';
 
 export interface CitaAgenda {
@@ -43,7 +45,7 @@ export interface CitaAgenda {
 
 interface CitaCardProps {
   cita: CitaAgenda;
-  onStatusChange: (citaId: string, nuevoEstado: CitaAgenda['estado']) => void;
+  onStatusChange: (citaId: string, nuevoEstado: CitaAgenda['estado']) => void | Promise<void>;
   onCobrarClick?: (cita: CitaAgenda) => void;
   canEdit: boolean;
   showEmpleado?: boolean;
@@ -92,6 +94,9 @@ export function CitaCard({
   showEmpleado = false,
 }: CitaCardProps) {
   const [showPopover, setShowPopover] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [canceling, setCanceling] = useState(false);
+  const cancelLockRef = useRef(false);
   const { slug: tenantSlug, industria } = useTenant();
   const terminologiaAtencion = getTerminologiaAtencion(industria);
   const mostrarFichaPaciente = Boolean(cita.pacienteId && tieneCarnetSalud(industria));
@@ -108,9 +113,9 @@ export function CitaCard({
 
   const handleWhatsappClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!cita.clienteTelefono) return;
-    const cleanPhone = cita.clienteTelefono.replace(/\D/g, '');
-    window.open(`https://wa.me/${cleanPhone}`, '_blank');
+    const waUrl = construirUrlWhatsApp(cita.clienteTelefono);
+    if (!waUrl) return;
+    window.open(waUrl, '_blank');
   };
 
   return (
@@ -318,8 +323,8 @@ export function CitaCard({
               type="button"
               role="menuitem"
               onClick={() => {
-                onStatusChange(cita.id, 'cancelada');
                 setShowPopover(false);
+                setConfirmCancelOpen(true);
               }}
               className="w-full flex items-center gap-2 min-h-10 sm:min-h-8 px-2.5 py-1.5 text-xs font-medium rounded-lg text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors cursor-pointer"
             >
@@ -329,6 +334,29 @@ export function CitaCard({
           </div>
         </>
       )}
+
+      <ConfirmDialog
+        open={confirmCancelOpen}
+        onOpenChange={setConfirmCancelOpen}
+        title="¿Cancelar esta cita?"
+        description={`Se cancelará la cita de ${cita.clienteNombre} (${servicioLabel}) de las ${format(inicio, 'HH:mm')}.`}
+        confirmLabel="Cancelar cita"
+        cancelLabel="Volver"
+        variant="destructive"
+        loading={canceling}
+        onConfirm={async () => {
+          if (cancelLockRef.current) return;
+          cancelLockRef.current = true;
+          setCanceling(true);
+          try {
+            await onStatusChange(cita.id, 'cancelada');
+            setConfirmCancelOpen(false);
+          } finally {
+            cancelLockRef.current = false;
+            setCanceling(false);
+          }
+        }}
+      />
     </div>
   );
 }

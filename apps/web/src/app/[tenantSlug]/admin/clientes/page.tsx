@@ -12,6 +12,7 @@ import {
   UserCheck,
   MessageSquare,
   Edit,
+  Eye,
   Ban,
   Users,
   ShieldCheck,
@@ -19,6 +20,9 @@ import {
   AlertTriangle,
   X,
 } from 'lucide-react';
+import { reservaClienteSchema } from '@/lib/types';
+import { coincideBusquedaTelefono, construirUrlWhatsApp } from '@/lib/telefono';
+import { normalizarTextoBusqueda } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -94,6 +98,8 @@ function AdminClientesContent() {
 
   const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug });
   const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
+  const puedeModificarCliente =
+    currentUser?.rol === 'admin' || currentUser?.rol === 'recepcion';
 
   useEffect(() => {
     if (!canRender) return;
@@ -115,8 +121,9 @@ function AdminClientesContent() {
   }
 
   const handleOpenCreateModal = () => {
+    if (!puedeModificarCliente) return;
     setFormNombre('');
-    setFormTelefono('+507');
+    setFormTelefono('');
     setFormNotas('');
     setFormError('');
     setIsModalOpen(true);
@@ -140,8 +147,10 @@ function AdminClientesContent() {
 
   const handleSaveCliente = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formTelefono.trim()) {
-      setFormError('El teléfono de WhatsApp es obligatorio.');
+    if (!puedeModificarCliente) return;
+    const telefonoResult = reservaClienteSchema.shape.telefono.safeParse(formTelefono);
+    if (!telefonoResult.success) {
+      setFormError(telefonoResult.error.issues[0]?.message || 'Verifica el número ingresado');
       return;
     }
 
@@ -153,7 +162,7 @@ function AdminClientesContent() {
         method: 'POST',
         body: JSON.stringify({
           nombreCompleto: formNombre.trim() || 'Cliente Registrado',
-          telefonoWhatsapp: formTelefono.trim(),
+          telefonoWhatsapp: telefonoResult.data,
           notasPreferencia: formNotas.trim() || undefined,
         }),
       });
@@ -170,6 +179,7 @@ function AdminClientesContent() {
   };
 
   const handleToggleBloqueo = async (c: Cliente) => {
+    if (!puedeModificarCliente) return;
     try {
       await fetchApi(`/clientes/${c.id}`, {
         method: 'PATCH',
@@ -186,6 +196,7 @@ function AdminClientesContent() {
   };
 
   const handleToggleMarketingDirect = async (c: Cliente) => {
+    if (!puedeModificarCliente) return;
     try {
       await fetchApi(`/clientes/${c.id}`, {
         method: 'PATCH',
@@ -212,11 +223,11 @@ function AdminClientesContent() {
   };
 
   const filteredClientes = clientesList.filter((c) => {
-    const search = searchTerm.toLowerCase();
+    const search = normalizarTextoBusqueda(searchTerm).trim();
     const matchesSearch =
-      (c.nombreCompleto || '').toLowerCase().includes(search) ||
-      c.telefonoWhatsapp.includes(search) ||
-      (c.emailFacturacion || '').toLowerCase().includes(search);
+      normalizarTextoBusqueda(c.nombreCompleto || '').includes(search) ||
+      coincideBusquedaTelefono(c.telefonoWhatsapp, searchTerm) ||
+      normalizarTextoBusqueda(c.emailFacturacion || '').includes(search);
 
     if (!matchesSearch) return false;
 
@@ -251,10 +262,12 @@ function AdminClientesContent() {
         title="Clientes"
         description="Directorio de clientes, historial de consumo (LTV), ausencias y consentimientos Ley 81"
       >
-        <Button type="button" size="sm" onClick={handleOpenCreateModal}>
-          <Plus />
-          <span>Registrar nuevo cliente</span>
-        </Button>
+        {puedeModificarCliente && (
+          <Button type="button" size="sm" onClick={handleOpenCreateModal}>
+            <Plus />
+            <span>Registrar nuevo cliente</span>
+          </Button>
+        )}
       </AdminPageHeader>
 
       <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6">
@@ -405,10 +418,12 @@ function AdminClientesContent() {
                 }
                 action={
                   clientesList.length === 0 ? (
-                    <Button type="button" size="sm" onClick={handleOpenCreateModal}>
-                      <Plus />
-                      <span>Registrar nuevo cliente</span>
-                    </Button>
+                    puedeModificarCliente ? (
+                      <Button type="button" size="sm" onClick={handleOpenCreateModal}>
+                        <Plus />
+                        <span>Registrar nuevo cliente</span>
+                      </Button>
+                    ) : undefined
                   ) : (
                     <Button
                       type="button"
@@ -442,7 +457,7 @@ function AdminClientesContent() {
 
                 <TableBody>
                   {visibleClientes.map((c) => {
-                    const cleanPhone = c.telefonoWhatsapp.replace(/[^0-9]/g, '');
+                    const waUrl = construirUrlWhatsApp(c.telefonoWhatsapp);
                     const displayName = c.nombreCompleto || 'Cliente Registrado';
 
                     return (
@@ -486,16 +501,23 @@ function AdminClientesContent() {
 
                         <TableCell label="WhatsApp">
                           <div className="space-y-0.5">
-                            <a
-                              href={`https://wa.me/${cleanPhone}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline tabular"
-                            >
-                              <MessageSquare className="size-3.5 shrink-0" />
-                              <span>{c.telefonoWhatsapp}</span>
-                            </a>
+                            {waUrl ? (
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline tabular"
+                              >
+                                <MessageSquare className="size-3.5 shrink-0" />
+                                <span>{c.telefonoWhatsapp}</span>
+                              </a>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground tabular">
+                                <MessageSquare className="size-3.5 shrink-0" />
+                                <span>{c.telefonoWhatsapp}</span>
+                              </span>
+                            )}
                             {c.emailFacturacion && (
                               <span className="text-xs text-muted-foreground block truncate max-w-[200px] md:max-w-none">
                                 {c.emailFacturacion}
@@ -567,19 +589,25 @@ function AdminClientesContent() {
                         </TableCell>
 
                         <TableCell label="Ley 81 Opt-In" className="md:text-center">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleToggleMarketingDirect(c);
-                            }}
-                            title="Haz clic para cambiar permiso Ley 81"
-                            className="cursor-pointer"
-                          >
+                          {puedeModificarCliente ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleToggleMarketingDirect(c);
+                              }}
+                              title="Haz clic para cambiar permiso Ley 81"
+                              className="cursor-pointer"
+                            >
+                              <Badge variant={c.aceptaMarketing ? 'primary' : 'neutral'}>
+                                {c.aceptaMarketing ? 'AUTORIZADO' : 'NO OPT-IN'}
+                              </Badge>
+                            </button>
+                          ) : (
                             <Badge variant={c.aceptaMarketing ? 'primary' : 'neutral'}>
                               {c.aceptaMarketing ? 'AUTORIZADO' : 'NO OPT-IN'}
                             </Badge>
-                          </button>
+                          )}
                         </TableCell>
 
                         <TableCell label="Acciones" className="md:text-right">
@@ -592,26 +620,34 @@ function AdminClientesContent() {
                                 e.stopPropagation();
                                 router.push(`/${tenantSlug}/admin/clientes/${c.id}`);
                               }}
-                              title="Ver perfil"
-                              aria-label={`Ver perfil de ${displayName}`}
-                            >
-                              <Edit />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant={c.bloqueado ? 'destructive' : 'outline'}
-                              size="icon-sm"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleToggleBloqueo(c);
-                              }}
-                              title={c.bloqueado ? 'Desbloquear cliente' : 'Bloquear cliente'}
+                              title={puedeModificarCliente ? 'Ver perfil' : 'Ver ficha'}
                               aria-label={
-                                c.bloqueado ? `Desbloquear a ${displayName}` : `Bloquear a ${displayName}`
+                                puedeModificarCliente
+                                  ? `Ver perfil de ${displayName}`
+                                  : `Ver ficha de ${displayName}`
                               }
                             >
-                              <Ban />
+                              {puedeModificarCliente ? <Edit /> : <Eye />}
                             </Button>
+                            {puedeModificarCliente && (
+                              <Button
+                                type="button"
+                                variant={c.bloqueado ? 'destructive' : 'outline'}
+                                size="icon-sm"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleToggleBloqueo(c);
+                                }}
+                                title={c.bloqueado ? 'Desbloquear cliente' : 'Bloquear cliente'}
+                                aria-label={
+                                  c.bloqueado
+                                    ? `Desbloquear a ${displayName}`
+                                    : `Bloquear a ${displayName}`
+                                }
+                              >
+                                <Ban />
+                              </Button>
+                            )}
                           </div>
                         </TableCell>
                       </TableRow>
@@ -646,7 +682,7 @@ function AdminClientesContent() {
         )}
       </main>
 
-      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+      <Dialog open={puedeModificarCliente && isModalOpen} onOpenChange={setIsModalOpen}>
         <DialogContent size="md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">

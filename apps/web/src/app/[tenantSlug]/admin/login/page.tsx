@@ -5,7 +5,7 @@ import { mensajeDeError } from '@/lib/errores';
 import { useParams, useRouter } from 'next/navigation';
 import { ProfileSelector } from '@/components/admin/ProfileSelector';
 import { NumpadLogin } from '@/components/admin/NumpadLogin';
-import { fetchApi } from '@/lib/api';
+import { consumirAvisoSesionVencida, fetchApi } from '@/lib/api';
 import { useAdminStore, AdminUser } from '@/lib/adminStore';
 import { useTenant } from '@/lib/tenant-context';
 import { getTerminologiaAtencion } from '@/lib/industrias';
@@ -47,6 +47,7 @@ export default function AdminLoginPage() {
 
   const [isError, setIsError] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [sessionExpiredNotice, setSessionExpiredNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [logoError, setLogoError] = useState(false);
@@ -58,6 +59,11 @@ export default function AdminLoginPage() {
     let cancelado = false;
 
     async function loadData() {
+      const aviso = consumirAvisoSesionVencida();
+      if (aviso) {
+        await Promise.resolve();
+        if (!cancelado) setSessionExpiredNotice(aviso);
+      }
       try {
         const store = useAdminStore.getState();
         if (store.user) {
@@ -137,6 +143,7 @@ export default function AdminLoginPage() {
     setIsLoading(true);
     setIsError(false);
     setErrorMessage('');
+    setSessionExpiredNotice(null);
 
     try {
       const response = await fetchApi<{ message: string; usuario: AdminUser }>('/auth/login/staff', {
@@ -171,6 +178,7 @@ export default function AdminLoginPage() {
     setIsLoading(true);
     setIsError(false);
     setErrorMessage('');
+    setSessionExpiredNotice(null);
 
     try {
       const response = await fetchApi<{
@@ -218,7 +226,7 @@ export default function AdminLoginPage() {
 
   if (pageLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background text-sm font-medium text-muted-foreground">
+      <div className="min-h-dvh flex items-center justify-center bg-background text-sm font-medium text-muted-foreground">
         Cargando perfiles...
       </div>
     );
@@ -228,9 +236,10 @@ export default function AdminLoginPage() {
   const showingAdminLogin = isAdminMode || !hasStaff;
 
   return (
-    <div className="min-h-screen flex flex-col justify-center items-center px-4 py-8 bg-background">
-      {/* Identidad del negocio */}
-      <div className="flex items-center gap-2.5 mb-8">
+    <div className="min-h-dvh flex flex-col items-center px-4 py-6 sm:py-8 bg-background">
+      <div className="w-full max-w-xl my-auto flex flex-col items-center">
+        {/* Identidad del negocio */}
+        <div className="flex items-center gap-2.5 mb-6 sm:mb-8">
         <div className="size-9 rounded-lg bg-primary text-primary-foreground flex items-center justify-center text-xs font-semibold shrink-0 overflow-hidden">
           {logoUrl && !logoError ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -251,6 +260,15 @@ export default function AdminLoginPage() {
           <p className="text-xs text-muted-foreground">Acceso de equipo</p>
         </div>
       </div>
+
+      {/* Aviso de sesión expirada al volver desde una ruta del panel */}
+      {sessionExpiredNotice && (
+        <div className="w-full max-w-md mx-auto mb-6">
+          <Alert variant="warning" onDismiss={() => setSessionExpiredNotice(null)}>
+            {sessionExpiredNotice}
+          </Alert>
+        </div>
+      )}
 
       {/* Banner de sesión activa — solo si pertenece a ESTE negocio */}
       {activeSessionUser && (
@@ -396,6 +414,7 @@ export default function AdminLoginPage() {
           />
         </div>
       )}
+      </div>
     </div>
   );
 }

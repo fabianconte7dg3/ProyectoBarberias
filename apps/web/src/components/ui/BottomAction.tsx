@@ -94,8 +94,10 @@ export function BottomAction({
       >
         <div
           className={cn(
-            'mx-auto flex w-full max-w-md items-center gap-3',
-            summary ? 'justify-between' : 'justify-center',
+            'mx-auto flex w-full max-w-md gap-2.5 sm:gap-3',
+            summary
+              ? 'flex-col min-[430px]:flex-row min-[430px]:items-center justify-between'
+              : 'items-center justify-center',
           )}
         >
           {summary && <div className="min-w-0 flex-1">{summary}</div>}
@@ -106,7 +108,7 @@ export function BottomAction({
             disabled={disabled}
             className={cn(
               'inline-flex min-h-11 h-12 items-center justify-center gap-2 rounded-xl px-5 text-[15px] font-semibold transition-colors outline-none select-none cursor-pointer focus-visible:ring-3 focus-visible:ring-ring/30',
-              summary ? 'shrink-0' : 'w-full',
+              summary ? 'w-full min-[430px]:w-auto shrink-0' : 'w-full',
               disabled
                 ? 'cursor-not-allowed bg-muted text-muted-foreground opacity-70'
                 : 'bg-primary text-primary-foreground hover:bg-primary/90 active:translate-y-px',

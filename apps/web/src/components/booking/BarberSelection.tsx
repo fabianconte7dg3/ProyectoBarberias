@@ -43,7 +43,7 @@ export function BarberSelection({
         )}
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
         {/* Opción especial: Cualquiera */}
         <button
           type="button"
@@ -62,8 +62,10 @@ export function BarberSelection({
             fallback={<Users className="size-4" aria-hidden="true" />}
           />
           <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-semibold text-foreground truncate">Cualquiera</p>
-            <p className="text-[11px] text-muted-foreground truncate">Primer espacio</p>
+            <p className="text-[13px] font-semibold text-foreground leading-snug break-words">
+              Cualquiera
+            </p>
+            <p className="text-[11px] text-muted-foreground leading-snug">Primer espacio</p>
           </div>
           {selectedId === null && (
             <span
@@ -98,8 +100,12 @@ export function BarberSelection({
                 src={b.fotoUrl}
               />
               <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-semibold text-foreground truncate">{b.nombre}</p>
-                <p className="text-[11px] text-muted-foreground truncate">{terminologiaEmpleado}</p>
+                <p className="text-[13px] font-semibold text-foreground leading-snug break-words">
+                  {b.nombre}
+                </p>
+                <p className="text-[11px] text-muted-foreground leading-snug break-words">
+                  {terminologiaEmpleado}
+                </p>
               </div>
               {isSelected && (
                 <span

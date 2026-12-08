@@ -99,7 +99,7 @@ describe('ActivarAdminPage', () => {
     await waitFor(() => {
       expect(screen.queryByText(/¡Cuenta Activada con Éxito!/i)).not.toBeNull();
     });
-    expect(screen.queryByText(/Este enlace ya se usó o venció/i)).toBeNull();
+    expect(screen.queryByText(/Este enlace no es válido, ya se usó o venció/i)).toBeNull();
   });
 
   it('muestra el aviso y botón al login de administración cuando el token es inválido o venció', async () => {
@@ -108,7 +108,7 @@ describe('ActivarAdminPage', () => {
     renderPage();
 
     await waitFor(() => {
-      expect(screen.queryByText('Este enlace ya se usó o venció')).not.toBeNull();
+      expect(screen.queryByText('Este enlace no es válido, ya se usó o venció')).not.toBeNull();
     });
 
     expect(screen.queryByText(/Pide un nuevo enlace/i)).not.toBeNull();
@@ -124,7 +124,7 @@ describe('ActivarAdminPage', () => {
     renderPage();
 
     await waitFor(() => {
-      expect(screen.queryByText('Este enlace ya se usó o venció')).not.toBeNull();
+      expect(screen.queryByText('Este enlace no es válido, ya se usó o venció')).not.toBeNull();
     });
 
     expect(mockedFetchPublic).not.toHaveBeenCalled();

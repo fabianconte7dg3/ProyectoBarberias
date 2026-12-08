@@ -38,8 +38,8 @@ export function TabsList({
         data-slot="tabs-list"
         className={cn(
           variant === 'segmented'
-            ? 'inline-flex items-center gap-1 rounded-lg border border-border bg-surface p-1 w-full sm:w-auto overflow-x-auto'
-            : 'flex items-center gap-4 border-b border-border w-full overflow-x-auto',
+            ? 'inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface p-1 w-full sm:w-auto'
+            : 'flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border w-full',
           className,
         )}
         {...props}

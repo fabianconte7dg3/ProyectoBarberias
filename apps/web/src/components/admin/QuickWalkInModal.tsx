@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { UserPlus, Phone, PawPrint, Users, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
@@ -22,6 +22,10 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
+import { Switch } from '@/components/ui/switch';
+import { MAX_ESPECIE_PACIENTE, MAX_NOMBRE_PACIENTE, reservaClienteSchema } from '@/lib/types';
+import { coincideTelefonoExactoPorDigitos } from '@/lib/telefono';
+import { formatNumeroExpediente } from '@/lib/carnet-salud';
 
 interface Empleado {
   id: string;
@@ -39,10 +43,18 @@ interface Servicio {
 interface Paciente {
   id: string;
   nombre: string;
+  numeroExpediente?: number;
+}
+
+function formatOpcionPaciente(paciente: Paciente): string {
+  const exp = formatNumeroExpediente(paciente.numeroExpediente);
+  return exp ? `${paciente.nombre} (${exp})` : paciente.nombre;
 }
 
 interface ClienteEncontrado {
   id: string;
+  telefonoWhatsapp?: string;
+  nombreCompleto?: string | null;
   ausenciasStrikes: number;
   bloqueado: boolean;
 }
@@ -60,6 +72,14 @@ interface Acompanante {
 
 // Coherente con @ArrayMaxSize(10) en CreateCitasGrupalesDto (1 titular + hasta 9 acompañantes).
 export const MAX_ACOMPANANTES_POR_GRUPO = 9;
+const TELEFONO_LOOKUP_DEBOUNCE_MS = 300;
+
+function esMismoTelefonoBusqueda(a: string, b: string): boolean {
+  const trimA = a.trim();
+  const trimB = b.trim();
+  if (!trimA || !trimB) return false;
+  return trimA === trimB || coincideTelefonoExactoPorDigitos(trimA, trimB);
+}
 
 interface QuickWalkInModalProps {
   onClose: () => void;
@@ -74,12 +94,19 @@ export function QuickWalkInModal({
   empleados,
   initialDate,
 }: QuickWalkInModalProps) {
-  const { industria, terminologiaCliente, terminologiaEmpleado } = useTenant();
+  const { industria, terminologiaCliente, terminologiaEmpleado, configCamposPersonalizados } =
+    useTenant();
   const mostrarPaciente = requierePaciente(industria);
+  const esVeterinaria = industria === 'veterinaria';
   const mostrarMotivo = requiereMotivo(industria);
+  const campoEspecie = esVeterinaria
+    ? configCamposPersonalizados.find((c) => c.entidad === 'paciente' && c.clave === 'especie')
+    : undefined;
+  const especieRequerida = Boolean(campoEspecie?.requerido);
 
   const [nombreCompleto, setNombreCompleto] = useState('');
   const [telefonoWhatsapp, setTelefonoWhatsapp] = useState('');
+  const [telefonoTouched, setTelefonoTouched] = useState(false);
   const [servicioId, setServicioId] = useState('');
   const [empleadoId, setEmpleadoId] = useState(empleados[0]?.id || '');
   const [notas, setNotas] = useState('');
@@ -96,11 +123,34 @@ export function QuickWalkInModal({
   const [servicios, setServicios] = useState<Servicio[]>([]);
   const [pacientesDelCliente, setPacientesDelCliente] = useState<Paciente[]>([]);
   const [pacienteId, setPacienteId] = useState('');
+  const [sinMascota, setSinMascota] = useState(false);
+  const [agregandoMascota, setAgregandoMascota] = useState(false);
+  const [nuevaMascotaNombre, setNuevaMascotaNombre] = useState('');
+  const [nuevaMascotaEspecie, setNuevaMascotaEspecie] = useState('');
   const [clienteExistenteId, setClienteExistenteId] = useState('');
   const [clienteEncontrado, setClienteEncontrado] = useState<ClienteEncontrado | null>(null);
   const [acompanantes, setAcompanantes] = useState<Acompanante[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const buscarSeqRef = useRef(0);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ultimaBusquedaRef = useRef('');
+  const clienteExistenteIdRef = useRef('');
+  const nombreCompletoRef = useRef('');
+  const nombreAutocompletadoRef = useRef(false);
+  const sinMascotaRef = useRef(false);
+  const nuevaMascotaNombreRef = useRef('');
+
+  const actualizarNombre = useCallback((valor: string, autocompletado: boolean) => {
+    nombreCompletoRef.current = valor;
+    nombreAutocompletadoRef.current = autocompletado;
+    setNombreCompleto(valor);
+  }, []);
+
+  const actualizarSinMascota = useCallback((valor: boolean) => {
+    sinMascotaRef.current = valor;
+    setSinMascota(valor);
+  }, []);
 
   // Solo la carga del catálogo: el resto del formulario ya nace prellenado en los
   // useState de arriba. El padre monta este modal únicamente cuando está abierto,
@@ -126,28 +176,125 @@ export function QuickWalkInModal({
     };
   }, []);
 
-  const handleTelefonoBlur = async () => {
-    if (!telefonoWhatsapp.trim()) return;
-    try {
-      const resultados = await fetchApi<ClienteEncontrado[]>(
-        `/clientes?q=${encodeURIComponent(telefonoWhatsapp.trim())}`,
-      );
-      if (resultados.length > 0) {
-        setClienteEncontrado(resultados[0]);
-        if (!mostrarPaciente) return;
-        setClienteExistenteId(resultados[0].id);
-        const pacientes = await fetchApi<Paciente[]>(
-          `/pacientes?clienteId=${resultados[0].id}`,
-        );
-        setPacientesDelCliente(pacientes || []);
-      } else {
-        setClienteEncontrado(null);
-        setClienteExistenteId('');
-        setPacientesDelCliente([]);
-      }
-    } catch (err) {
-      console.error('Error buscando cliente/pacientes existentes:', err);
+  const telefonoValidation = reservaClienteSchema.shape.telefono.safeParse(telefonoWhatsapp);
+  const telefonoEsValido = telefonoValidation.success;
+  const telefonoError =
+    !clienteEncontrado &&
+    (telefonoWhatsapp.length > 0 || telefonoTouched) &&
+    !telefonoValidation.success
+      ? telefonoValidation.error.issues[0]?.message
+      : undefined;
+
+  const cancelarDebounceTelefono = useCallback(() => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
     }
+  }, []);
+
+  const buscarClientePorTelefono = useCallback(
+    async (rawTelefono: string) => {
+      const trimmed = rawTelefono.trim();
+      if (!trimmed || esMismoTelefonoBusqueda(ultimaBusquedaRef.current, trimmed)) return;
+
+      ultimaBusquedaRef.current = trimmed;
+      const seq = ++buscarSeqRef.current;
+
+      try {
+        const resultados = await fetchApi<ClienteEncontrado[]>(
+          `/clientes?q=${encodeURIComponent(trimmed)}`,
+        );
+        if (seq !== buscarSeqRef.current) return;
+
+        const match =
+          resultados.find(
+            (c) =>
+              !c.telefonoWhatsapp ||
+              coincideTelefonoExactoPorDigitos(c.telefonoWhatsapp, trimmed),
+          ) ?? null;
+
+        if (match) {
+          const mismoCliente = match.id === clienteExistenteIdRef.current;
+          if (!mismoCliente) {
+            setAcompanantes((prev) =>
+              prev.some((a) => a.pacienteId) ? prev.map((a) => ({ ...a, pacienteId: '' })) : prev,
+            );
+          }
+          clienteExistenteIdRef.current = match.id;
+          setClienteEncontrado(match);
+          setClienteExistenteId(match.id);
+          if (match.nombreCompleto) {
+            if (!nombreCompletoRef.current.trim() || nombreAutocompletadoRef.current) {
+              actualizarNombre(match.nombreCompleto, true);
+            }
+          } else if (nombreAutocompletadoRef.current) {
+            actualizarNombre('', false);
+          }
+          if (!mostrarPaciente) return;
+          const pacientes = await fetchApi<Paciente[]>(`/pacientes?clienteId=${match.id}`);
+          if (seq !== buscarSeqRef.current) return;
+
+          const lista = pacientes || [];
+          setPacientesDelCliente(lista);
+          if (mismoCliente) {
+            setPacienteId((prev) => (prev && lista.some((p) => p.id === prev) ? prev : ''));
+            return;
+          }
+          const tieneMascotaEscrita = nuevaMascotaNombreRef.current.trim().length > 0;
+          setPacienteId('');
+          setAgregandoMascota(lista.length > 0 && tieneMascotaEscrita);
+          if (lista.length > 0 && !sinMascotaRef.current && !tieneMascotaEscrita) {
+            actualizarSinMascota(false);
+          }
+        } else {
+          clienteExistenteIdRef.current = '';
+          setClienteEncontrado(null);
+          setClienteExistenteId('');
+          setPacientesDelCliente([]);
+          setPacienteId('');
+          setAgregandoMascota(false);
+          setAcompanantes((prev) =>
+            prev.some((a) => a.pacienteId) ? prev.map((a) => ({ ...a, pacienteId: '' })) : prev,
+          );
+          if (nombreAutocompletadoRef.current) {
+            actualizarNombre('', false);
+          }
+        }
+      } catch (err) {
+        if (seq !== buscarSeqRef.current) return;
+        ultimaBusquedaRef.current = '';
+        console.error('Error buscando cliente/pacientes existentes:', err);
+      }
+    },
+    [mostrarPaciente, actualizarNombre, actualizarSinMascota],
+  );
+
+  useEffect(() => {
+    cancelarDebounceTelefono();
+    if (!telefonoEsValido) return;
+    const trimmed = telefonoWhatsapp.trim();
+    if (!trimmed || esMismoTelefonoBusqueda(ultimaBusquedaRef.current, trimmed)) return;
+
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
+      void buscarClientePorTelefono(telefonoWhatsapp);
+    }, TELEFONO_LOOKUP_DEBOUNCE_MS);
+
+    return cancelarDebounceTelefono;
+  }, [telefonoWhatsapp, telefonoEsValido, buscarClientePorTelefono, cancelarDebounceTelefono]);
+
+  useEffect(() => {
+    return () => {
+      buscarSeqRef.current += 1;
+      cancelarDebounceTelefono();
+    };
+  }, [cancelarDebounceTelefono]);
+
+  const handleTelefonoBlur = () => {
+    setTelefonoTouched(true);
+    cancelarDebounceTelefono();
+    if (!telefonoWhatsapp.trim()) return;
+    void buscarClientePorTelefono(telefonoWhatsapp);
   };
 
   const handleAddAcompanante = () => {
@@ -170,9 +317,20 @@ export function QuickWalkInModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nombreCompleto || !telefonoWhatsapp || !servicioId || !empleadoId || !fecha || !inicioHora) {
+    if (!nombreCompleto.trim() || !telefonoWhatsapp.trim() || !servicioId || !empleadoId || !fecha || !inicioHora) {
       setError('Por favor completa todos los campos requeridos');
       return;
+    }
+
+    let telefonoLimpio: string | undefined;
+    if (!clienteEncontrado) {
+      const telefonoResult = reservaClienteSchema.shape.telefono.safeParse(telefonoWhatsapp);
+      if (!telefonoResult.success) {
+        setTelefonoTouched(true);
+        setError(telefonoResult.error.issues[0]?.message || 'Verifica el número ingresado');
+        return;
+      }
+      telefonoLimpio = telefonoResult.data;
     }
     if (acompanantes.some((a) => !a.servicioId || !a.empleadoId)) {
       setError('Completa el servicio y empleado de cada acompañante, o quítalo de la lista.');
@@ -183,32 +341,93 @@ export function QuickWalkInModal({
       return;
     }
 
+    const pideNuevaMascota =
+      esVeterinaria &&
+      !sinMascota &&
+      (!clienteExistenteId || pacientesDelCliente.length === 0 || agregandoMascota);
+    const nombreMascotaLimpio = nuevaMascotaNombre.trim().replace(/\s+/g, ' ');
+    const especieMascotaLimpia = nuevaMascotaEspecie.trim().replace(/\s+/g, ' ');
+
+    if (pideNuevaMascota) {
+      if (!nombreMascotaLimpio) {
+        setError('Indica el nombre de la mascota o marca "Sin mascota".');
+        return;
+      }
+      if (nombreMascotaLimpio.length > MAX_NOMBRE_PACIENTE) {
+        setError(`El nombre de la mascota no puede superar los ${MAX_NOMBRE_PACIENTE} caracteres.`);
+        return;
+      }
+      if (campoEspecie && especieRequerida && !especieMascotaLimpia) {
+        setError('Indica la especie de la mascota para continuar.');
+        return;
+      }
+      if (especieMascotaLimpia.length > MAX_ESPECIE_PACIENTE) {
+        setError(`La especie no puede superar los ${MAX_ESPECIE_PACIENTE} caracteres.`);
+        return;
+      }
+    }
+
+    cancelarDebounceTelefono();
+    buscarSeqRef.current += 1;
     setIsLoading(true);
     setError('');
 
     try {
-      // 1. Crear o buscar cliente
+      // 1. Reutilizar cliente ya encontrado o crear/buscar por teléfono
       let clienteId: string;
-      try {
-        const nuevoCliente = await fetchApi<{ id: string }>('/clientes', {
-          method: 'POST',
-          body: JSON.stringify({ nombreCompleto, telefonoWhatsapp }),
-        });
-        clienteId = nuevoCliente.id;
-      } catch (err) {
-        // Si el cliente ya existe (409 Conflict), buscar por teléfono
-        const resultados = await fetchApi<{ id: string }[]>(
-          `/clientes?q=${encodeURIComponent(telefonoWhatsapp)}`,
-        );
-        if (resultados.length > 0) {
-          clienteId = resultados[0].id;
-        } else {
-          throw err;
+      if (clienteEncontrado) {
+        clienteId = clienteEncontrado.id;
+      } else {
+        try {
+          const nuevoCliente = await fetchApi<Partial<ClienteEncontrado> & { id: string }>(
+            '/clientes',
+            {
+              method: 'POST',
+              body: JSON.stringify({
+                nombreCompleto: nombreCompleto.trim(),
+                telefonoWhatsapp: telefonoLimpio,
+              }),
+            },
+          );
+          const clienteResuelto: ClienteEncontrado = {
+            ausenciasStrikes: 0,
+            bloqueado: false,
+            telefonoWhatsapp: telefonoLimpio,
+            nombreCompleto: nombreCompleto.trim(),
+            ...nuevoCliente,
+          };
+          clienteExistenteIdRef.current = clienteResuelto.id;
+          ultimaBusquedaRef.current = telefonoWhatsapp.trim();
+          setClienteEncontrado(clienteResuelto);
+          setClienteExistenteId(clienteResuelto.id);
+          clienteId = clienteResuelto.id;
+        } catch (err) {
+          // Si el cliente ya existe (409 Conflict), buscar por teléfono
+          const resultados = await fetchApi<ClienteEncontrado[]>(
+            `/clientes?q=${encodeURIComponent(telefonoLimpio!)}`,
+          );
+          const match = resultados.find(
+            (c) =>
+              !c.telefonoWhatsapp ||
+              coincideTelefonoExactoPorDigitos(c.telefonoWhatsapp, telefonoLimpio!),
+          );
+          if (match) {
+            clienteExistenteIdRef.current = match.id;
+            ultimaBusquedaRef.current = telefonoWhatsapp.trim();
+            setClienteEncontrado(match);
+            setClienteExistenteId(match.id);
+            clienteId = match.id;
+          } else {
+            throw err;
+          }
         }
       }
 
       // 2. Armar fecha y hora exactas (compartida por la persona principal y sus
-      // acompañantes — walk-in "ahora mismo", no una secuencia con horarios distintos)
+      // acompañantes — walk-in "ahora mismo", no una secuencia con horarios distintos).
+      // En veterinaria, si corresponde mascota nueva, se envía pacienteNombre/pacienteEspecie
+      // para que el backend la cree o reutilice dentro de la transacción de la cita.
+      const resolvedPacienteId = esVeterinaria && sinMascota ? '' : pacienteId;
       const [yyyy, monthIndex, dd] = fecha.split('-').map(Number);
       const [hh, mm] = inicioHora.split(':').map(Number);
       const inicioEstimado = new Date(yyyy, monthIndex - 1, dd, hh, mm).toISOString();
@@ -217,7 +436,14 @@ export function QuickWalkInModal({
         clienteId,
         empleadoId,
         servicioId,
-        ...(mostrarPaciente && pacienteId && { pacienteId }),
+        ...(pideNuevaMascota
+          ? {
+              pacienteNombre: nombreMascotaLimpio,
+              ...(especieMascotaLimpia && { pacienteEspecie: especieMascotaLimpia }),
+            }
+          : mostrarPaciente && resolvedPacienteId
+            ? { pacienteId: resolvedPacienteId }
+            : {}),
         ...(notas.trim() && { notas: notas.trim() }),
         inicioEstimado,
         origen: 'walk_in' as const,
@@ -280,29 +506,53 @@ export function QuickWalkInModal({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-1 min-h-0 flex-col">
+        <form onSubmit={handleSubmit} noValidate className="flex flex-1 min-h-0 flex-col">
           <DialogBody className="space-y-4">
             {error && <Alert variant="destructive">{error}</Alert>}
 
-            <Field label={`Nombre del ${terminologiaCliente.toLowerCase()}`} required>
+            <Field label={`Nombre (${terminologiaCliente.toLowerCase()})`} required>
               <Input
                 type="text"
                 required
                 placeholder="Ej. Pedro Gómez"
                 value={nombreCompleto}
-                onChange={(e) => setNombreCompleto(e.target.value)}
+                onChange={(e) => actualizarNombre(e.target.value, false)}
               />
             </Field>
 
             <div className="space-y-2">
-              <Field label="Teléfono WhatsApp" required>
+              <Field label="Teléfono WhatsApp" required error={telefonoError}>
                 <Input
                   type="tel"
                   required
                   leadingIcon={<Phone />}
                   placeholder="61234567"
                   value={telefonoWhatsapp}
-                  onChange={(e) => setTelefonoWhatsapp(e.target.value)}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    if (
+                      nextVal !== telefonoWhatsapp &&
+                      !esMismoTelefonoBusqueda(telefonoWhatsapp, nextVal)
+                    ) {
+                      buscarSeqRef.current += 1;
+                      ultimaBusquedaRef.current = '';
+                      clienteExistenteIdRef.current = '';
+                      setClienteEncontrado(null);
+                      setClienteExistenteId('');
+                      setPacientesDelCliente([]);
+                      setPacienteId('');
+                      setAgregandoMascota(false);
+                      setAcompanantes((prev) =>
+                        prev.some((a) => a.pacienteId)
+                          ? prev.map((a) => ({ ...a, pacienteId: '' }))
+                          : prev,
+                      );
+                      if (nombreAutocompletadoRef.current) {
+                        actualizarNombre('', false);
+                      }
+                    }
+                    setTelefonoWhatsapp(nextVal);
+                  }}
                   onBlur={handleTelefonoBlur}
                 />
               </Field>
@@ -325,34 +575,136 @@ export function QuickWalkInModal({
 
             {/* Selección de Paciente (mascota) — solo industrias que lo requieren */}
             {mostrarPaciente && (
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
-                  <PawPrint className="size-3.5 text-outline" aria-hidden="true" />
-                  <span>Paciente</span>
-                </div>
-                {clienteExistenteId ? (
-                  pacientesDelCliente.length > 0 ? (
-                    <Select
-                      aria-label="Paciente"
-                      value={pacienteId}
-                      onChange={(e) => setPacienteId(e.target.value)}
-                    >
-                      <option value="">Sin especificar</option>
-                      {pacientesDelCliente.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.nombre}
-                        </option>
-                      ))}
-                    </Select>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      Este {terminologiaCliente.toLowerCase()} no tiene pacientes registrados todavía — agrégalo desde Clientes.
-                    </p>
-                  )
+              <div className="space-y-2">
+                {esVeterinaria ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+                        <PawPrint className="size-3.5 text-outline" aria-hidden="true" />
+                        <span>Mascota</span>
+                      </div>
+                      {clienteExistenteId && pacientesDelCliente.length > 0 && (
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="sm"
+                          onClick={() => {
+                            if (agregandoMascota) {
+                              setAgregandoMascota(false);
+                              actualizarSinMascota(false);
+                            } else {
+                              setAgregandoMascota(true);
+                              actualizarSinMascota(false);
+                              setPacienteId('');
+                            }
+                          }}
+                          className="h-auto min-h-0 px-0 py-0.5 text-xs"
+                        >
+                          {agregandoMascota ? 'Elegir existente' : '+ Añadir otra mascota'}
+                        </Button>
+                      )}
+                    </div>
+
+                    {clienteExistenteId && pacientesDelCliente.length > 0 && !agregandoMascota ? (
+                      <Select
+                        aria-label="Mascota"
+                        value={pacienteId}
+                        onChange={(e) => {
+                          setPacienteId(e.target.value);
+                          actualizarSinMascota(e.target.value === '');
+                        }}
+                      >
+                        <option value="">Sin mascota</option>
+                        {pacientesDelCliente.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {formatOpcionPaciente(p)}
+                          </option>
+                        ))}
+                      </Select>
+                    ) : (
+                      <div className="space-y-3 rounded-xl border border-border bg-surface p-3">
+                        <Switch
+                          id="walkin-sin-mascota"
+                          checked={sinMascota}
+                          onCheckedChange={(checked) => {
+                            actualizarSinMascota(checked);
+                            if (checked) {
+                              setPacienteId('');
+                              setError('');
+                            }
+                          }}
+                          label="Sin mascota"
+                          description="Marca esta opción si no se atenderá a una mascota específica"
+                        />
+
+                        {!sinMascota && (
+                          <div className="space-y-3 pt-1 border-t border-border">
+                            <Field id="walkin-mascota-nombre" label="Nombre de la mascota" required>
+                              <Input
+                                type="text"
+                                required
+                                maxLength={MAX_NOMBRE_PACIENTE}
+                                placeholder="Ej. Firulais, Luna"
+                                value={nuevaMascotaNombre}
+                                onChange={(e) => {
+                                  nuevaMascotaNombreRef.current = e.target.value;
+                                  setNuevaMascotaNombre(e.target.value);
+                                }}
+                              />
+                            </Field>
+
+                            {campoEspecie && (
+                              <Field
+                                id="walkin-mascota-especie"
+                                label={campoEspecie.etiqueta}
+                                required={especieRequerida}
+                              >
+                                <Input
+                                  type="text"
+                                  required={especieRequerida}
+                                  maxLength={MAX_ESPECIE_PACIENTE}
+                                  placeholder="Ej. Perro, Gato"
+                                  value={nuevaMascotaEspecie}
+                                  onChange={(e) => setNuevaMascotaEspecie(e.target.value)}
+                                />
+                              </Field>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
                 ) : (
-                  <p className="text-xs text-muted-foreground">
-                    Escribe el teléfono para buscar al {terminologiaCliente.toLowerCase()} y sus pacientes registrados.
-                  </p>
+                  <>
+                    <div className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+                      <PawPrint className="size-3.5 text-outline" aria-hidden="true" />
+                      <span>Paciente</span>
+                    </div>
+                    {clienteExistenteId ? (
+                      pacientesDelCliente.length > 0 ? (
+                        <Select
+                          aria-label="Paciente"
+                          value={pacienteId}
+                          onChange={(e) => setPacienteId(e.target.value)}
+                        >
+                          <option value="">Sin especificar</option>
+                          {pacientesDelCliente.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {formatOpcionPaciente(p)}
+                            </option>
+                          ))}
+                        </Select>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          No tiene pacientes registrados todavía — agrégalo desde Clientes.
+                        </p>
+                      )
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        Escribe el teléfono para buscar su ficha y pacientes registrados.
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -447,7 +799,7 @@ export function QuickWalkInModal({
                             <option value="">Sin especificar paciente</option>
                             {pacientesDelCliente.map((p) => (
                               <option key={p.id} value={p.id}>
-                                {p.nombre}
+                                {formatOpcionPaciente(p)}
                               </option>
                             ))}
                           </Select>

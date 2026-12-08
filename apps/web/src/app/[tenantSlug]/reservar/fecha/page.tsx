@@ -241,7 +241,7 @@ export default function FechaPage() {
             <span>
               {sinEquipoDisponible
                 ? 'Volver al inicio de reserva'
-                : `Elegir otro ${empleadoLabelLower}`}
+                : `Cambiar ${empleadoLabelLower}`}
             </span>
           </Button>
         </Card>
@@ -255,7 +255,7 @@ export default function FechaPage() {
 
   const mobileSummary = formattedSelectedTime ? (
     <div>
-      <p className="text-xs text-muted-foreground truncate">
+      <p className="text-xs text-muted-foreground leading-snug break-words">
         {itemNombre || tenant.terminologiaServicio} · {formattedSelectedTime}
       </p>
       <p className="text-sm font-bold text-foreground tabular">
@@ -267,10 +267,10 @@ export default function FechaPage() {
     </div>
   ) : (
     <div>
-      <p className="text-xs text-muted-foreground truncate">
+      <p className="text-xs text-muted-foreground leading-snug break-words">
         {itemNombre || tenant.terminologiaServicio}
       </p>
-      <p className="text-xs font-semibold text-primary truncate">
+      <p className="text-xs font-semibold text-primary leading-snug">
         Elige un horario para continuar
       </p>
     </div>
