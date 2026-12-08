@@ -36,6 +36,7 @@ describe('UsuariosService', () => {
   let auditService: { logAction: jest.Mock };
   let injectedDb: any;
   let txDb: any;
+  let getDbSpy: jest.SpyInstance;
 
   const TENANT_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -53,7 +54,7 @@ describe('UsuariosService', () => {
       query: { usuarios: { findMany: jest.fn(), findFirst: jest.fn() } },
     };
 
-    jest.spyOn(TenantContext, 'getDb').mockReturnValue(txDb);
+    getDbSpy = jest.spyOn(TenantContext, 'getDb').mockReturnValue(txDb);
     jest.spyOn(TenantContext, 'getTenantId').mockReturnValue(TENANT_ID);
 
     const module: TestingModule = await Test.createTestingModule({
@@ -248,6 +249,74 @@ describe('UsuariosService', () => {
       expect(bcrypt.hash).toHaveBeenCalledWith('1234', 10);
       expect(tx.update).toHaveBeenCalled();
       expect(result.message).toMatch(/activada exitosamente/);
+    });
+  });
+
+  describe('verificarTokenActivacion', () => {
+    it('devuelve { valido: false } si el token no existe', async () => {
+      injectedDb.execute.mockResolvedValue({ rows: [] });
+
+      const result = await service.verificarTokenActivacion('inexistente');
+
+      expect(result).toEqual({ valido: false });
+      expect(getDbSpy).not.toHaveBeenCalled();
+    });
+
+    it('devuelve { valido: false } si token_expira_en ya pasó', async () => {
+      injectedDb.execute.mockResolvedValue({
+        rows: [
+          {
+            id: 'user-1',
+            tenant_id: TENANT_ID,
+            email: 'owner@test.local',
+            token_activacion: 'expired-token',
+            token_expira_en: new Date(Date.now() - 60_000),
+            activo: false,
+          },
+        ],
+      });
+
+      const result = await service.verificarTokenActivacion('expired-token');
+
+      expect(result).toEqual({ valido: false });
+      expect(Object.keys(result)).toEqual(['valido']);
+    });
+
+    it('devuelve { valido: true } sin exponer datos del usuario cuando el token es válido', async () => {
+      injectedDb.execute.mockResolvedValue({
+        rows: [
+          {
+            id: 'user-1',
+            tenant_id: TENANT_ID,
+            email: 'owner@test.local',
+            token_activacion: 'valid-token',
+            token_expira_en: new Date(Date.now() + 60 * 60 * 1000),
+            activo: false,
+          },
+        ],
+      });
+
+      const result = await service.verificarTokenActivacion('valid-token');
+
+      expect(result).toEqual({ valido: true });
+      expect(Object.keys(result)).toEqual(['valido']);
+      expect(getDbSpy).not.toHaveBeenCalled();
+    });
+
+    it('devuelve { valido: true } si token_expira_en es null', async () => {
+      injectedDb.execute.mockResolvedValue({
+        rows: [
+          {
+            id: 'user-1',
+            tenant_id: TENANT_ID,
+            token_expira_en: null,
+          },
+        ],
+      });
+
+      const result = await service.verificarTokenActivacion('valid-token');
+
+      expect(result).toEqual({ valido: true });
     });
   });
 

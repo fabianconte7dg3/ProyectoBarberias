@@ -55,6 +55,7 @@ describe('fetchApi (aislamiento de limpieza 401)', () => {
     '/super-admin/login/verificar-totp',
     '/super-admin/activar-admin',
     '/usuarios/activar',
+    '/usuarios/activacion/verificar',
   ])('un 401 en %s no borra la sesión cacheada de negocio A ni super_jwt', async (endpoint) => {
     seedSessions();
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(

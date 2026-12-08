@@ -1,6 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { HttpStatus } from '@nestjs/common';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
 import { UsuariosController } from './usuarios.controller';
 import { UsuariosService } from './usuarios.service';
+import { VerifyActivationTokenDto } from './dto/verify-activation-token.dto';
+import { IS_PUBLIC_KEY } from '../common/decorators/public.decorator';
 
 describe('UsuariosController', () => {
   let controller: UsuariosController;
@@ -8,6 +13,7 @@ describe('UsuariosController', () => {
     inviteStaff: jest.Mock;
     toggleKillSwitch: jest.Mock;
     activateStaff: jest.Mock;
+    verificarTokenActivacion: jest.Mock;
     updateComision: jest.Mock;
     findAll: jest.Mock;
     findOne: jest.Mock;
@@ -18,6 +24,7 @@ describe('UsuariosController', () => {
       inviteStaff: jest.fn(),
       toggleKillSwitch: jest.fn(),
       activateStaff: jest.fn(),
+      verificarTokenActivacion: jest.fn(),
       updateComision: jest.fn(),
       findAll: jest.fn(),
       findOne: jest.fn(),
@@ -67,5 +74,40 @@ describe('UsuariosController', () => {
       '127.0.0.1',
       'jest-agent',
     );
+  });
+
+  it('verificarTokenActivacion es público con HTTP 200 y delega el token al servicio', async () => {
+    usuariosService.verificarTokenActivacion.mockResolvedValue({
+      valido: true,
+    });
+    const handler = Object.getOwnPropertyDescriptor(
+      UsuariosController.prototype,
+      'verificarTokenActivacion',
+    )?.value;
+
+    expect(Reflect.getMetadata(IS_PUBLIC_KEY, handler)).toBe(true);
+    expect(Reflect.getMetadata('__httpCode__', handler)).toBe(HttpStatus.OK);
+
+    const res = await controller.verificarTokenActivacion({ token: 'abc123' });
+
+    expect(usuariosService.verificarTokenActivacion).toHaveBeenCalledWith(
+      'abc123',
+    );
+    expect(res).toEqual({ valido: true });
+  });
+
+  it('VerifyActivationTokenDto valida string no vacío y máximo 255 caracteres', async () => {
+    const vacio = plainToInstance(VerifyActivationTokenDto, { token: '' });
+    expect(await validate(vacio)).not.toHaveLength(0);
+
+    const largo = plainToInstance(VerifyActivationTokenDto, {
+      token: 'a'.repeat(256),
+    });
+    expect(await validate(largo)).not.toHaveLength(0);
+
+    const valido = plainToInstance(VerifyActivationTokenDto, {
+      token: 'a'.repeat(255),
+    });
+    expect(await validate(valido)).toHaveLength(0);
   });
 });

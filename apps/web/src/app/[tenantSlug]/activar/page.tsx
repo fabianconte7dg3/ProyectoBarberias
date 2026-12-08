@@ -4,7 +4,13 @@ import React, { useState, Suspense } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { CheckCircle2, ArrowRight, KeyRound } from 'lucide-react';
+import { fetchPublic } from '@/lib/api';
 import { useTenant } from '@/lib/tenant-context';
+import { useVerificarTokenActivacion } from '@/hooks/useVerificarTokenActivacion';
+import {
+  EnlaceActivacionInvalido,
+  EstadoVerificandoEnlace,
+} from '@/components/shared/ActivacionTokenEstados';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
@@ -18,6 +24,7 @@ function ActivarContent() {
   const tenantSlug = params.tenantSlug as string;
   const { nombreComercial } = useTenant();
   const token = searchParams.get('token') || '';
+  const estadoToken = useVerificarTokenActivacion(token);
 
   const [pinAcceso, setPinAcceso] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
@@ -44,19 +51,10 @@ function ActivarContent() {
     setError('');
 
     try {
-      // Usamos fetch directo SIN token de sesión para que este endpoint público
-      // no sea afectado por ninguna sesión de admin activa en el mismo navegador
-      const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000';
-      const res = await fetch(`${API_URL}/usuarios/activar`, {
+      await fetchPublic('/usuarios/activar', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token, pin: pinAcceso }),
       });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.message || 'El enlace de activación ha expirado o es inválido.');
-      }
 
       setActivated(true);
     } catch (err) {
@@ -112,15 +110,21 @@ function ActivarContent() {
             <h1 className="text-xl font-semibold tracking-tight text-foreground">
               Activación de Cuenta de Staff
             </h1>
-            <p className="text-sm text-muted-foreground">
-              Crea tu PIN de acceso de 4 dígitos para ingresar a la agenda operativa
-            </p>
+            {estadoToken === 'valido' && (
+              <p className="text-sm text-muted-foreground">
+                Crea tu PIN de acceso de 4 dígitos para ingresar a la agenda operativa
+              </p>
+            )}
           </div>
 
-          {!token ? (
-            <Alert variant="destructive">
-              Enlace de invitación no válido o sin token de seguridad.
-            </Alert>
+          {estadoToken === 'verificando' ? (
+            <EstadoVerificandoEnlace />
+          ) : estadoToken === 'invalido' ? (
+            <EnlaceActivacionInvalido
+              descripcion="Pide un nuevo enlace de invitación al administrador para poder activar tu cuenta."
+              loginHref={`/${tenantSlug}/admin/login`}
+              loginLabel="Ir a Iniciar Sesión"
+            />
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <Field label="Crea tu PIN de 4 Dígitos" required>

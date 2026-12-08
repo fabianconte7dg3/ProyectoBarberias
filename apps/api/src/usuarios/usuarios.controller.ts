@@ -8,10 +8,14 @@ import {
   Param,
   Ip,
   Headers,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { UsuariosService } from './usuarios.service';
 import { InviteStaffDto } from './dto/invite-staff.dto';
 import { ActivateStaffDto } from './dto/activate-staff.dto';
+import { VerifyActivationTokenDto } from './dto/verify-activation-token.dto';
 import { UpdateComisionDto } from './dto/update-comision.dto';
 import { UpdateIdentidadDto } from './dto/update-identidad.dto';
 import { ResetPinDto } from './dto/reset-pin.dto';
@@ -73,6 +77,14 @@ export class UsuariosController {
   @Post('activar')
   activateStaff(@Body() dto: ActivateStaffDto) {
     return this.usuariosService.activateStaff(dto);
+  }
+
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @Post('activacion/verificar')
+  verificarTokenActivacion(@Body() dto: VerifyActivationTokenDto) {
+    return this.usuariosService.verificarTokenActivacion(dto.token);
   }
 
   @Roles('admin')

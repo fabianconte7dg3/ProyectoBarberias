@@ -1,10 +1,15 @@
 'use client';
 
-import React, { useState, use } from 'react';
+import React, { useState, Suspense } from 'react';
 import { mensajeDeError } from '@/lib/errores';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useTenant } from '@/lib/tenant-context';
+import { useVerificarTokenActivacion } from '@/hooks/useVerificarTokenActivacion';
+import {
+  EnlaceActivacionInvalido,
+  EstadoVerificandoEnlace,
+} from '@/components/shared/ActivacionTokenEstados';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
@@ -12,12 +17,14 @@ import { Input } from '@/components/ui/input';
 import { Alert } from '@/components/ui/alert';
 import { ShieldCheck, Lock, CheckCircle2, ArrowRight } from 'lucide-react';
 
-export default function ActivarAdminPage({ params }: { params: Promise<{ tenantSlug: string }> }) {
-  const { tenantSlug } = use(params);
+function ActivarAdminContent() {
+  const params = useParams();
+  const tenantSlug = params.tenantSlug as string;
   const router = useRouter();
   const searchParams = useSearchParams();
   const { nombreComercial } = useTenant();
   const token = searchParams.get('token') || '';
+  const estadoToken = useVerificarTokenActivacion(token);
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -69,12 +76,12 @@ export default function ActivarAdminPage({ params }: { params: Promise<{ tenantS
             <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
               Activa tu Cuenta de Administrador
             </h1>
-            <p className="text-sm text-muted-foreground">
-              Establece tu contraseña privada para acceder al panel de {nombreComercial}.
-            </p>
+            {!exito && estadoToken === 'valido' && (
+              <p className="text-sm text-muted-foreground">
+                Establece tu contraseña privada para acceder al panel de {nombreComercial}.
+              </p>
+            )}
           </div>
-
-          {error && <Alert variant="destructive">{error}</Alert>}
 
           {exito ? (
             <div className="text-center space-y-5 py-2">
@@ -100,44 +107,70 @@ export default function ActivarAdminPage({ params }: { params: Promise<{ tenantS
                 <ArrowRight size={16} aria-hidden="true" />
               </Button>
             </div>
+          ) : estadoToken === 'verificando' ? (
+            <EstadoVerificandoEnlace />
+          ) : estadoToken === 'invalido' ? (
+            <EnlaceActivacionInvalido
+              descripcion="Pide un nuevo enlace de activación para poder configurar tu cuenta."
+              loginHref={`/${tenantSlug}/admin/login`}
+              loginLabel="Ir al Login de Administración"
+            />
           ) : (
-            <form onSubmit={handleActivar} className="space-y-4">
-              <Field label="Nueva Contraseña Privada" hint="Mínimo 8 caracteres" required>
-                <Input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  leadingIcon={<Lock />}
-                  placeholder="Mínimo 8 caracteres"
-                />
-              </Field>
+            <>
+              {error && <Alert variant="destructive">{error}</Alert>}
 
-              <Field label="Confirmar Contraseña" required>
-                <Input
-                  type="password"
-                  required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  leadingIcon={<Lock />}
-                  placeholder="Repite tu contraseña"
-                />
-              </Field>
+              <form onSubmit={handleActivar} className="space-y-4">
+                <Field label="Nueva Contraseña Privada" hint="Mínimo 8 caracteres" required>
+                  <Input
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    leadingIcon={<Lock />}
+                    placeholder="Mínimo 8 caracteres"
+                  />
+                </Field>
 
-              <Button
-                type="submit"
-                size="lg"
-                loading={loading}
-                disabled={!password || password !== confirmPassword}
-                className="w-full"
-              >
-                <span>{loading ? 'Guardando y Activando...' : 'Establecer Contraseña y Activar'}</span>
-                <ShieldCheck size={16} aria-hidden="true" />
-              </Button>
-            </form>
+                <Field label="Confirmar Contraseña" required>
+                  <Input
+                    type="password"
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    leadingIcon={<Lock />}
+                    placeholder="Repite tu contraseña"
+                  />
+                </Field>
+
+                <Button
+                  type="submit"
+                  size="lg"
+                  loading={loading}
+                  disabled={!password || password !== confirmPassword}
+                  className="w-full"
+                >
+                  <span>{loading ? 'Guardando y Activando...' : 'Establecer Contraseña y Activar'}</span>
+                  <ShieldCheck size={16} aria-hidden="true" />
+                </Button>
+              </form>
+            </>
           )}
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+export default function ActivarAdminPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-background text-sm font-medium text-muted-foreground">
+          Cargando enlace...
+        </div>
+      }
+    >
+      <ActivarAdminContent />
+    </Suspense>
   );
 }

@@ -82,6 +82,7 @@ const NO_CLEAR_ON_401_PREFIXES = [
   '/super-admin/setup',
   '/super-admin/activar-admin',
   '/usuarios/activar',
+  '/usuarios/activacion/verificar',
 ];
 
 function shouldSkipClearOn401(normalizedEndpoint: string): boolean {

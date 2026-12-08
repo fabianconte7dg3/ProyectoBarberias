@@ -372,6 +372,30 @@ export class UsuariosService {
     };
   }
 
+  async verificarTokenActivacion(token: string): Promise<{ valido: boolean }> {
+    type ActivationTokenRow = {
+      id: string;
+      token_expira_en: Date | string | null;
+    };
+    const result = await this.db.execute<ActivationTokenRow>(
+      sql`SELECT * FROM auth_get_user_by_activation_token(${token})`,
+    );
+    const usuario = result.rows[0];
+
+    if (!usuario) {
+      return { valido: false };
+    }
+
+    if (
+      usuario.token_expira_en &&
+      new Date(usuario.token_expira_en) < new Date()
+    ) {
+      return { valido: false };
+    }
+
+    return { valido: true };
+  }
+
   async activateStaff(dto: ActivateStaffDto) {
     // Buscar globalmente por token (no requiere tenantId en el request, por eso puede ser Public)
     type UsuarioTokenRow = {
