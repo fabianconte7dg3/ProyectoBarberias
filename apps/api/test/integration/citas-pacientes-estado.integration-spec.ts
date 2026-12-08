@@ -152,7 +152,10 @@ describe('CitasService - Captura pública de pacientes y bloqueo de estado compl
           .where(eq(schema.pacientes.clienteId, vetCliente.id));
         const citasAgenda = await citasService.obtenerCitasAgenda({
           user: { userId: vetEmpleado.id, rol: 'empleado' },
-          fechaStr: inicio1.toISOString().slice(0, 10),
+          // La agenda filtra por dia de Panama, no por dia UTC.
+          fechaStr: new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'America/Panama',
+          }).format(inicio1),
         });
         return [pacs, citasAgenda] as const;
       },

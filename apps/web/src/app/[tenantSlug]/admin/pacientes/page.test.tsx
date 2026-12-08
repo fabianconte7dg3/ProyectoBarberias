@@ -209,7 +209,7 @@ describe('AdminPacientesPage', () => {
     );
 
     const proximasTab = await screen.findByRole('tab', { name: /Próximas dosis/i });
-    expect(proximasTab.textContent).toContain('1');
+    await waitFor(() => expect(proximasTab.textContent).toContain('1'));
 
     fireEvent.click(proximasTab);
 
