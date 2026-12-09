@@ -5,7 +5,11 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ROLES_KEY, Rol } from '../decorators/roles.decorator';
+import {
+  ROLES_KEY,
+  SIN_IMPERSONACION_KEY,
+  Rol,
+} from '../decorators/roles.decorator';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import type { OptionalAuthRequest } from '../types/authenticated-request.type';
 
@@ -44,6 +48,18 @@ export class RolesGuard implements CanActivate {
     if (!hasRole) {
       throw new ForbiddenException(
         'No tienes permisos suficientes para esta acción.',
+      );
+    }
+
+    if (
+      user.imp &&
+      this.reflector.getAllAndOverride<boolean>(SIN_IMPERSONACION_KEY, [
+        context.getHandler(),
+        context.getClass(),
+      ])
+    ) {
+      throw new ForbiddenException(
+        'En modo soporte no se pueden crear ni cambiar accesos del negocio.',
       );
     }
 

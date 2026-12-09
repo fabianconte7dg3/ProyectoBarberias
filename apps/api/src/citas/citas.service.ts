@@ -1673,6 +1673,11 @@ export class CitasService {
         pacienteId: citas.pacienteId,
         pacienteNombre: pacientes.nombre,
         grupoReservaId: citas.grupoReservaId,
+        // Solo si existe (para no volver a pedirla al cobrar), nunca su contenido.
+        tieneConsulta:
+          user.rol === 'recepcion'
+            ? sql<boolean>`false`
+            : sql<boolean>`EXISTS (SELECT 1 FROM notas_clinicas nc WHERE nc.cita_id = ${citas.id})`,
       })
       .from(citas)
       .leftJoin(usuarios, eq(citas.empleadoId, usuarios.id))

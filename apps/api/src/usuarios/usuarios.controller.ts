@@ -21,7 +21,8 @@ import { UpdateComisionDto } from './dto/update-comision.dto';
 import { UpdateDisponibilidadDto } from './dto/update-disponibilidad.dto';
 import { UpdateIdentidadDto } from './dto/update-identidad.dto';
 import { ResetPinDto } from './dto/reset-pin.dto';
-import { Roles } from '../common/decorators/roles.decorator';
+import { UpdateRegistroProfesionalDto } from './dto/update-registro-profesional.dto';
+import { Roles, SinImpersonacion } from '../common/decorators/roles.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import type { AuthenticatedRequest } from '../common/types/authenticated-request.type';
 
@@ -30,6 +31,7 @@ export class UsuariosController {
   constructor(private readonly usuariosService: UsuariosService) {}
 
   @Roles('admin') // Solo administradores pueden invitar
+  @SinImpersonacion()
   @Post('invite')
   inviteStaff(@Body() dto: InviteStaffDto, @Req() req: AuthenticatedRequest) {
     return this.usuariosService.inviteStaff(dto, req.user.tenantId);
@@ -90,6 +92,7 @@ export class UsuariosController {
   }
 
   @Roles('admin')
+  @SinImpersonacion()
   @Post(':id/reset-pin')
   resetPin(
     @Param('id') id: string,
@@ -141,6 +144,18 @@ export class UsuariosController {
       req.user.userId,
       ip,
       userAgent,
+    );
+  }
+
+  @Roles('admin')
+  @Patch(':id/registro-profesional')
+  updateRegistroProfesional(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateRegistroProfesionalDto,
+  ) {
+    return this.usuariosService.updateRegistroProfesional(
+      id,
+      dto.registroProfesional,
     );
   }
 

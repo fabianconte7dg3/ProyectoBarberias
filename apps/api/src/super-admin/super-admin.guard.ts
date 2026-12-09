@@ -3,9 +3,14 @@ import {
   CanActivate,
   ExecutionContext,
   UnauthorizedException,
+  Inject,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { and, eq } from 'drizzle-orm';
+import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
+import * as schema from '../database/schema';
 import type {
   SuperAdminAuthenticatedRequest,
   SuperAdminJwtPayload,
@@ -16,6 +21,7 @@ export class SuperAdminGuard implements CanActivate {
   constructor(
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    @Inject(DRIZZLE_POOL_DB) private readonly db: NodePgDatabase<typeof schema>,
   ) {}
 
   canActivate(context: ExecutionContext): Promise<boolean> {
@@ -60,12 +66,31 @@ export class SuperAdminGuard implements CanActivate {
         }
 
         request.user = payload;
-        return true;
       } catch {
         throw new UnauthorizedException(
           'Token de SuperAdmin inválido o expirado.',
         );
       }
+
+      return this.verificarCuentaActiva(request.user.sub);
     });
+  }
+
+  private async verificarCuentaActiva(id: string): Promise<boolean> {
+    const [cuenta] = await this.db
+      .select({ id: schema.plataformaAdmins.id })
+      .from(schema.plataformaAdmins)
+      .where(
+        and(
+          eq(schema.plataformaAdmins.id, id),
+          eq(schema.plataformaAdmins.activo, true),
+        ),
+      )
+      .limit(1);
+
+    if (!cuenta) {
+      throw new UnauthorizedException('SuperAdmin inactivo o no encontrado.');
+    }
+    return true;
   }
 }

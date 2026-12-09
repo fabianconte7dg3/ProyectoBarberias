@@ -10,6 +10,7 @@ import { AppModule } from './../src/app.module';
 import { DRIZZLE_POOL_DB } from './../src/database/tenant/database.constants';
 import { runInTenantScope } from './../src/database/tenant/tenant.utils';
 import * as schema from './../src/database/schema';
+import { usuarioConRol } from './helpers/usuario-con-rol';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
@@ -190,21 +191,15 @@ describe('AppController (e2e)', () => {
     });
     if (!usuario) return;
 
-    const tokenAdmin = jwtService.sign({
-      sub: usuario.id,
-      tenantId: tenant.id,
-      rol: 'admin',
-    });
-    const tokenRecepcion = jwtService.sign({
-      sub: usuario.id,
-      tenantId: tenant.id,
-      rol: 'recepcion',
-    });
-    const tokenEmpleado = jwtService.sign({
-      sub: usuario.id,
-      tenantId: tenant.id,
-      rol: 'empleado',
-    });
+    const [tokenAdmin, tokenRecepcion, tokenEmpleado] = await Promise.all(
+      (['admin', 'recepcion', 'empleado'] as const).map(async (rol) =>
+        jwtService.sign({
+          sub: await usuarioConRol(db, tenant.id, rol),
+          tenantId: tenant.id,
+          rol,
+        }),
+      ),
+    );
 
     // 1. Empleado puede llamar POST /clientes (QuickWalkIn), pero DTO rechaza teléfono inválido (400)
     await request(app.getHttpServer())

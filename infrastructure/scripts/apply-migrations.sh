@@ -163,13 +163,15 @@ apply_migration 0029_horario_local.sql
 apply_migration 0030_recibe_reservas.sql
 apply_migration 0031_eliminar_bloqueo_audit.sql
 apply_migration 0032_numero_expediente.sql
+apply_migration 0033_historia_clinica_recetas.sql
+apply_migration 0034_recuperacion_acceso_admin_audit.sql
 
 # Red de seguridad: si alguien agrega un archivo nuevo a migrations/ y se olvida de sumarlo acá
 # arriba, fallar ruidosamente en vez de dejar la DB con un subset silencioso del esquema.
-# 36 archivos .sql reales hoy (35 aplicados arriba + 1 omitido, 0006_kill_switch.sql).
+# 38 archivos .sql reales hoy (37 aplicados arriba + 1 omitido, 0006_kill_switch.sql).
 ACTUAL_COUNT=$(find "$MIGRATIONS_DIR" -maxdepth 1 -name '*.sql' | wc -l)
-if [[ "$ACTUAL_COUNT" -ne 36 ]]; then
-  echo "ERROR: se esperaban 36 archivos .sql en $MIGRATIONS_DIR, se encontraron $ACTUAL_COUNT." >&2
+if [[ "$ACTUAL_COUNT" -ne 38 ]]; then
+  echo "ERROR: se esperaban 38 archivos .sql en $MIGRATIONS_DIR, se encontraron $ACTUAL_COUNT." >&2
   echo "       Si agregaste una migración nueva, sumala a este script en el orden correcto." >&2
   exit 1
 fi
@@ -180,6 +182,9 @@ echo "    contra volumetrix en algún momento; las tablas con grants restringido
 echo "    bien en las migraciones de arriba, así que NO se tocan acá para no aflojar esa restricción)."
 docker exec -i "$CONTAINER" psql -U postgres -d "$DB" -v ON_ERROR_STOP=1 <<'SQL'
 GRANT USAGE ON SCHEMA public TO app_user;
+
+-- Las tablas clínicas (notas_clinicas, recetas, registros_salud) NO van aquí: sus permisos
+-- restringidos los fijan sus migraciones.
 
 -- Tablas normales (sin restricción de diseño documentada): CRUD completo, igual a lo que ya
 -- funciona hoy contra volumetrix en desarrollo.

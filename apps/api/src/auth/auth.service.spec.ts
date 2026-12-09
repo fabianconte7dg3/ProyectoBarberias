@@ -1,10 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { AuthService } from './auth.service';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import { TenantContext } from '../database/tenant/tenant-context';
+import { huellaCredencial, sesionRevocada } from './sesion';
 
 jest.mock('bcrypt', () => ({
   compare: jest.fn(),
@@ -16,7 +18,8 @@ describe('AuthService', () => {
   let service: AuthService;
   let db: { execute: jest.Mock; transaction: jest.Mock };
   let tx: { execute: jest.Mock; query: { usuarios: { findMany: jest.Mock } } };
-  let jwtService: { sign: jest.Mock };
+  let jwtService: { sign: jest.Mock; verify: jest.Mock };
+  const config = new ConfigService();
 
   beforeEach(async () => {
     tx = {
@@ -27,13 +30,17 @@ describe('AuthService', () => {
       execute: jest.fn(),
       transaction: jest.fn().mockImplementation((cb) => cb(tx)),
     };
-    jwtService = { sign: jest.fn().mockReturnValue('signed-jwt') };
+    jwtService = {
+      sign: jest.fn().mockReturnValue('signed-jwt'),
+      verify: jest.fn(),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
         { provide: DRIZZLE_POOL_DB, useValue: db },
         { provide: JwtService, useValue: jwtService },
+        { provide: ConfigService, useValue: config },
       ],
     }).compile();
 
@@ -142,11 +149,17 @@ describe('AuthService', () => {
         nombreCompleto: 'Dueño',
         rol: 'admin',
       });
-      expect(jwtService.sign).toHaveBeenCalledWith({
-        sub: 'admin-1',
-        tenantId: '11111111-1111-4111-8111-111111111111',
-        rol: 'admin',
-      });
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        {
+          sub: 'admin-1',
+          tenantId: '11111111-1111-4111-8111-111111111111',
+          rol: 'admin',
+          ini: expect.any(Number),
+          sid: expect.any(String),
+          cv: huellaCredencial(config, 'hashed-password'),
+        },
+        { expiresIn: 7200 },
+      );
     });
 
     it('acepta slug coincidente y devuelve el tenantSlug confirmado por el servidor', async () => {
@@ -281,6 +294,16 @@ describe('AuthService', () => {
         nombreCompleto: 'Empleado QA',
         rol: 'empleado',
       });
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sub: 'staff-1',
+          rol: 'empleado',
+          ini: expect.any(Number),
+          sid: expect.any(String),
+          cv: huellaCredencial(config, 'hashed-pin'),
+        }),
+        { expiresIn: 7200 },
+      );
     });
 
     it('rechaza si la cuenta de staff está suspendida', async () => {
@@ -289,6 +312,27 @@ describe('AuthService', () => {
       await expect(service.loginStaff(dto as any)).rejects.toThrow(
         ForbiddenException,
       );
+    });
+
+    it('rechaza un negocio bloqueado por la plataforma solo tras validar el PIN', async () => {
+      (bcrypt.compare as jest.Mock).mockResolvedValueOnce(false);
+      mockTenantAndStaff();
+      tx.execute.mockResolvedValue({
+        rows: [{ bloqueado_por_plataforma: true }],
+      });
+      await expect(service.loginStaff(dto)).rejects.toThrow(
+        new UnauthorizedException('Usuario o PIN inválido.'),
+      );
+
+      (bcrypt.compare as jest.Mock).mockResolvedValueOnce(true);
+      mockTenantAndStaff();
+      tx.execute.mockResolvedValue({
+        rows: [{ bloqueado_por_plataforma: true }],
+      });
+      await expect(service.loginStaff(dto)).rejects.toThrow(
+        /bloqueada preventivamente por la plataforma/,
+      );
+      expect(jwtService.sign).not.toHaveBeenCalled();
     });
 
     it('solicita columnas explícitas en loginStaff sin password ni tokens', async () => {
@@ -475,6 +519,111 @@ describe('AuthService', () => {
           service.getMe({ userId: 'u1', tenantId, rol: 'admin' }),
         ),
       ).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
+  describe('renovarSesion', () => {
+    const tenantId = '11111111-1111-4111-8111-111111111111';
+    const ahora = new Date('2026-12-08T12:00:00Z');
+    const ahoraSeg = ahora.getTime() / 1000;
+
+    beforeEach(() => jest.useFakeTimers().setSystemTime(ahora));
+    afterEach(() => jest.useRealTimers());
+
+    function renovar(
+      { ini = ahoraSeg - 3600, imp = false, sinSesion = false } = {},
+      negocio: Record<string, unknown> = {},
+    ) {
+      const rlsTx = {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              limit: () =>
+                Promise.resolve([
+                  {
+                    estado: 'activo',
+                    bloqueadoPorPlataforma: false,
+                    ...negocio,
+                  },
+                ]),
+            }),
+          }),
+        }),
+      } as any;
+      return TenantContext.run({ tenantId, db: rlsTx }, () =>
+        service.renovarSesion({
+          userId: 'u1',
+          tenantId,
+          rol: 'empleado',
+          ...(sinSesion ? {} : { sesion: { ini, sid: 's1', cv: 'c1' } }),
+          ...(imp ? { imp: true } : {}),
+        }),
+      );
+    }
+
+    it('reemite con los mismos ini/sid/cv por 2 h y cookie hasta el tope', async () => {
+      const result = await renovar();
+
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        {
+          sub: 'u1',
+          tenantId,
+          rol: 'empleado',
+          ini: ahoraSeg - 3600,
+          sid: 's1',
+          cv: 'c1',
+        },
+        { expiresIn: 7200 },
+      );
+      expect(result).toEqual({
+        accessToken: 'signed-jwt',
+        maxAgeMs: 11 * 3600 * 1000,
+      });
+    });
+
+    it('recorta la vigencia al tope de 12 h desde el login', async () => {
+      const result = await renovar({ ini: ahoraSeg - 12 * 3600 + 600 });
+
+      expect(jwtService.sign).toHaveBeenCalledWith(expect.anything(), {
+        expiresIn: 600,
+      });
+      expect(result.maxAgeMs).toBe(600 * 1000);
+    });
+
+    it('rechaza cumplidas las 12 h', async () => {
+      await expect(renovar({ ini: ahoraSeg - 12 * 3600 })).rejects.toThrow(
+        UnauthorizedException,
+      );
+      expect(jwtService.sign).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['impersonación', { imp: true }, {}],
+      ['token sin datos de sesión', { sinSesion: true }, {}],
+      ['negocio bloqueado', {}, { bloqueadoPorPlataforma: true }],
+      ['negocio no activo', {}, { estado: 'suspendido_pago' }],
+    ])('no renueva: %s', async (_caso, sesion, negocio) => {
+      await expect(renovar(sesion, negocio)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(jwtService.sign).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('cerrarSesion', () => {
+    it('revoca el sid de un token válido', () => {
+      jwtService.verify.mockReturnValueOnce({ sid: 'sid-cerrado' });
+      service.cerrarSesion('token');
+      expect(sesionRevocada('sid-cerrado')).toBe(true);
+    });
+
+    it('ignora cookie ausente o token inválido', () => {
+      jwtService.verify.mockImplementationOnce(() => {
+        throw new Error('jwt expired');
+      });
+      expect(() => service.cerrarSesion('vencido')).not.toThrow();
+      expect(() => service.cerrarSesion(undefined)).not.toThrow();
+      expect(jwtService.verify).toHaveBeenCalledTimes(1);
     });
   });
 });

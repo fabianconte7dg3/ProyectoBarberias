@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { runInTenantScope } from '../database/tenant/tenant.utils';
 import type { Request } from 'express';
 import { isRol } from '../common/decorators/roles.decorator';
+import { huellaCredencial, sesionRevocada } from './sesion';
 
 interface RawJwtPayload {
   sub?: unknown;
@@ -18,6 +19,9 @@ interface RawJwtPayload {
   imp?: unknown;
   impBy?: unknown;
   impByEmail?: unknown;
+  ini?: unknown;
+  sid?: unknown;
+  cv?: unknown;
 }
 
 @Injectable()
@@ -83,14 +87,34 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const tenantId = payload.tenantId;
 
     // Validar en BD que el usuario siga activo (Kill Switch y revocaciones)
-    const user = await runInTenantScope(this.db, tenantId, async (tx) => {
-      const [u] = await tx
-        .select({ id: schema.usuarios.id, activo: schema.usuarios.activo })
-        .from(schema.usuarios)
-        .where(eq(schema.usuarios.id, sub))
-        .limit(1);
-      return u;
-    });
+    const { user, negocio } = await runInTenantScope(
+      this.db,
+      tenantId,
+      async (tx) => {
+        const [u] = await tx
+          .select({
+            activo: schema.usuarios.activo,
+            rol: schema.usuarios.rol,
+            password: schema.usuarios.password,
+            pinAcceso: schema.usuarios.pinAcceso,
+          })
+          .from(schema.usuarios)
+          .where(eq(schema.usuarios.id, sub))
+          .limit(1);
+        // Solo las sesiones de login normal (con `cv`); la impersonación debe
+        // poder entrar a un negocio bloqueado o suspendido.
+        if (payload.cv === undefined) return { user: u, negocio: undefined };
+        const [n] = await tx
+          .select({
+            estado: schema.barberias.estado,
+            bloqueadoPorPlataforma: schema.barberias.bloqueadoPorPlataforma,
+          })
+          .from(schema.barberias)
+          .where(eq(schema.barberias.id, tenantId))
+          .limit(1);
+        return { user: u, negocio: n };
+      },
+    );
 
     if (!user || !user.activo) {
       throw new UnauthorizedException('Usuario inactivo o no encontrado.');
@@ -100,10 +124,40 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Rol inválido en token.');
     }
 
+    if (user.rol !== payload.rol) {
+      throw new UnauthorizedException('El rol de la sesión cambió.');
+    }
+
+    const { ini, sid, cv } = payload;
+    if (cv !== undefined) {
+      if (
+        !negocio ||
+        negocio.bloqueadoPorPlataforma ||
+        negocio.estado !== 'activo'
+      ) {
+        throw new UnauthorizedException('El negocio no está disponible.');
+      }
+      const credencial = user.rol === 'admin' ? user.password : user.pinAcceso;
+      if (
+        !credencial ||
+        cv !== huellaCredencial(this.configService, credencial)
+      ) {
+        throw new UnauthorizedException('La credencial de la sesión cambió.');
+      }
+    }
+    if (typeof sid === 'string' && sesionRevocada(sid)) {
+      throw new UnauthorizedException('La sesión fue cerrada.');
+    }
+
     return {
       userId: sub,
       tenantId,
       rol: payload.rol,
+      ...(typeof ini === 'number' &&
+      typeof sid === 'string' &&
+      typeof cv === 'string'
+        ? { sesion: { ini, sid, cv } }
+        : {}),
       // Impersonation (Fase 6.3): se propagan estos claims solo si el JWT los
       // trae (tokens de login normal no los tienen) para que GET /auth/me
       // exponga el aviso al frontend sin tocar el resto del contrato.

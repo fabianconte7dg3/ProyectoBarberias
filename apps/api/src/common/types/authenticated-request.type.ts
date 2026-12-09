@@ -1,6 +1,13 @@
 import type { Request } from 'express';
 import type { Rol } from '../decorators/roles.decorator';
 
+/** Datos de una sesión renovable (solo login normal del negocio). */
+export interface SesionJwt {
+  ini: number;
+  sid: string;
+  cv: string;
+}
+
 export interface AuthUser {
   userId: string;
   tenantId: string;
@@ -10,6 +17,7 @@ export interface AuthUser {
   imp?: boolean;
   impBy?: string;
   impByEmail?: string;
+  sesion?: SesionJwt;
 }
 
 export interface SuperAdminJwtPayload {
@@ -30,6 +38,7 @@ export interface RequestUser {
   imp?: boolean;
   impBy?: string;
   impByEmail?: string;
+  sesion?: SesionJwt;
 }
 
 export interface AuthenticatedRequest extends Request {

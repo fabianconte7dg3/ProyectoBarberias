@@ -115,7 +115,8 @@ export class KillSwitchGuard implements CanActivate {
       return true;
     }
 
-    if (barberia?.killSwitchActivo) {
+    // Renovar la sesión no opera sobre el negocio: la pausa no debe sacar al equipo.
+    if (barberia?.killSwitchActivo && route !== '/auth/renovar') {
       console.log(`[KillSwitchGuard] Bloqueando request`);
       throw new ServiceUnavailableException(
         'Las operaciones para esta sucursal se encuentran temporalmente suspendidas por emergencia o falta de pago.',

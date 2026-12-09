@@ -11,6 +11,9 @@ import {
   HttpCode,
   HttpStatus,
   UseGuards,
+  Ip,
+  Headers,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   SuperAdminService,
@@ -178,10 +181,31 @@ export class SuperAdminController {
   }
 
   @Public()
+  @UseGuards(SuperAdminGuard)
+  @HttpCode(HttpStatus.OK)
+  @Post('tenants/:id/recuperar-admin')
+  async recuperarAdmin(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: SuperAdminAuthenticatedRequest,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent: string,
+  ) {
+    return this.superAdminService.generarRecuperacionAdmin(
+      id,
+      { sub: req.user.sub, email: req.user.email ?? '' },
+      { ip, userAgent },
+    );
+  }
+
+  @Public()
   @HttpCode(HttpStatus.OK)
   @Post('activar-admin')
-  async activarAdmin(@Body() body: ActivateAdminDto) {
-    return this.superAdminService.activarAdminManual(body);
+  async activarAdmin(
+    @Body() body: ActivateAdminDto,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent: string,
+  ) {
+    return this.superAdminService.activarAdminManual(body, { ip, userAgent });
   }
 
   @Public()

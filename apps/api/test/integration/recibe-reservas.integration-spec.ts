@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import {
   BadRequestException,
   ConflictException,
@@ -33,7 +34,11 @@ describe('Interruptor recibeReservas (integración Postgres + RLS)', () => {
 
   const auditService = new AuditService(appDb);
   const usuariosService = new UsuariosService(appDb, auditService);
-  const authService = new AuthService(appDb, { sign: () => 'jwt' } as any);
+  const authService = new AuthService(
+    appDb,
+    { sign: () => 'jwt' } as any,
+    new ConfigService(),
+  );
   const horariosService = new HorariosService(appDb, eventEmitterStub as any);
   const citasService = new CitasService(
     appDb,

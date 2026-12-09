@@ -15,6 +15,7 @@ import { ClientesModule } from './clientes/clientes.module';
 import { PacientesModule } from './pacientes/pacientes.module';
 import { RegistrosSaludModule } from './registros-salud/registros-salud.module';
 import { NotasClinicasModule } from './notas-clinicas/notas-clinicas.module';
+import { RecetasModule } from './recetas/recetas.module';
 import { CombosModule } from './combos/combos.module';
 import { HorariosModule } from './horarios/horarios.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
@@ -73,6 +74,7 @@ import { InvalidInputExceptionFilter } from './common/filters/invalid-input.filt
     PacientesModule,
     RegistrosSaludModule,
     NotasClinicasModule,
+    RecetasModule,
     CombosModule,
     HorariosModule,
     CitasModule,

@@ -117,6 +117,8 @@ export const accionAuditEnum = pgEnum('accion_audit', [
   'suspender_trial_vencido',
   'cambio_disponibilidad',
   'eliminar_bloqueo',
+  'anular_receta',
+  'recuperacion_acceso_admin',
 ]);
 export const estadoWhatsappEnum = pgEnum('estado_whatsapp', [
   'conectado',
@@ -263,6 +265,8 @@ export const usuarios = pgTable('usuarios', {
   webauthnCredentialId: text('webauthn_credential_id'),
   activo: boolean('activo').notNull().default(true),
   recibeReservas: boolean('recibe_reservas').notNull().default(true),
+  // Número de idoneidad del profesional (opcional), sale en las recetas.
+  registroProfesional: varchar('registro_profesional', { length: 60 }),
   createdAt: timestamp('created_at', { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -550,15 +554,15 @@ export const notasClinicas = pgTable('notas_clinicas', {
   tenantId: uuid('tenant_id')
     .notNull()
     .references(() => barberias.id, { onDelete: 'cascade' }),
-  citaId: uuid('cita_id')
-    .notNull()
-    .references(() => citas.id, { onDelete: 'cascade' }),
+  // Nula en las consultas registradas sin cita (veterinaria).
+  citaId: uuid('cita_id').references(() => citas.id, { onDelete: 'cascade' }),
   pacienteId: uuid('paciente_id')
     .notNull()
     .references(() => pacientes.id, { onDelete: 'cascade' }),
   empleadoId: uuid('empleado_id')
     .notNull()
     .references(() => usuarios.id), // autor / profesional responsable
+  motivo: text('motivo'),
   diagnostico: text('diagnostico'),
   tratamiento: text('tratamiento'),
   proximaRevisionEn: date('proxima_revision_en'),
@@ -566,6 +570,51 @@ export const notasClinicas = pgTable('notas_clinicas', {
     .notNull()
     .defaultNow(),
 });
+
+// ============================================================================
+// TABLA 5.5a: recetas (veterinaria — se anulan, no se editan ni se borran)
+// ============================================================================
+
+export interface MedicamentoReceta {
+  nombre: string;
+  dosis: string;
+  frecuencia: string;
+  duracion: string;
+  indicaciones?: string;
+}
+
+export const recetas = pgTable(
+  'recetas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => barberias.id, { onDelete: 'cascade' }),
+    pacienteId: uuid('paciente_id')
+      .notNull()
+      .references(() => pacientes.id, { onDelete: 'cascade' }),
+    notaId: uuid('nota_id').references(() => notasClinicas.id, {
+      onDelete: 'set null',
+    }),
+    empleadoId: uuid('empleado_id')
+      .notNull()
+      .references(() => usuarios.id), // autor
+    fecha: date('fecha').notNull(),
+    medicamentos: jsonb('medicamentos').$type<MedicamentoReceta[]>().notNull(),
+    indicaciones: varchar('indicaciones', { length: 2000 }),
+    anuladaAt: timestamp('anulada_at', { withTimezone: true }),
+    anuladaPor: uuid('anulada_por').references(() => usuarios.id),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    idxRecetasTenantPaciente: index('idx_recetas_tenant_paciente').on(
+      table.tenantId,
+      table.pacienteId,
+    ),
+  }),
+);
 
 // ============================================================================
 // TABLA 5.5b: registros_salud (carnet de salud veterinario — vacunas, desparasitación, controles)

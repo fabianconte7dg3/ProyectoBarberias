@@ -7,7 +7,7 @@ import {
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import * as schema from '../database/schema';
-import { eq, and, sql } from 'drizzle-orm';
+import { eq, and, inArray, sql } from 'drizzle-orm';
 import * as crypto from 'crypto';
 import * as bcrypt from 'bcrypt';
 import { InviteStaffDto } from './dto/invite-staff.dto';
@@ -26,6 +26,7 @@ const USUARIO_PUBLIC_COLUMNS = {
   porcentajeComisionProducto: true,
   activo: true,
   recibeReservas: true,
+  registroProfesional: true,
   createdAt: true,
 } as const;
 
@@ -439,6 +440,28 @@ export class UsuariosService {
     };
   }
 
+  /** Número de idoneidad que sale en las recetas; vacío lo borra. */
+  async updateRegistroProfesional(usuarioId: string, registro: string) {
+    const [actualizado] = await TenantContext.getDb()
+      .update(schema.usuarios)
+      .set({ registroProfesional: registro.trim() || null })
+      .where(
+        and(
+          eq(schema.usuarios.id, usuarioId),
+          eq(schema.usuarios.tenantId, TenantContext.getTenantId()),
+        ),
+      )
+      .returning({
+        id: schema.usuarios.id,
+        registroProfesional: schema.usuarios.registroProfesional,
+      });
+
+    if (!actualizado) {
+      throw new NotFoundException('Usuario no encontrado.');
+    }
+    return actualizado;
+  }
+
   async verificarTokenActivacion(token: string): Promise<{ valido: boolean }> {
     type ActivationTokenRow = {
       id: string;
@@ -488,12 +511,12 @@ export class UsuariosService {
     // Como esta ruta es public, necesitamos asegurar el tenant_id si vamos a hacer un update usando el interceptor?
     // En este caso, haremos el update directamente, pero debemos asegurar que el RLS lo permita,
     // o hacer el update abriendo una transacción con el tenantId del usuario encontrado.
-    await this.db.transaction(async (tx) => {
+    const activados = await this.db.transaction(async (tx) => {
       await tx.execute(
         sql`SELECT set_config('app.current_tenant_id', ${usuario.tenantId}, true)`,
       );
 
-      await tx
+      return tx
         .update(schema.usuarios)
         .set({
           pinAcceso: hashedPin,
@@ -501,8 +524,19 @@ export class UsuariosService {
           tokenExpiraEn: null,
           activo: true, // Activar la cuenta
         })
-        .where(eq(schema.usuarios.id, usuario.id));
+        .where(
+          and(
+            eq(schema.usuarios.id, usuario.id),
+            eq(schema.usuarios.tokenActivacion, dto.token),
+            inArray(schema.usuarios.rol, ['empleado', 'recepcion']),
+          ),
+        )
+        .returning({ id: schema.usuarios.id });
     });
+
+    if (activados.length === 0) {
+      throw new NotFoundException('Token inválido o no encontrado.');
+    }
 
     return {
       message:

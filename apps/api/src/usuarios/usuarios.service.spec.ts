@@ -28,14 +28,6 @@ function selectChainable(result: any) {
   };
 }
 
-function updateChainable() {
-  return jest.fn().mockReturnValue({
-    set: jest
-      .fn()
-      .mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
-  });
-}
-
 describe('UsuariosService', () => {
   let service: UsuariosService;
   let auditService: { logAction: jest.Mock };
@@ -327,9 +319,12 @@ describe('UsuariosService', () => {
           },
         ],
       });
+      const returning = jest.fn().mockResolvedValue([{ id: 'user-1' }]);
       const tx = {
         execute: jest.fn().mockResolvedValue(undefined),
-        update: updateChainable(),
+        update: jest.fn().mockReturnValue({
+          set: () => ({ where: () => ({ returning }) }),
+        }),
       };
       injectedDb.transaction.mockImplementation((cb: any) => cb(tx));
 
@@ -341,6 +336,12 @@ describe('UsuariosService', () => {
       expect(bcrypt.hash).toHaveBeenCalledWith('1234', 10);
       expect(tx.update).toHaveBeenCalled();
       expect(result.message).toMatch(/activada exitosamente/);
+
+      // Sin filas actualizadas (token ya usado o que no es del personal).
+      returning.mockResolvedValue([]);
+      await expect(
+        service.activateStaff({ token: 'valid', pin: '1234' }),
+      ).rejects.toThrow(NotFoundException);
     });
   });
 

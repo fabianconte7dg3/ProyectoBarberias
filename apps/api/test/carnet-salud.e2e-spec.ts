@@ -10,6 +10,7 @@ import { AppModule } from './../src/app.module';
 import { DRIZZLE_POOL_DB } from './../src/database/tenant/database.constants';
 import { runInTenantScope } from './../src/database/tenant/tenant.utils';
 import * as schema from './../src/database/schema';
+import { usuarioConRol } from './helpers/usuario-con-rol';
 
 describe('Carnet de Salud (e2e)', () => {
   let app: INestApplication<App>;
@@ -130,6 +131,11 @@ describe('Carnet de Salud (e2e)', () => {
     );
     const noVet = detalles.find((d) => d.industria !== 'veterinaria');
 
+    // El token debe llevar el rol real del usuario en la base de datos.
+    for (const d of [vet, otraVet, noVet]) {
+      if (d) d.adminId = await usuarioConRol(db, d.id, 'admin');
+    }
+
     // Negocio no veterinaria recibe 403 en /pacientes/buscar y /registros-salud/proximas
     if (noVet) {
       const tokenNoVet = jwtService.sign({
@@ -165,7 +171,7 @@ describe('Carnet de Salud (e2e)', () => {
 
       // Recepción no puede crear vacuna (403) ni anular registro (403)
       const tokenRecepcion = jwtService.sign({
-        sub: vet.adminId,
+        sub: await usuarioConRol(db, vet.id, 'recepcion'),
         tenantId: vet.id,
         rol: 'recepcion',
       });

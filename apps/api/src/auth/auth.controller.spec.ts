@@ -10,6 +10,8 @@ describe('AuthController', () => {
     getStaffForLogin: jest.Mock;
     registerBarberia: jest.Mock;
     getMe: jest.Mock;
+    renovarSesion: jest.Mock;
+    cerrarSesion: jest.Mock;
   };
 
   function mockResponse() {
@@ -23,6 +25,8 @@ describe('AuthController', () => {
       getStaffForLogin: jest.fn(),
       registerBarberia: jest.fn(),
       getMe: jest.fn(),
+      renovarSesion: jest.fn(),
+      cerrarSesion: jest.fn(),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -82,14 +86,34 @@ describe('AuthController', () => {
     });
   });
 
-  it('logout limpia la cookie jwt', () => {
+  it('logout revoca la sesión de la cookie y la limpia', () => {
     const res = mockResponse();
-    const result = controller.logout(res);
+    const result = controller.logout({ cookies: { jwt: 't' } } as any, res);
+    expect(authService.cerrarSesion).toHaveBeenCalledWith('t');
     expect(res.clearCookie).toHaveBeenCalledWith(
       'jwt',
       expect.objectContaining({ httpOnly: true }),
     );
     expect(result).toEqual({ message: 'Logout exitoso' });
+  });
+
+  it('renovar pone la cookie con el tiempo restante y no expone el token', async () => {
+    authService.renovarSesion.mockResolvedValue({
+      accessToken: 'token-nuevo',
+      maxAgeMs: 5000,
+    });
+    const res = mockResponse();
+    const req = { user: { userId: 'u1' } } as any;
+
+    const result = await controller.renovar(req, res);
+
+    expect(authService.renovarSesion).toHaveBeenCalledWith(req.user);
+    expect(res.cookie).toHaveBeenCalledWith(
+      'jwt',
+      'token-nuevo',
+      expect.objectContaining({ httpOnly: true, maxAge: 5000 }),
+    );
+    expect(result).toEqual({ message: 'Sesión renovada' });
   });
 
   it('loginStaff setea la cookie jwt y no expone el accessToken en el body', async () => {

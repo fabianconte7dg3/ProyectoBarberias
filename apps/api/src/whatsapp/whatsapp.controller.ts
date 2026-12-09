@@ -87,7 +87,8 @@ export class WhatsappController {
         const incomingText = messageContent.trim().toLowerCase();
         const telefono = remoteJid.split('@')[0];
 
-        this.logger.log(`Mensaje entrante de ${telefono}: "${incomingText}"`);
+        // El texto no se registra: puede traer datos privados o enlaces de acceso.
+        this.logger.log(`Mensaje entrante de ${telefono}`);
 
         // Actualizar ultimoMensajeRecibidoAt en background
         runInTenantScope(this.db, tenantId, async () => {

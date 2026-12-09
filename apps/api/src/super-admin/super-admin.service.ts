@@ -28,6 +28,14 @@ import { ActivateAdminDto } from './dto/activate-admin.dto';
 
 export { CreateTenantDto, ActivateAdminDto };
 
+/** Distingue el enlace de recuperación del de alta (para la auditoría y la web). */
+const PREFIJO_RECUPERACION = 'rec_';
+const HORAS_RECUPERACION = 24;
+
+function enlaceActivarAdmin(slug: string, token: string): string {
+  return `${process.env.WEB_URL || 'http://localhost:3000'}/${slug}/activar-admin?token=${token}`;
+}
+
 /**
  * Multi-industria (Fase 2.1): plantilla inicial de campos personalizados de
  * `pacientes` por industria — punto de partida editable, no una restricción.
@@ -543,14 +551,87 @@ FECHA: ${new Date().toISOString()}
       tenantId,
       slug: dto.slug,
       activationToken,
-      activationUrl: `${process.env.WEB_URL || 'http://localhost:3000'}/${dto.slug}/activar-admin?token=${activationToken}`,
+      activationUrl: enlaceActivarAdmin(dto.slug, activationToken),
     };
   }
 
   /**
-   * Activación Pública del Dueño con Token (72h)
+   * Enlace de un solo uso para que el dueño ponga una contraseña nueva. No toca
+   * la actual; generar otro reemplaza al anterior.
    */
-  async activarAdminManual(dto: ActivateAdminDto) {
+  async generarRecuperacionAdmin(
+    tenantId: string,
+    superAdmin: { sub: string; email: string },
+    meta: { ip: string; userAgent: string },
+  ) {
+    const token = PREFIJO_RECUPERACION + crypto.randomBytes(32).toString('hex');
+    const expiraEn = new Date(Date.now() + HORAS_RECUPERACION * 60 * 60 * 1000);
+
+    const admin = await runInTenantScope(this.db, tenantId, async (tx) => {
+      const [fila] = await tx
+        .select({
+          id: schema.usuarios.id,
+          nombreCompleto: schema.usuarios.nombreCompleto,
+          email: schema.usuarios.email,
+          slug: schema.barberias.slug,
+        })
+        .from(schema.usuarios)
+        .innerJoin(
+          schema.barberias,
+          eq(schema.barberias.id, schema.usuarios.tenantId),
+        )
+        .where(
+          and(
+            eq(schema.usuarios.tenantId, tenantId),
+            eq(schema.usuarios.rol, 'admin'),
+          ),
+        )
+        .orderBy(schema.usuarios.createdAt)
+        .limit(1);
+
+      if (!fila) {
+        throw new NotFoundException('Este negocio no tiene un administrador.');
+      }
+
+      await tx
+        .update(schema.usuarios)
+        .set({ tokenActivacion: token, tokenExpiraEn: expiraEn })
+        .where(eq(schema.usuarios.id, fila.id));
+
+      return fila;
+    });
+
+    await this.auditService.logAction({
+      tenantId,
+      usuarioId: admin.id,
+      tablaAfectada: 'usuarios',
+      registroId: admin.id,
+      accion: 'recuperacion_acceso_admin',
+      payloadDespues: {
+        evento: 'enlace_generado',
+        superAdminId: superAdmin.sub,
+        superAdminEmail: superAdmin.email,
+        expiraEn: expiraEn.toISOString(),
+      },
+      ipOrigen: meta.ip,
+      userAgent: meta.userAgent,
+    });
+
+    return {
+      activationUrl: enlaceActivarAdmin(admin.slug, token),
+      expiraEn,
+      adminNombre: admin.nombreCompleto,
+      adminEmail: admin.email,
+    };
+  }
+
+  /**
+   * Activación Pública del Dueño con Token (alta 72h, recuperación 24h)
+   */
+  async activarAdminManual(
+    dto: ActivateAdminDto,
+    meta?: { ip?: string; userAgent?: string },
+  ) {
     type ActivationUserRow = {
       id: string;
       tenant_id: string;
@@ -576,8 +657,9 @@ FECHA: ${new Date().toISOString()}
 
     const hashedPassword = await bcrypt.hash(dto.passwordNueva, 10);
 
-    await runInTenantScope(this.db, usuario.tenant_id, async (tx) => {
-      await tx
+    // El token se consume en el mismo UPDATE: solo vale una vez y solo para admin.
+    const activados = await runInTenantScope(this.db, usuario.tenant_id, (tx) =>
+      tx
         .update(schema.usuarios)
         .set({
           password: hashedPassword,
@@ -585,8 +667,34 @@ FECHA: ${new Date().toISOString()}
           tokenActivacion: null,
           tokenExpiraEn: null,
         })
-        .where(eq(schema.usuarios.id, usuario.id));
-    });
+        .where(
+          and(
+            eq(schema.usuarios.id, usuario.id),
+            eq(schema.usuarios.tokenActivacion, dto.token),
+            eq(schema.usuarios.rol, 'admin'),
+          ),
+        )
+        .returning({ id: schema.usuarios.id }),
+    );
+
+    if (activados.length === 0) {
+      throw new NotFoundException(
+        'Token de activación inválido o ya utilizado.',
+      );
+    }
+
+    if (dto.token.startsWith(PREFIJO_RECUPERACION)) {
+      await this.auditService.logAction({
+        tenantId: usuario.tenant_id,
+        usuarioId: usuario.id,
+        tablaAfectada: 'usuarios',
+        registroId: usuario.id,
+        accion: 'recuperacion_acceso_admin',
+        payloadDespues: { evento: 'enlace_usado' },
+        ipOrigen: meta?.ip,
+        userAgent: meta?.userAgent,
+      });
+    }
 
     return {
       message:
