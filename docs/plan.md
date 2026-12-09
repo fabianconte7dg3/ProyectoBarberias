@@ -1444,3 +1444,10 @@ Servidor propio que ya tiene un proxy inverso en los puertos 80 y 443, con un so
 
 - [x] Entrando como soporte desde Super admin no se pueden crear ni cambiar accesos del negocio
 - [x] Super admin puede generar un enlace de un solo uso (24 h) para que el dueño ponga una contraseña nueva; queda registrado
+
+## Fase 30 — Pulido del uso en móvil y receta
+
+- [x] La propina empieza vacía (no en «0») al cobrar
+- [x] Cita sin reserva: el teléfono muestra el prefijo +507 y el formulario sigue visible con el teclado abierto
+- [x] La receta lleva la dirección del negocio (campo opcional en Configuración)
+- [x] Una consulta registrada desde la ficha de la mascota puede quedar ligada a la cita de ese día, para que el cobro no vuelva a ofrecer la nota
