@@ -213,6 +213,64 @@ const tenantVet: TenantPublica = {
   ],
 };
 
+describe('QuickWalkInModal (ajustes móvil)', () => {
+  beforeEach(() => {
+    mockedFetchApi.mockReset();
+    mockedFetchApi.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  function renderModal() {
+    return render(
+      <TenantProvider tenant={tenantDemo}>
+        <QuickWalkInModal
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+          empleados={[{ id: 'emp-1', nombreCompleto: 'Carlos' }]}
+        />
+      </TenantProvider>,
+    );
+  }
+
+  it('muestra el prefijo +507 fijo dentro del campo de teléfono sin cambiar el valor escrito', async () => {
+    renderModal();
+    await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
+
+    const telInput = screen.getByPlaceholderText('61234567') as HTMLInputElement;
+    const campo = telInput.closest('[data-slot="field"]') as HTMLElement;
+    expect(campo.textContent).toContain('+507');
+    expect(telInput.value).toBe('');
+
+    fireEvent.change(telInput, { target: { value: '6123 4567' } });
+    expect(telInput.value).toBe('6123 4567');
+  });
+
+  it('desplaza al campo enfocado al centro del diálogo para que no quede tapado por el teclado', async () => {
+    const visto: HTMLElement[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      visto.push(this as HTMLElement);
+    };
+    try {
+      renderModal();
+      await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
+
+      const servicio = screen.getByLabelText(/^Servicio/) as HTMLSelectElement;
+      act(() => servicio.focus());
+
+      expect(visto).toContain(servicio);
+      const form = servicio.closest('form') as HTMLFormElement;
+      expect(form.className).toContain('overflow-y-auto');
+      expect(form.className).toContain('max-h-[calc(90dvh-7rem)]');
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+});
+
 describe('QuickWalkInModal (veterinaria)', () => {
   beforeEach(() => {
     mockedFetchApi.mockReset();

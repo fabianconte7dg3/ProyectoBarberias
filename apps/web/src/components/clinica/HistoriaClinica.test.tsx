@@ -34,6 +34,16 @@ const recetas = [
   },
 ];
 
+const citaHoy = (id: string, hora: string, extra: object = {}) => ({
+  id,
+  inicioEstimado: `2026-10-01T${hora}:00`,
+  estado: 'programada',
+  tieneConsulta: false,
+  servicioNombre: 'Consulta general',
+  ...extra,
+});
+let citasDeHoy: object[] = [];
+
 function renderHistoria() {
   render(
     <HistoriaClinica tenantSlug="vet" pacienteId="pac-1" pacienteNombre="Luna" activo />,
@@ -44,10 +54,12 @@ describe('HistoriaClinica', () => {
   beforeEach(() => {
     pushMock.mockReset();
     mockedFetchApi.mockReset();
+    citasDeHoy = [];
     useAdminStore.setState({ user: null, tenantSlug: null, impersonation: null });
     mockedFetchApi.mockImplementation(async (path: string, opts?: RequestInit) => {
       if (path === '/notas-clinicas/paciente/pac-1') return consultas;
       if (path === '/recetas/paciente/pac-1') return recetas;
+      if (path === '/citas?pacienteId=pac-1') return citasDeHoy;
       if (path === '/notas-clinicas' && opts?.method === 'POST') return {};
       if (path === '/recetas' && opts?.method === 'POST') return { id: 'rec-2' };
       if (path === '/recetas/rec-1/anular' && opts?.method === 'PATCH') return {};
@@ -88,6 +100,66 @@ describe('HistoriaClinica', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const [, opts] = mockedFetchApi.mock.calls.find(([path]) => path === '/notas-clinicas')!;
     expect(JSON.parse(String(opts?.body))).toMatchObject({ pacienteId: 'pac-1', motivo: 'Control' });
+  });
+
+  it('ofrece ligar la consulta a una cita de hoy sin consulta y la envía solo si se elige', async () => {
+    citasDeHoy = [
+      citaHoy('cita-1', '09:30'),
+      citaHoy('cita-2', '10:00', { estado: 'cancelada' }),
+      citaHoy('cita-3', '11:00', { tieneConsulta: true }),
+      citaHoy('cita-4', '15:45', { servicioNombre: null, comboNombre: 'Baño y corte' }),
+    ];
+    renderHistoria();
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar consulta' }));
+    const dialog = await screen.findByRole('dialog');
+
+    const selector = (await within(dialog).findByLabelText(
+      'Ligar a la cita de hoy',
+    )) as HTMLSelectElement;
+    expect(Array.from(selector.options).map((o) => o.textContent)).toEqual([
+      'No ligar',
+      '09:30, Consulta general',
+      '15:45, Baño y corte',
+    ]);
+    expect(selector.value).toBe('');
+
+    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'Control' } });
+    fireEvent.change(selector, { target: { value: 'cita-1' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar consulta' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const [, opts] = mockedFetchApi.mock.calls.find(([path]) => path === '/notas-clinicas')!;
+    expect(JSON.parse(String(opts?.body))).toMatchObject({ pacienteId: 'pac-1', citaId: 'cita-1' });
+  });
+
+  it('por defecto no liga la cita y, sin citas elegibles o si falla la búsqueda, oculta el selector', async () => {
+    citasDeHoy = [citaHoy('cita-1', '09:30')];
+    renderHistoria();
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar consulta' }));
+    let dialog = await screen.findByRole('dialog');
+    await within(dialog).findByLabelText('Ligar a la cita de hoy');
+    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'Control' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar consulta' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const [, opts] = mockedFetchApi.mock.calls.find(([path]) => path === '/notas-clinicas')!;
+    expect(JSON.parse(String(opts?.body))).not.toHaveProperty('citaId');
+
+    cleanup();
+    citasDeHoy = [];
+    renderHistoria();
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar consulta' }));
+    dialog = await screen.findByRole('dialog');
+    await waitFor(() =>
+      expect(mockedFetchApi).toHaveBeenCalledWith('/citas?pacienteId=pac-1'),
+    );
+    expect(within(dialog).queryByLabelText('Ligar a la cita de hoy')).toBeNull();
+
+    cleanup();
+    mockedFetchApi.mockRejectedValue(new Error('sin red'));
+    renderHistoria();
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar consulta' }));
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText('Ligar a la cita de hoy')).toBeNull();
   });
 
   it('crea una receta desde una consulta y abre la vista imprimible', async () => {

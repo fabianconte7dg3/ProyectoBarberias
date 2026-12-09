@@ -29,7 +29,12 @@ export interface Receta {
 }
 
 export interface RecetaDetalle extends Receta {
-  negocio: { nombre: string; telefono: string | null; ruc: string | null };
+  negocio: {
+    nombre: string;
+    telefono: string | null;
+    ruc: string | null;
+    direccion: string | null;
+  };
   mascota: { nombre: string; especie: string | null; numeroExpediente: number };
   dueno: { nombre: string | null; telefono: string };
   profesional: { nombre: string | null; registroProfesional: string | null };

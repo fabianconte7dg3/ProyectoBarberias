@@ -81,6 +81,7 @@ describe('AdminConfiguracionPage - Ausencias', () => {
           nombreComercial: 'Barbería Demo',
           ruc: null,
           telefonoNegocio: '61234567',
+          direccion: 'Calle 5, local 2',
           colorPrimario: '#0f766e',
           logoUrl: null,
         };
@@ -126,5 +127,31 @@ describe('AdminConfiguracionPage - Ausencias', () => {
       expect(screen.queryByText('Descanso anual')).toBeNull();
     });
     expect(screen.getByText(/Bloqueo eliminado correctamente/i)).toBeTruthy();
+  });
+
+  it('permite editar la dirección del negocio en la pestaña Identidad y la envía al guardar', async () => {
+    render(
+      <TenantProvider tenant={tenantDemo}>
+        <AdminConfiguracionPage />
+      </TenantProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Identidad/i }));
+    const input = (await screen.findByLabelText(/Dirección/i)) as HTMLInputElement;
+    expect(input.value).toBe('Calle 5, local 2');
+
+    fireEvent.change(input, { target: { value: '  Avenida Central 10  ' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Identidad del Negocio/i }));
+
+    await waitFor(() => {
+      const llamada = mockedFetchApi.mock.calls.find(
+        ([path, opts]) =>
+          path === '/usuarios/configuracion/identidad' && (opts as RequestInit)?.method === 'PATCH',
+      );
+      expect(llamada).toBeTruthy();
+      expect(JSON.parse((llamada![1] as RequestInit).body as string).direccion).toBe(
+        'Avenida Central 10',
+      );
+    });
   });
 });

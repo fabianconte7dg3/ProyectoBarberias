@@ -78,10 +78,42 @@ describe('CobrarCitaModal', () => {
     fireEvent.change(inputEfectivo, { target: { value: '-5' } });
     expect(inputEfectivo.value).toBe('');
 
-    const inputPropina = screen.getByDisplayValue('0') as HTMLInputElement;
+    const inputPropina = screen.getByPlaceholderText('0') as HTMLInputElement;
+    expect(inputPropina.value).toBe('');
     expect(inputPropina.getAttribute('min')).toBe('0');
     fireEvent.change(inputPropina, { target: { value: '-2' } });
-    expect(inputPropina.value).toBe('0');
+    expect(inputPropina.value).toBe('');
+  });
+
+  it('la propina empieza vacía (placeholder 0), no suma al total y se envía como 0', async () => {
+    mockedFetchApi.mockResolvedValueOnce({ id: 'tx-1' });
+    const onSuccess = vi.fn();
+
+    render(
+      <TenantProvider tenant={tenantDemo}>
+        <CobrarCitaModal cita={citaDemo} isOpen={true} onClose={() => {}} onSuccess={onSuccess} />
+      </TenantProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockedFetchApi).toHaveBeenCalledWith('/productos');
+    });
+
+    const inputPropina = screen.getByPlaceholderText('0') as HTMLInputElement;
+    expect(inputPropina.value).toBe('');
+    expect(screen.getByText('Propina')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Confirmar cobro ($10.00)' })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Efectivo recibido/i), { target: { value: '10.00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar cobro ($10.00)' }));
+
+    await waitFor(() => {
+      expect(mockedFetchApi).toHaveBeenCalledWith('/citas/cita-1/cobrar', expect.anything());
+    });
+    const postCall = mockedFetchApi.mock.calls.find((c) => c[0].includes('/cobrar'));
+    const body = JSON.parse((postCall?.[1] as RequestInit).body as string);
+    expect(body.propinaEmpleado).toBe(0);
+    expect(body.montoEfectivoIngresado).toBe(10);
   });
 
   it('renderiza dentro de Dialog con hoja inferior móvil, inputs blancos y botón de cobro en footer fijo', async () => {
@@ -271,7 +303,7 @@ describe('CobrarCitaModal', () => {
     expect(screen.queryByText(/Vuelto \/ Cambio/i)).toBeNull();
     expect(screen.getByText(/Restante por otro medio/i)).toBeTruthy();
 
-    const inputPropina = screen.getByDisplayValue('0') as HTMLInputElement;
+    const inputPropina = screen.getByPlaceholderText('0') as HTMLInputElement;
     fireEvent.change(inputPropina, { target: { value: '2.00' } }); // total + propina = 12.00
 
     const inputParteEfectivo = screen.getByLabelText(/Parte pagada en efectivo/i) as HTMLInputElement;

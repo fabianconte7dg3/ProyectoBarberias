@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { mensajeDeError } from '@/lib/errores';
-import { UserPlus, Phone, PawPrint, Users, Trash2 } from 'lucide-react';
+import { UserPlus, PawPrint, Users, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { fetchApi } from '@/lib/api';
 import { useTenant } from '@/lib/tenant-context';
@@ -523,7 +523,18 @@ export function QuickWalkInModal({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} noValidate className="flex flex-1 min-h-0 flex-col">
+        <form
+          onSubmit={handleSubmit}
+          onFocus={(e) => {
+            // Con el teclado del móvil abierto, el campo enfocado no debe quedar tapado.
+            const campo = e.target as HTMLElement;
+            if (campo.matches('input, select, textarea')) {
+              campo.scrollIntoView?.({ block: 'center' });
+            }
+          }}
+          noValidate
+          className="flex flex-1 min-h-0 max-h-[calc(90dvh-7rem)] flex-col overflow-y-auto sm:max-h-[calc(85vh-6rem)]"
+        >
           <DialogBody className="space-y-4">
             {error && <Alert variant="destructive">{error}</Alert>}
 
@@ -542,7 +553,13 @@ export function QuickWalkInModal({
                 <Input
                   type="tel"
                   required
-                  leadingIcon={<Phone />}
+                  leadingIcon={
+                    <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground tabular-nums">
+                      +507
+                      <span aria-hidden="true" className="h-4 w-px bg-border" />
+                    </span>
+                  }
+                  className="pl-[4.5rem]"
                   placeholder="61234567"
                   value={telefonoWhatsapp}
                   onChange={(e) => {

@@ -80,7 +80,7 @@ export function CobrarCitaModal({
   const esSoporte = useAdminStore((state) => Boolean(state.impersonation?.active));
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('efectivo');
   const [montoEfectivo, setMontoEfectivo] = useState<string>('');
-  const [propinaEmpleado, setPropinaEmpleado] = useState<string>('0');
+  const [propinaEmpleado, setPropinaEmpleado] = useState<string>('');
   const [rucCliente, setRucCliente] = useState('');
   const [nombreFiscalCliente, setNombreFiscalCliente] = useState('');
 
@@ -118,7 +118,7 @@ export function CobrarCitaModal({
   const resetForm = () => {
     setMetodoPago('efectivo');
     setMontoEfectivo('');
-    setPropinaEmpleado('0');
+    setPropinaEmpleado('');
     setRucCliente('');
     setNombreFiscalCliente('');
     setDiagnostico('');
@@ -569,6 +569,7 @@ export function CobrarCitaModal({
                   type="number"
                   step="0.01"
                   min="0"
+                  placeholder="0"
                   value={propinaEmpleado}
                   onChange={(e) => {
                     const val = e.target.value;

@@ -19,7 +19,7 @@ const receta = {
   indicaciones: 'Reposo',
   anuladaAt: null,
   empleadoNombre: 'Dra. Sofía',
-  negocio: { nombre: 'Vet Central', telefono: '6000-0000', ruc: null },
+  negocio: { nombre: 'Vet Central', telefono: '6000-0000', ruc: null, direccion: null },
   mascota: { nombre: 'Luna', especie: 'Perro', numeroExpediente: 7 },
   dueno: { nombre: 'Ana', telefono: '61112222' },
   profesional: { nombre: 'Dra. Sofía', registroProfesional: 'MV-123' },
@@ -49,6 +49,21 @@ describe('RecetaPage', () => {
     expect(texto).toContain('Mascota: Luna (Perro, EXP-0007)');
     expect(texto).toContain('Idoneidad MV-123');
     vi.unstubAllGlobals();
+  });
+
+  it('muestra la dirección del negocio bajo el nombre solo cuando existe', async () => {
+    vi.mocked(fetchApi).mockResolvedValue({
+      ...receta,
+      negocio: { ...receta.negocio, direccion: 'Calle 5, local 2' },
+    });
+    const { unmount } = render(<RecetaPage />);
+    expect(await screen.findByText('Calle 5, local 2')).toBeTruthy();
+    unmount();
+
+    vi.mocked(fetchApi).mockResolvedValue(receta);
+    render(<RecetaPage />);
+    await screen.findByRole('heading', { name: 'Vet Central' });
+    expect(screen.queryByText('Calle 5, local 2')).toBeNull();
   });
 
   it('una receta anulada se marca y no se puede imprimir ni compartir', async () => {

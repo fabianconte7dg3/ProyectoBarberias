@@ -73,6 +73,7 @@ interface IdentidadNegocio {
   nombreComercial: string;
   ruc: string | null;
   telefonoNegocio: string | null;
+  direccion: string | null;
   colorPrimario: string | null;
   logoUrl: string | null;
 }
@@ -105,6 +106,7 @@ export default function AdminConfiguracionPage() {
     nombreComercial: '',
     ruc: '',
     telefonoNegocio: '',
+    direccion: '',
     colorPrimario: '#0f766e',
     logoUrl: '',
   });
@@ -144,6 +146,7 @@ export default function AdminConfiguracionPage() {
         nombreComercial: resIdentidad.nombreComercial || '',
         ruc: resIdentidad.ruc || '',
         telefonoNegocio: resIdentidad.telefonoNegocio || '',
+        direccion: resIdentidad.direccion || '',
         colorPrimario: resIdentidad.colorPrimario || '#0f766e',
         logoUrl: resIdentidad.logoUrl || '',
       });
@@ -168,6 +171,8 @@ export default function AdminConfiguracionPage() {
           nombreComercial: identidadForm.nombreComercial.trim(),
           ruc: identidadForm.ruc.trim() || undefined,
           telefonoNegocio: identidadForm.telefonoNegocio.trim() || undefined,
+          // Cadena vacía = quitar la dirección.
+          direccion: identidadForm.direccion.trim(),
           colorPrimario: identidadForm.colorPrimario,
           logoUrl: identidadForm.logoUrl.trim() || undefined,
         }),
@@ -491,6 +496,24 @@ export default function AdminConfiguracionPage() {
                             }
                             placeholder="Sin especificar"
                             className="font-mono"
+                          />
+                        </Field>
+
+                        <Field
+                          label="Dirección"
+                          hint="Opcional. Se imprime en la receta, bajo el nombre del negocio."
+                        >
+                          <Input
+                            type="text"
+                            maxLength={200}
+                            value={identidadForm.direccion}
+                            onChange={(e) =>
+                              setIdentidadForm({
+                                ...identidadForm,
+                                direccion: e.target.value,
+                              })
+                            }
+                            placeholder="Sin especificar"
                           />
                         </Field>
 

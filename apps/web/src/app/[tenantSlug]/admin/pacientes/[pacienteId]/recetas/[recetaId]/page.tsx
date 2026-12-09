@@ -85,6 +85,9 @@ export default function RecetaPage() {
 
           <header className="border-b border-neutral-300 pb-3">
             <h1 className="text-xl font-bold">{receta.negocio.nombre}</h1>
+            {receta.negocio.direccion && (
+              <p className="text-xs text-neutral-600">{receta.negocio.direccion}</p>
+            )}
             <p className="text-xs text-neutral-600">
               {[
                 receta.negocio.telefono && `Tel. ${receta.negocio.telefono}`,
