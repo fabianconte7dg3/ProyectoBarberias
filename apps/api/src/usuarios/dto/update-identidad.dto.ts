@@ -21,6 +21,13 @@ export class UpdateIdentidadDto {
   telefonoNegocio?: string;
 
   @IsOptional()
+  @IsString()
+  @Length(0, 200, {
+    message: 'La dirección del negocio no puede superar los 200 caracteres.',
+  })
+  direccion?: string;
+
+  @IsOptional()
   @Matches(/^#[0-9A-Fa-f]{6}$/, {
     message: 'El color primario debe ser un hex válido, ej. #b0004a.',
   })

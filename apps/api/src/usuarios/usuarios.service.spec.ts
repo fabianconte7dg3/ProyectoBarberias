@@ -5,6 +5,7 @@ import { plainToInstance } from 'class-transformer';
 import { UsuariosService } from './usuarios.service';
 import { UsuariosController } from './usuarios.controller';
 import { UpdateDisponibilidadDto } from './dto/update-disponibilidad.dto';
+import { UpdateIdentidadDto } from './dto/update-identidad.dto';
 import { ROLES_KEY } from '../common/decorators/roles.decorator';
 import { AuditService } from '../audit/audit.service';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
@@ -156,6 +157,60 @@ describe('UsuariosService', () => {
       await expect(
         service.toggleKillSwitch(TENANT_ID, 'admin-1', true),
       ).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('identidad del negocio (dirección)', () => {
+    const actualizar = async (cambios: { direccion?: string }) => {
+      txDb.select.mockReturnValueOnce(
+        selectChainable([{ nombreComercial: 'Vet', direccion: null }]),
+      );
+      const set = jest.fn().mockReturnValue({
+        where: jest.fn().mockReturnValue({
+          returning: jest.fn().mockResolvedValue([{ nombreComercial: 'Vet' }]),
+        }),
+      });
+      txDb.update.mockReturnValue({ set });
+      await service.actualizarIdentidad(TENANT_ID, 'admin-1', cambios);
+      return set.mock.calls[0][0];
+    };
+
+    it('obtenerIdentidad devuelve la dirección', async () => {
+      txDb.select.mockReturnValueOnce(
+        selectChainable([{ nombreComercial: 'Vet', direccion: 'Calle 5' }]),
+      );
+      await expect(service.obtenerIdentidad(TENANT_ID)).resolves.toMatchObject({
+        direccion: 'Calle 5',
+      });
+      expect(txDb.select.mock.calls[0][0]).toHaveProperty('direccion');
+    });
+
+    it('guarda la dirección recortada', async () => {
+      await expect(
+        actualizar({ direccion: '  Calle 5, local 2 ' }),
+      ).resolves.toMatchObject({ direccion: 'Calle 5, local 2' });
+    });
+
+    it('una dirección vacía la borra (null)', async () => {
+      await expect(actualizar({ direccion: '   ' })).resolves.toMatchObject({
+        direccion: null,
+      });
+    });
+
+    it('sin dirección en el cuerpo no la toca', async () => {
+      const set = await actualizar({});
+      expect(set).not.toHaveProperty('direccion');
+    });
+
+    it('el DTO rechaza más de 200 caracteres', async () => {
+      const ok = plainToInstance(UpdateIdentidadDto, {
+        direccion: 'a'.repeat(200),
+      });
+      const largo = plainToInstance(UpdateIdentidadDto, {
+        direccion: 'a'.repeat(201),
+      });
+      await expect(validate(ok)).resolves.toHaveLength(0);
+      await expect(validate(largo)).resolves.toHaveLength(1);
     });
   });
 

@@ -135,6 +135,7 @@ export class RecetasService {
         negocio: {
           nombre: schema.barberias.nombreComercial,
           telefono: schema.barberias.telefonoNegocio,
+          direccion: schema.barberias.direccion,
           ruc: schema.barberias.ruc,
         },
       })

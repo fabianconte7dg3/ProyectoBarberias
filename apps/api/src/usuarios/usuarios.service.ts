@@ -163,6 +163,7 @@ export class UsuariosService {
         nombreComercial: schema.barberias.nombreComercial,
         ruc: schema.barberias.ruc,
         telefonoNegocio: schema.barberias.telefonoNegocio,
+        direccion: schema.barberias.direccion,
         colorPrimario: schema.barberias.colorPrimario,
         logoUrl: schema.barberias.logoUrl,
       })
@@ -183,6 +184,7 @@ export class UsuariosService {
       nombreComercial?: string;
       ruc?: string;
       telefonoNegocio?: string;
+      direccion?: string;
       colorPrimario?: string;
       logoUrl?: string;
     },
@@ -196,6 +198,7 @@ export class UsuariosService {
         nombreComercial: schema.barberias.nombreComercial,
         ruc: schema.barberias.ruc,
         telefonoNegocio: schema.barberias.telefonoNegocio,
+        direccion: schema.barberias.direccion,
         colorPrimario: schema.barberias.colorPrimario,
         logoUrl: schema.barberias.logoUrl,
       })
@@ -208,12 +211,19 @@ export class UsuariosService {
 
     const [barberiaActualizada] = await txDb
       .update(schema.barberias)
-      .set(cambios)
+      .set({
+        ...cambios,
+        // Cadena vacía = borrar la dirección (la columna es opcional).
+        ...(cambios.direccion !== undefined && {
+          direccion: cambios.direccion.trim() || null,
+        }),
+      })
       .where(eq(schema.barberias.id, tenantId))
       .returning({
         nombreComercial: schema.barberias.nombreComercial,
         ruc: schema.barberias.ruc,
         telefonoNegocio: schema.barberias.telefonoNegocio,
+        direccion: schema.barberias.direccion,
         colorPrimario: schema.barberias.colorPrimario,
         logoUrl: schema.barberias.logoUrl,
       });

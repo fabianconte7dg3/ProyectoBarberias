@@ -160,5 +160,51 @@ describe('Historia clínica veterinaria (e2e)', () => {
       .set('Authorization', await token('admin'))
       .send({ registroProfesional: ' MV-9 ' })
       .expect(200, { id: empleadoId, registroProfesional: 'MV-9' });
+
+    // Dirección del negocio: la edita el admin, la lee la receta y no sale en rutas públicas
+    const admin = await token('admin');
+    const identidad = '/usuarios/configuracion/identidad';
+    await http()
+      .patch(identidad)
+      .set('Authorization', empleado)
+      .send({ direccion: 'Calle 5, local 2' })
+      .expect(403);
+    await http()
+      .patch(identidad)
+      .set('Authorization', admin)
+      .send({ direccion: 'a'.repeat(201) })
+      .expect(400);
+    await http()
+      .patch(identidad)
+      .set('Authorization', admin)
+      .send({ direccion: '  Calle 5, local 2 ' })
+      .expect(200);
+    const leida = await http()
+      .get(identidad)
+      .set('Authorization', admin)
+      .expect(200);
+    expect(leida.body.direccion).toBe('Calle 5, local 2');
+    const conDireccion = await http()
+      .get(`/recetas/${creada.body.id}`)
+      .set('Authorization', empleado)
+      .expect(200);
+    expect(conDireccion.body.negocio.direccion).toBe('Calle 5, local 2');
+    const publico = await http().get(`/tenants/publico/${slug}`).expect(200);
+    const carnetDespues = await http()
+      .get(`/carnet/publico/${slug}/${enlace.body.token}`)
+      .expect(200);
+    expect(JSON.stringify([publico.body, carnetDespues.body])).not.toContain(
+      'Calle 5',
+    );
+    await http()
+      .patch(identidad)
+      .set('Authorization', admin)
+      .send({ direccion: '' })
+      .expect(200);
+    const borrada = await http()
+      .get(`/recetas/${creada.body.id}`)
+      .set('Authorization', empleado)
+      .expect(200);
+    expect(borrada.body.negocio.direccion).toBeNull();
   });
 });

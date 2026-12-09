@@ -1629,10 +1629,13 @@ export class CitasService {
     user,
     fechaStr,
     empleadoId,
+    pacienteId,
   }: {
     user: Pick<AuthUser, 'userId' | 'rol'> & { tenantId?: string };
     fechaStr?: string;
     empleadoId?: string;
+    /** Solo las citas de esa mascota/paciente (p. ej. para ligar una consulta). */
+    pacienteId?: string;
   }) {
     const db = TenantContext.getDb();
 
@@ -1649,6 +1652,9 @@ export class CitasService {
       conditions.push(eq(citas.empleadoId, user.userId));
     } else if (empleadoId) {
       conditions.push(eq(citas.empleadoId, empleadoId));
+    }
+    if (pacienteId) {
+      conditions.push(eq(citas.pacienteId, pacienteId));
     }
 
     const listaCitas = await db

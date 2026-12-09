@@ -87,6 +87,20 @@ describe('CitasController', () => {
     });
   });
 
+  it('getCitas pasa el filtro opcional por paciente al servicio', async () => {
+    citasService.obtenerCitasAgenda.mockResolvedValue([]);
+    const req = { user: { userId: 'u1', rol: 'admin' } } as any;
+
+    await controller.getCitas(req, undefined, undefined, 'paciente-1');
+
+    expect(citasService.obtenerCitasAgenda).toHaveBeenCalledWith({
+      user: req.user,
+      fechaStr: undefined,
+      empleadoId: undefined,
+      pacienteId: 'paciente-1',
+    });
+  });
+
   it('cancelarCita pasa el id y el usuario autenticado de la sesión al servicio', async () => {
     const cancelada = { id: 'cita-1', estado: 'cancelada' };
     citasService.cancelarPorCliente.mockResolvedValue(cancelada);

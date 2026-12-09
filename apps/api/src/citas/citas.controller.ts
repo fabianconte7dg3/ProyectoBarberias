@@ -158,11 +158,14 @@ export class CitasController {
     @Req() req: AuthenticatedRequest,
     @Query('fecha') fechaStr?: string,
     @Query('empleadoId') empleadoId?: string,
+    @Query('pacienteId', new ParseUUIDPipe({ optional: true }))
+    pacienteId?: string,
   ) {
     return this.citasService.obtenerCitasAgenda({
       user: req.user,
       fechaStr,
       empleadoId,
+      pacienteId,
     });
   }
 

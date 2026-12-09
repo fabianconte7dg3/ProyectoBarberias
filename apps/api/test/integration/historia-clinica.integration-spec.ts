@@ -310,6 +310,72 @@ describe('Historia clínica y recetas (integración)', () => {
     );
   });
 
+  it('la receta lleva la dirección del negocio solo cuando existe y sin tocar a otros negocios', async () => {
+    const { id } = await en(vet, () =>
+      recetas.create(
+        { pacienteId: vet.paciente.id, medicamentos: MEDICAMENTOS },
+        vet.autor,
+      ),
+    );
+    const antes = await en(vet, () => recetas.findOne(id, vet.autor));
+    expect(antes.negocio.direccion).toBeNull();
+
+    await superDb
+      .update(schema.barberias)
+      .set({ direccion: 'Calle 5, local 2' })
+      .where(eq(schema.barberias.id, vet.tenant.id));
+    const despues = await en(vet, () => recetas.findOne(id, vet.autor));
+    expect(despues.negocio.direccion).toBe('Calle 5, local 2');
+
+    const [otra] = await superDb
+      .select({ direccion: schema.barberias.direccion })
+      .from(schema.barberias)
+      .where(eq(schema.barberias.id, otraVet.tenant.id));
+    expect(otra.direccion).toBeNull();
+  });
+
+  it('la agenda se puede filtrar por mascota y distingue las citas con consulta', async () => {
+    const hoy = new Date();
+    const inicio = (h: number) => new Date(hoy.getTime() + h * 3600_000);
+    const [deLuna, deToby] = await Promise.all(
+      [vet.paciente, vet.otroPaciente].map((p, i) =>
+        crearCitaFixture(vet.tenant.id, vet.autor.userId, {
+          clienteId: p.clienteId,
+          pacienteId: p.id,
+          inicioEstimado: inicio(i + 1),
+          finEstimado: inicio(i + 1.5),
+        }),
+      ),
+    );
+    await en(vet, () =>
+      notas.create(
+        { citaId: deLuna.id, pacienteId: vet.paciente.id, motivo: 'Ligada' },
+        vet.autor,
+      ),
+    );
+
+    const dia = formatFechaPanama(inicio(1));
+    const soloLuna = await en(vet, () =>
+      citasService.obtenerCitasAgenda({
+        user: vet.autor,
+        fechaStr: dia,
+        pacienteId: vet.paciente.id,
+      }),
+    );
+    expect(soloLuna.every((c) => c.pacienteId === vet.paciente.id)).toBe(true);
+    expect(soloLuna.find((c) => c.id === deLuna.id)?.tieneConsulta).toBe(true);
+    expect(soloLuna.find((c) => c.id === deToby.id)).toBeUndefined();
+
+    const deOtroNegocio = await en(otraVet, () =>
+      citasService.obtenerCitasAgenda({
+        user: otraVet.autor,
+        fechaStr: dia,
+        pacienteId: vet.paciente.id,
+      }),
+    );
+    expect(deOtroNegocio).toEqual([]);
+  });
+
   it('la base de datos aísla por RLS y solo permite anular (sin editar ni borrar)', async () => {
     const { id } = await en(vet, () =>
       recetas.create(
@@ -355,6 +421,26 @@ describe('Historia clínica y recetas (integración)', () => {
         sql`UPDATE recetas SET anulada_at = NULL, anulada_por = NULL WHERE id = ${id} RETURNING id`,
       ),
     ).resolves.toEqual([]);
+  });
+
+  it('la migración 0035 se puede re-ejecutar y deja la dirección opcional', async () => {
+    const migracion = fs.readFileSync(
+      path.join(
+        __dirname,
+        '../../src/database/migrations/0035_direccion_negocio.sql',
+      ),
+      'utf8',
+    );
+    await superPool.query(migracion);
+    await superPool.query(migracion);
+
+    const { rows } = await superPool.query(
+      `SELECT is_nullable, character_maximum_length FROM information_schema.columns
+       WHERE table_name = 'barberias' AND column_name = 'direccion'`,
+    );
+    expect(rows).toEqual([
+      { is_nullable: 'YES', character_maximum_length: 200 },
+    ]);
   });
 
   it('la migración 0033 se puede re-ejecutar sin abrir permisos', async () => {

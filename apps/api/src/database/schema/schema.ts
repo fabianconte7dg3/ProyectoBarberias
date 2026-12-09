@@ -185,6 +185,8 @@ export const barberias = pgTable('barberias', {
   nombreComercial: varchar('nombre_comercial', { length: 255 }).notNull(),
   ruc: varchar('ruc', { length: 50 }),
   telefonoNegocio: varchar('telefono_negocio', { length: 30 }),
+  // Migración 0035: dirección opcional, se imprime en la receta. No se expone en rutas públicas.
+  direccion: varchar('direccion', { length: 200 }),
   planSuscripcion: planSuscripcionEnum('plan_suscripcion')
     .notNull()
     .default('basico'),
