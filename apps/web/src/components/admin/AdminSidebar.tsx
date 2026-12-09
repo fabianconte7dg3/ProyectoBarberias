@@ -69,7 +69,6 @@ export function AdminSidebar() {
     terminologiaServicio,
     industria,
   } = useTenant();
-  const mostrarHistorialClinico = requierePaciente(industria);
   const mostrarCarnetSalud = tieneCarnetSalud(industria);
   const terminologiaAtencion = getTerminologiaAtencion(industria);
   const miEspacioIcon = terminologiaAtencion.esBarberia ? Armchair : Clock;
@@ -85,6 +84,9 @@ export function AdminSidebar() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [logoError, setLogoError] = useState(false);
 
+  // En veterinaria recepción no accede a la historia clínica.
+  const mostrarHistorialClinico =
+    requierePaciente(industria) && !(mostrarCarnetSalud && currentUser?.rol === 'recepcion');
   const isAdmin = currentUser?.rol === 'admin';
   const isEmpleado = currentUser?.rol === 'empleado';
 

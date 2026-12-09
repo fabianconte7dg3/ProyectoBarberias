@@ -944,3 +944,111 @@ describe('QuickWalkInModal (veterinaria)', () => {
     expect(nombreInput.value).toBe('Nombre Manual');
   });
 });
+
+describe('QuickWalkInModal - teléfono de otro nombre y cierre accidental', () => {
+  const AVISO = /Este teléfono ya está registrado a nombre de/i;
+  let citas: string[];
+
+  beforeEach(() => {
+    citas = [];
+    mockedFetchApi.mockReset();
+    mockedFetchApi.mockImplementation(async (path: string, opts?: RequestInit) => {
+      if (path === '/servicios') {
+        return [{ id: 'srv-1', nombre: 'Corte', duracionMinutos: 30, precioBase: 15, activo: true }];
+      }
+      if (path === '/clientes' && opts?.method === 'POST') throw new Error('Ya existe');
+      if (path.startsWith('/clientes?q=')) {
+        return [
+          {
+            id: 'cli-1',
+            telefonoWhatsapp: '+50761234567',
+            nombreCompleto: 'Marta Gómez',
+            ausenciasStrikes: 0,
+            bloqueado: false,
+          },
+        ];
+      }
+      if (path === '/citas') citas.push(String(opts?.body));
+      return {};
+    });
+  });
+
+  afterEach(() => cleanup());
+
+  async function abrir(onClose = vi.fn()) {
+    render(
+      <TenantProvider tenant={tenantDemo}>
+        <QuickWalkInModal
+          onClose={onClose}
+          onSuccess={vi.fn()}
+          empleados={[{ id: 'emp-1', nombreCompleto: 'Carlos' }]}
+        />
+      </TenantProvider>,
+    );
+    await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
+    return onClose;
+  }
+
+  const escribirNombre = (value: string) =>
+    fireEvent.change(screen.getByPlaceholderText('Ej. Pedro Gómez'), { target: { value } });
+  const escribirTelefono = () =>
+    fireEvent.change(screen.getByPlaceholderText('61234567'), { target: { value: '61234567' } });
+  const tocarFuera = () => {
+    const fondo = document.querySelector('[data-slot="dialog-viewport"]')!;
+    fireEvent.pointerDown(fondo, { button: 0, pointerType: 'mouse' });
+    fireEvent.mouseDown(fondo, { button: 0 });
+    fireEvent.pointerUp(fondo, { button: 0, pointerType: 'mouse' });
+    fireEvent.mouseUp(fondo, { button: 0 });
+    fireEvent.click(fondo, { button: 0 });
+  };
+
+  it('avisa si el teléfono es de un cliente con otro nombre, y no si solo cambian tildes o mayúsculas', async () => {
+    await abrir();
+    escribirNombre('Luis Pérez');
+    escribirTelefono();
+
+    expect(await screen.findByText(AVISO)).toBeTruthy();
+    expect(screen.getByText('Marta Gómez')).toBeTruthy();
+
+    escribirNombre('  marta GOMEZ ');
+    expect(screen.queryByText(AVISO)).toBeNull();
+  });
+
+  it('si se confirma antes de que llegue la búsqueda, no agenda en silencio: avisa y exige confirmar otra vez', async () => {
+    await abrir();
+    escribirNombre('Luis Pérez');
+    escribirTelefono();
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar cita/i }));
+
+    expect(await screen.findByText(AVISO)).toBeTruthy();
+    expect(citas).toHaveLength(0);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: /Confirmar cita/i }).hasAttribute('disabled'),
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar cita/i }));
+    await waitFor(() => expect(citas).toHaveLength(1));
+    expect(citas[0]).toContain('"clienteId":"cli-1"');
+  });
+
+  it('sin datos se cierra al tocar fuera', async () => {
+    const onClose = await abrir();
+    tocarFuera();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it('con datos no se cierra al tocar fuera, pero sí con Cancelar y con la X', async () => {
+    const onClose = await abrir();
+    escribirNombre('Luis');
+    tocarFuera();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar diálogo' }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});

@@ -9,7 +9,7 @@ import { IndustryIcon } from '@/components/shared/IndustryIcon';
 
 interface Props {
   servicioNombre: string;
-  empleadoNombre: string;
+  empleadoNombre: string | null; // null: no se pudo saber, se omite la fila
   fecha: string; // 'yyyy-MM-dd'
   hora: string; // 'HH:mm'
   precio: string;
@@ -35,7 +35,7 @@ export function BookingSummary({ servicioNombre, empleadoNombre, fecha, hora, pr
         <div className="flex items-start gap-3">
           <Calendar className="w-4 h-4 mt-0.5 text-primary shrink-0" aria-hidden="true" />
           <div className="min-w-0">
-            <p className="text-sm font-medium text-foreground capitalize">{formattedDate}</p>
+            <p className="text-sm font-medium text-foreground first-letter:uppercase">{formattedDate}</p>
             <p className="text-xs text-muted-foreground">Fecha seleccionada</p>
           </div>
         </div>
@@ -56,13 +56,15 @@ export function BookingSummary({ servicioNombre, empleadoNombre, fecha, hora, pr
           </div>
         </div>
 
-        <div className="flex items-start gap-3">
-          <User className="w-4 h-4 mt-0.5 text-primary shrink-0" aria-hidden="true" />
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-foreground truncate">{empleadoNombre}</p>
-            <p className="text-xs text-muted-foreground">{terminologiaEmpleado}</p>
+        {empleadoNombre && (
+          <div className="flex items-start gap-3">
+            <User className="w-4 h-4 mt-0.5 text-primary shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-foreground truncate">{empleadoNombre}</p>
+              <p className="text-xs text-muted-foreground">{terminologiaEmpleado}</p>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </Card>
   );

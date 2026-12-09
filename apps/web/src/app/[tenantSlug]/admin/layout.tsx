@@ -6,6 +6,7 @@ import { useAdminStore } from '@/lib/adminStore';
 import { AdminSidebar } from '@/components/admin/AdminSidebar';
 import { ImpersonationBanner } from '@/components/admin/ImpersonationBanner';
 import { AdminAuthContext, useAdminAuth } from '@/hooks/useAdminAuth';
+import { useRenovarSesion } from '@/hooks/useRenovarSesion';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Alert } from '@/components/ui/alert';
@@ -23,6 +24,7 @@ function ProtectedAdminShell({ children }: { children: ReactNode }) {
     retry,
     verifiedAt,
   } = useAdminAuth({ tenantSlug });
+  useRenovarSesion(isAuthorized);
   const isImpersonating = useAdminStore((state) =>
     state.tenantSlug === tenantSlug ? (state.impersonation?.active ?? false) : false,
   );
@@ -64,11 +66,14 @@ function ProtectedAdminShell({ children }: { children: ReactNode }) {
   return (
     <AdminAuthContext.Provider value={authContextValue}>
       <div className="min-h-screen w-full bg-background text-foreground font-sans">
-        <ImpersonationBanner />
-        <AdminSidebar />
+        {/* Navegación fuera de lo impreso (recetas) */}
+        <div className="contents print:hidden">
+          <ImpersonationBanner />
+          <AdminSidebar />
+        </div>
         <div
           className={cn(
-            'md:ml-64 min-w-0 flex flex-col min-h-screen pb-20 md:pb-0',
+            'md:ml-64 min-w-0 flex flex-col min-h-screen pb-20 md:pb-0 print:ml-0! print:min-h-0! print:p-0!',
             isImpersonating && 'pt-10',
           )}
         >

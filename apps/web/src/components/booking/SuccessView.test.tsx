@@ -42,6 +42,15 @@ describe('normalizarTelefonoWhatsApp', () => {
   });
 });
 
+const reserva = {
+  fecha: '2099-06-15',
+  hora: '14:30',
+  servicioNombre: 'Combo corte y barba',
+  precio: '20.00',
+  empleadoNombre: 'Carlos',
+  pacienteNombre: null,
+};
+
 describe('SuccessView', () => {
   afterEach(() => {
     cleanup();
@@ -95,7 +104,7 @@ describe('SuccessView', () => {
   it('muestra el nombre de la mascota o paciente cuando se pasa pacienteNombre', () => {
     const { rerender } = render(
       <TenantProvider tenant={{ ...makeTenant(null), industria: 'veterinaria' }}>
-        <SuccessView tenantSlug="vet-piloto" pacienteNombre="Firulais" />
+        <SuccessView tenantSlug="vet-piloto" reserva={{ ...reserva, pacienteNombre: 'Firulais' }} />
       </TenantProvider>,
     );
 
@@ -104,11 +113,26 @@ describe('SuccessView', () => {
 
     rerender(
       <TenantProvider tenant={{ ...makeTenant(null), industria: 'clinica_medica' }}>
-        <SuccessView tenantSlug="clinica" pacienteNombre="Sofía Ruiz" />
+        <SuccessView tenantSlug="clinica" reserva={{ ...reserva, pacienteNombre: 'Sofía Ruiz' }} />
       </TenantProvider>,
     );
 
     expect(screen.getByText(/Paciente:/i)).toBeTruthy();
     expect(screen.getByText('Sofía Ruiz')).toBeTruthy();
+  });
+
+  it('muestra día de la semana, fecha, hora, servicio y quién atiende con el término del negocio', () => {
+    render(
+      <TenantProvider tenant={{ ...makeTenant(null), terminologiaEmpleado: 'Estilista' }}>
+        <SuccessView tenantSlug="el-patio" reserva={reserva} />
+      </TenantProvider>,
+    );
+
+    expect(screen.getByText('lunes 15 de junio')).toBeTruthy();
+    expect(screen.getByText('02:30 PM')).toBeTruthy();
+    expect(screen.getByText('Combo corte y barba')).toBeTruthy();
+    expect(screen.getByText('Carlos')).toBeTruthy();
+    expect(screen.getByText('Estilista')).toBeTruthy();
+    expect(screen.queryByText('Barbero')).toBeNull();
   });
 });

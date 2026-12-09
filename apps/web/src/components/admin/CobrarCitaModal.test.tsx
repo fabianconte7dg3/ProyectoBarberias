@@ -155,6 +155,31 @@ describe('CobrarCitaModal', () => {
     expect(screen.getByText(/Nota clínica — Firulais/i)).toBeTruthy();
   });
 
+  it('no vuelve a pedir la nota clínica si la cita ya tiene consulta', async () => {
+    useAdminStore.setState({
+      user: { id: 'emp-1', nombreCompleto: 'Dr. Ruiz', rol: 'empleado' },
+      tenantSlug: 'vet-demo',
+      impersonation: null,
+    });
+
+    render(
+      <TenantProvider tenant={tenantDemo}>
+        <CobrarCitaModal
+          cita={{ ...citaDemo, pacienteId: 'pac-1', pacienteNombre: 'Firulais', tieneConsulta: true }}
+          isOpen={true}
+          onClose={() => {}}
+          onSuccess={() => {}}
+        />
+      </TenantProvider>,
+    );
+
+    await waitFor(() => {
+      expect(mockedFetchApi).toHaveBeenCalledWith('/productos');
+    });
+    expect(screen.queryByText(/Nota clínica/i)).toBeNull();
+    expect(screen.queryByLabelText('Diagnóstico')).toBeNull();
+  });
+
   it('ubica Propina antes de Efectivo recibido, suma propina al total y vuelto en centavos, y exige efectivo suficiente (incluido cobro grupal)', async () => {
     const onSuccess = vi.fn();
     const onClose = vi.fn();
@@ -276,5 +301,49 @@ describe('CobrarCitaModal', () => {
     expect(body.metodoPago).toBe('mixto');
     expect(body.montoEfectivoIngresado).toBe(5);
     expect(body.propinaEmpleado).toBe(2);
+  });
+
+  it('si la nota falla tras cobrar, avisa, conserva el texto y reintenta sin volver a cobrar', async () => {
+    useAdminStore.setState({
+      user: { id: 'emp-1', nombreCompleto: 'Dr. Ruiz', rol: 'empleado' },
+      tenantSlug: 'vet-demo',
+    });
+    let intentosNota = 0;
+    mockedFetchApi.mockImplementation(async (url: string) => {
+      if (url === '/notas-clinicas' && ++intentosNota === 1) throw new Error('Sin conexión');
+      return [];
+    });
+    const onClose = vi.fn();
+    const onSuccess = vi.fn();
+
+    render(
+      <TenantProvider tenant={tenantDemo}>
+        <CobrarCitaModal
+          cita={{ ...citaDemo, pacienteId: 'pac-1', pacienteNombre: 'Firulais' }}
+          isOpen={true}
+          onClose={onClose}
+          onSuccess={onSuccess}
+        />
+      </TenantProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Yappy' }));
+    fireEvent.change(screen.getByLabelText('Diagnóstico'), { target: { value: 'Otitis leve' } });
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar cobro/ }));
+
+    expect(await screen.findByText(/la nota clínica no se guardó/)).toBeTruthy();
+    expect((screen.getByLabelText('Diagnóstico') as HTMLTextAreaElement).value).toBe('Otitis leve');
+    expect(screen.queryByRole('button', { name: /Confirmar cobro/ })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar guardar la nota' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    const llamadas = mockedFetchApi.mock.calls.map(([url]) => url);
+    expect(llamadas.filter((url) => url === '/citas/cita-1/cobrar')).toHaveLength(1);
+    expect(llamadas.filter((url) => url === '/notas-clinicas')).toHaveLength(2);
+    expect(mockedFetchApi.mock.calls.at(-1)?.[1]?.body).toContain('Otitis leve');
   });
 });

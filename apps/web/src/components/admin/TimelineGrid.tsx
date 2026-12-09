@@ -22,6 +22,7 @@ interface TimelineGridProps {
   currentUserRole: string;
   onStatusChange: (citaId: string, nuevoEstado: CitaAgenda['estado']) => void;
   onCobrarClick?: (cita: CitaAgenda) => void;
+  onConsultaClick?: (cita: CitaAgenda) => void;
 }
 
 const START_HOUR = 8; // 08:00
@@ -37,6 +38,7 @@ export function TimelineGrid({
   currentUserRole,
   onStatusChange,
   onCobrarClick,
+  onConsultaClick,
 }: TimelineGridProps) {
   const [nowInfo, setNowInfo] = useState<{ percent: number; label: string } | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -267,6 +269,7 @@ export function TimelineGrid({
                           cita={cita}
                           onStatusChange={onStatusChange}
                           onCobrarClick={onCobrarClick}
+                          onConsultaClick={onConsultaClick}
                           canEdit={canEdit}
                         />
                       </div>

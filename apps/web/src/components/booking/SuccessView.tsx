@@ -6,20 +6,22 @@ import { useTenant } from '@/lib/tenant-context';
 import { Card } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { BookingSummary } from '@/components/booking/BookingSummary';
+import type { UltimaReserva } from '@/lib/store';
 import { normalizarTelefonoWhatsApp } from '@/lib/telefono';
 
 export { normalizarTelefonoWhatsApp };
 
 interface Props {
   tenantSlug: string;
-  pacienteNombre?: string | null;
+  reserva?: UltimaReserva | null;
 }
 
-export function SuccessView({ tenantSlug, pacienteNombre }: Props) {
+export function SuccessView({ tenantSlug, reserva }: Props) {
   const tenant = useTenant();
   const localWhatsApp = normalizarTelefonoWhatsApp(tenant.telefonoNegocio);
   const whatsappMsg = encodeURIComponent('¡Hola! Acabo de hacer una reserva mediante Volumetrix.');
-  const nombrePaciente = pacienteNombre?.trim();
+  const nombrePaciente = reserva?.pacienteNombre?.trim();
   const etiquetaPaciente = tenant.industria === 'veterinaria' ? 'Mascota' : 'Paciente';
 
   return (
@@ -49,6 +51,18 @@ export function SuccessView({ tenantSlug, pacienteNombre }: Props) {
             </div>
           )}
         </div>
+
+        {reserva && (
+          <div className="text-left">
+            <BookingSummary
+              servicioNombre={reserva.servicioNombre}
+              empleadoNombre={reserva.empleadoNombre}
+              fecha={reserva.fecha}
+              hora={reserva.hora}
+              precio={reserva.precio}
+            />
+          </div>
+        )}
 
         <div className="space-y-2.5 pt-1">
           {localWhatsApp && (

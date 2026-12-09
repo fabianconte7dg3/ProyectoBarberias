@@ -133,6 +133,19 @@ describe('ActivarAdminPage', () => {
     expect(pushMock).toHaveBeenCalledWith('/barberia-demo/admin/login');
   });
 
+  it('con un enlace de recuperación pide una contraseña nueva, no una activación', async () => {
+    currentSearchParams = new URLSearchParams('token=rec_abc');
+    mockedFetchPublic.mockResolvedValueOnce({ valido: true });
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Guardar Nueva Contraseña' })).not.toBeNull();
+    });
+    expect(screen.queryByText('Crea tu Nueva Contraseña')).not.toBeNull();
+    expect(screen.queryByText('Activa tu Cuenta de Administrador')).toBeNull();
+  });
+
   it('muestra el formulario como respaldo si la verificación falla por red o 429', async () => {
     mockedFetchPublic.mockRejectedValueOnce(new ApiError('Demasiadas peticiones', 429));
 

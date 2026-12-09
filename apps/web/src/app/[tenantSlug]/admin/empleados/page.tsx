@@ -5,11 +5,13 @@ import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
-import { UserPlus, Clock, Edit2, RefreshCw, KeyRound, Users } from 'lucide-react';
+import { useAdminStore } from '@/lib/adminStore';
+import { UserPlus, Clock, Edit2, RefreshCw, KeyRound, Users, BadgeCheck } from 'lucide-react';
 import { HorariosModal } from '@/components/admin/HorariosModal';
 import { InviteEmpleadoModal } from '@/components/admin/InviteEmpleadoModal';
 import { ResetPinModal } from '@/components/admin/ResetPinModal';
 import { useTenant } from '@/lib/tenant-context';
+import { tieneCarnetSalud } from '@/lib/industrias';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -50,12 +52,15 @@ interface UsuarioStaff {
   recibeReservas?: boolean;
   tieneHorarioEfectivo?: boolean;
   tokenActivacion?: string;
+  registroProfesional?: string | null;
 }
 
 export default function AdminEmpleadosPage() {
   const params = useParams();
   const tenantSlug = params.tenantSlug as string;
-  const { nombreComercial, terminologiaEmpleado, terminologiaServicio } = useTenant();
+  const { nombreComercial, terminologiaEmpleado, terminologiaServicio, industria } = useTenant();
+  const usaIdoneidad = tieneCarnetSalud(industria);
+  const esSoporte = useAdminStore((s) => Boolean(s.impersonation?.active));
 
   const [staff, setStaff] = useState<UsuarioStaff[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,6 +77,12 @@ export default function AdminEmpleadosPage() {
     id: string;
     nombreCompleto: string;
   } | null>(null);
+
+  // Número de idoneidad (sale en las recetas)
+  const [idoneidadUser, setIdoneidadUser] = useState<UsuarioStaff | null>(null);
+  const [idoneidadInput, setIdoneidadInput] = useState('');
+  const [savingIdoneidad, setSavingIdoneidad] = useState(false);
+  const [idoneidadError, setIdoneidadError] = useState('');
 
   // Modal de edición de comisiones
   const [editingComisionUser, setEditingComisionUser] = useState<UsuarioStaff | null>(null);
@@ -174,6 +185,26 @@ export default function AdminEmpleadosPage() {
     }
   };
 
+  const handleSaveIdoneidad = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!idoneidadUser || savingIdoneidad) return;
+    setSavingIdoneidad(true);
+    setIdoneidadError('');
+    try {
+      await fetchApi(`/usuarios/${idoneidadUser.id}/registro-profesional`, {
+        method: 'PATCH',
+        body: JSON.stringify({ registroProfesional: idoneidadInput.trim() }),
+      });
+      setSuccessMsg('Número de idoneidad guardado.');
+      setIdoneidadUser(null);
+      loadStaff();
+    } catch (err) {
+      setIdoneidadError(mensajeDeError(err) || 'No se pudo guardar el número de idoneidad.');
+    } finally {
+      setSavingIdoneidad(false);
+    }
+  };
+
   const handleToggleDisponibilidad = async (usuario: UsuarioStaff, nuevoValor: boolean) => {
     if (savingDisponibilidadIds.has(usuario.id) || currentUser?.rol !== 'admin') {
       return;
@@ -233,13 +264,20 @@ export default function AdminEmpleadosPage() {
           <RefreshCw className={loading ? 'animate-spin' : ''} aria-hidden="true" />
           <span>Actualizar</span>
         </Button>
-        <Button size="sm" onClick={() => setIsInviteModalOpen(true)}>
+        <Button size="sm" onClick={() => setIsInviteModalOpen(true)} disabled={esSoporte}>
           <UserPlus aria-hidden="true" />
           <span>Invitar {terminologiaEmpleado}</span>
         </Button>
       </AdminPageHeader>
 
       <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-4 pb-24 sm:p-6 space-y-6">
+        {esSoporte && (
+          <Alert variant="info">
+            En modo soporte no se puede invitar personal ni resetear PIN: eso lo hace el dueño
+            desde su cuenta.
+          </Alert>
+        )}
+
         {error && (
           <Alert variant="destructive" onDismiss={() => setError('')}>
             {error}
@@ -264,7 +302,7 @@ export default function AdminEmpleadosPage() {
             title="Aún no hay integrantes en el equipo"
             description={`Invita al primer integrante (${terminologiaEmpleado.toLowerCase()}) para asignar horarios y comisiones.`}
             action={
-              <Button size="sm" onClick={() => setIsInviteModalOpen(true)}>
+              <Button size="sm" onClick={() => setIsInviteModalOpen(true)} disabled={esSoporte}>
                 <UserPlus aria-hidden="true" />
                 <span>Invitar {terminologiaEmpleado}</span>
               </Button>
@@ -295,6 +333,11 @@ export default function AdminEmpleadosPage() {
                         <div className="text-xs text-muted-foreground truncate">
                           {u.email || 'Acceso por PIN'}
                         </div>
+                        {usaIdoneidad && u.registroProfesional && (
+                          <div className="text-xs text-muted-foreground truncate">
+                            Idoneidad: {u.registroProfesional}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </TableCell>
@@ -387,6 +430,21 @@ export default function AdminEmpleadosPage() {
                           <span>Horarios</span>
                         </Button>
                       )}
+                      {usaIdoneidad && (u.rol === 'empleado' || u.rol === 'admin') && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setIdoneidadError('');
+                            setIdoneidadInput(u.registroProfesional || '');
+                            setIdoneidadUser(u);
+                          }}
+                          aria-label={`Número de idoneidad de ${u.nombreCompleto}`}
+                        >
+                          <BadgeCheck aria-hidden="true" />
+                          <span>Idoneidad</span>
+                        </Button>
+                      )}
                       {u.rol !== 'admin' && (
                         <Button
                           variant="outline"
@@ -394,6 +452,7 @@ export default function AdminEmpleadosPage() {
                           onClick={() =>
                             setResetPinUsuario({ id: u.id, nombreCompleto: u.nombreCompleto })
                           }
+                          disabled={esSoporte}
                           title="Resetear PIN de acceso"
                         >
                           <KeyRound aria-hidden="true" />
@@ -472,6 +531,43 @@ export default function AdminEmpleadosPage() {
               </Button>
               <Button type="submit" loading={savingComision}>
                 {savingComision ? 'Guardando...' : 'Guardar comisiones'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(idoneidadUser)}
+        protegerDatos
+        onOpenChange={(open) => {
+          if (!open) setIdoneidadUser(null);
+        }}
+      >
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>Idoneidad de {idoneidadUser?.nombreCompleto}</DialogTitle>
+            <DialogDescription>
+              Opcional. Aparece en las recetas junto a su nombre.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSaveIdoneidad} className="flex flex-col flex-1 min-h-0">
+            <DialogBody className="space-y-4">
+              {idoneidadError && <Alert variant="destructive">{idoneidadError}</Alert>}
+              <Field label="Número de idoneidad">
+                <Input
+                  maxLength={60}
+                  value={idoneidadInput}
+                  onChange={(e) => setIdoneidadInput(e.target.value)}
+                />
+              </Field>
+            </DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIdoneidadUser(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" loading={savingIdoneidad}>
+                Guardar idoneidad
               </Button>
             </DialogFooter>
           </form>

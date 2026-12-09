@@ -12,6 +12,7 @@ import {
   DollarSign,
   Users,
   PawPrint,
+  Stethoscope,
 } from 'lucide-react';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -41,12 +42,15 @@ export interface CitaAgenda {
   pacienteId?: string | null;
   pacienteNombre?: string | null;
   grupoReservaId?: string | null;
+  tieneConsulta?: boolean;
 }
 
 interface CitaCardProps {
   cita: CitaAgenda;
   onStatusChange: (citaId: string, nuevoEstado: CitaAgenda['estado']) => void | Promise<void>;
   onCobrarClick?: (cita: CitaAgenda) => void;
+  /** Solo se pasa a quien puede registrar consultas (veterinaria). */
+  onConsultaClick?: (cita: CitaAgenda) => void;
   canEdit: boolean;
   showEmpleado?: boolean;
 }
@@ -90,6 +94,7 @@ export function CitaCard({
   cita,
   onStatusChange,
   onCobrarClick,
+  onConsultaClick,
   canEdit,
   showEmpleado = false,
 }: CitaCardProps) {
@@ -222,6 +227,31 @@ export function CitaCard({
               <PawPrint className="size-3.5" aria-hidden="true" />
             </Link>
           )}
+          {onConsultaClick &&
+            cita.pacienteId &&
+            cita.estado !== 'cancelada' &&
+            cita.estado !== 'ausente_strike' && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onConsultaClick(cita);
+                }}
+                aria-label={`${cita.tieneConsulta ? 'Añadir nota a la consulta' : 'Registrar consulta'} de ${cita.pacienteNombre || 'mascota'}`}
+                title={
+                  cita.tieneConsulta
+                    ? 'Consulta registrada (añadir otra nota)'
+                    : 'Registrar consulta'
+                }
+                className={cn(
+                  'inline-flex items-center justify-center rounded-md transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/30 cursor-pointer',
+                  cita.tieneConsulta ? 'text-success' : 'text-primary',
+                  showEmpleado ? 'size-10 sm:size-7' : 'size-6',
+                )}
+              >
+                <Stethoscope className="size-3.5" aria-hidden="true" />
+              </button>
+            )}
           {cita.clienteTelefono && (
             <button
               type="button"

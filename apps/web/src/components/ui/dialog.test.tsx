@@ -103,6 +103,60 @@ describe('Dialog', () => {
   });
 });
 
+describe('Dialog protegerDatos', () => {
+  afterEach(() => cleanup());
+
+  it('deja de estar protegido al cerrarse y volver a abrirse', async () => {
+    const onOpenChange = vi.fn();
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Reabrir
+          </button>
+          <Dialog
+            open={open}
+            protegerDatos
+            onOpenChange={(next) => {
+              onOpenChange(next);
+              setOpen(next);
+            }}
+          >
+            <DialogContent>
+              <DialogTitle>Formulario</DialogTitle>
+              <input aria-label="Dato" />
+            </DialogContent>
+          </Dialog>
+        </>
+      );
+    }
+    const tocarFuera = () => {
+      const fondo = document.querySelector('[data-slot="dialog-viewport"]')!;
+      fireEvent.pointerDown(fondo, { button: 0, pointerType: 'mouse' });
+      fireEvent.mouseDown(fondo, { button: 0 });
+      fireEvent.pointerUp(fondo, { button: 0, pointerType: 'mouse' });
+      fireEvent.mouseUp(fondo, { button: 0 });
+      fireEvent.click(fondo, { button: 0 });
+    };
+    render(<Harness />);
+
+    fireEvent.change(await screen.findByLabelText('Dato'), { target: { value: 'x' } });
+    tocarFuera();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar diálogo' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reabrir' }));
+    await screen.findByRole('dialog');
+    onOpenChange.mockClear();
+    tocarFuera();
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+});
+
 describe('ConfirmDialog', () => {
   afterEach(() => {
     cleanup();

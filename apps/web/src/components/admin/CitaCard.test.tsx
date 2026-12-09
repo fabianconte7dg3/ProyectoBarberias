@@ -248,3 +248,24 @@ describe('CitaCard (terminología por industria)', () => {
     });
   });
 });
+
+describe('CitaCard (registrar consulta)', () => {
+  afterEach(() => cleanup());
+
+  it('ofrece la consulta, también en citas completadas, solo si se pasa el manejador', () => {
+    const onConsultaClick = vi.fn();
+    const cita = { ...makeCita('completada'), pacienteId: 'pac-1', pacienteNombre: 'Luna' };
+    const tarjeta = (extra: { onConsultaClick?: (c: CitaAgenda) => void }) => (
+      <TenantProvider tenant={{ ...baseTenant, industria: 'veterinaria' }}>
+        <CitaCard cita={cita} onStatusChange={vi.fn()} canEdit {...extra} />
+      </TenantProvider>
+    );
+
+    const { rerender } = render(tarjeta({ onConsultaClick }));
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar consulta de Luna' }));
+    expect(onConsultaClick).toHaveBeenCalledWith(cita);
+
+    rerender(tarjeta({}));
+    expect(screen.queryByRole('button', { name: /Registrar consulta/ })).toBeNull();
+  });
+});

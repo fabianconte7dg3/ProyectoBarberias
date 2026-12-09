@@ -17,6 +17,8 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { CitaAgenda } from '@/components/admin/CitaCard';
 import { QuickWalkInModal } from '@/components/admin/QuickWalkInModal';
 import { CobrarCitaModal } from '@/components/admin/CobrarCitaModal';
+import { ConsultaDialog } from '@/components/clinica/ConsultaDialog';
+import { useAdminStore } from '@/lib/adminStore';
 import { MiDesempenoModal } from '@/components/admin/MiDesempenoModal';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -49,6 +51,7 @@ import {
   Armchair,
   Clock,
   PawPrint,
+  Stethoscope,
 } from 'lucide-react';
 
 interface MiDesempenoHoy {
@@ -63,6 +66,8 @@ export default function MiSillaPage() {
   const { nombreComercial, terminologiaServicio, terminologiaCliente, industria } = useTenant();
   const terminologiaAtencion = getTerminologiaAtencion(industria);
   const mostrarCarnetSalud = tieneCarnetSalud(industria);
+  const esSoporte = useAdminStore((s) => Boolean(s.impersonation?.active));
+  const puedeConsultar = mostrarCarnetSalud && !esSoporte;
 
   const { currentUser, isChecking, isAuthorized } = useAdminAuth({
     tenantSlug,
@@ -76,6 +81,7 @@ export default function MiSillaPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [isWalkInOpen, setIsWalkInOpen] = useState(false);
   const [citaParaCobrar, setCitaParaCobrar] = useState<CitaAgenda | null>(null);
+  const [citaParaConsulta, setCitaParaConsulta] = useState<CitaAgenda | null>(null);
   const [isMiDesempenoOpen, setIsMiDesempenoOpen] = useState(false);
   const [menuAbierto, setMenuAbierto] = useState<string | null>(null);
   const [citaACancelar, setCitaACancelar] = useState<CitaAgenda | null>(null);
@@ -324,6 +330,20 @@ export default function MiSillaPage() {
                   </Button>
                 )}
               </div>
+              {puedeConsultar && enSilla.pacienteId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="w-full"
+                  onClick={() => setCitaParaConsulta(enSilla)}
+                >
+                  <Stethoscope aria-hidden="true" />
+                  <span>
+                    {enSilla.tieneConsulta ? 'Añadir nota a la consulta' : 'Registrar consulta'}
+                  </span>
+                </Button>
+              )}
             </Card>
           </section>
         ) : (
@@ -465,6 +485,19 @@ export default function MiSillaPage() {
                               onClick={() => setMenuAbierto(null)}
                             />
                             <div className="absolute right-0 top-12 z-50 bg-popover text-popover-foreground border border-border rounded-xl shadow-lg p-1.5 w-48 animate-in fade-in zoom-in-95">
+                              {puedeConsultar && cita.pacienteId && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setMenuAbierto(null);
+                                    setCitaParaConsulta(cita);
+                                  }}
+                                  className="w-full flex items-center gap-2 px-3 min-h-11 text-xs font-medium rounded-lg text-foreground hover:bg-surface-hover transition-colors text-left cursor-pointer"
+                                >
+                                  <Stethoscope size={14} aria-hidden="true" />
+                                  <span>{cita.tieneConsulta ? 'Añadir nota' : 'Registrar consulta'}</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => handleStatusChange(cita.id, 'ausente_strike')}
@@ -573,6 +606,15 @@ export default function MiSillaPage() {
                             Ver ficha
                           </Link>
                         )}
+                        {puedeConsultar && c.pacienteId && (
+                          <button
+                            type="button"
+                            onClick={() => setCitaParaConsulta(c)}
+                            className="min-h-11 text-xs font-medium text-primary hover:underline shrink-0 cursor-pointer"
+                          >
+                            {c.tieneConsulta ? 'Añadir nota' : 'Registrar consulta'}
+                          </button>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell label="Hora" className="tabular whitespace-nowrap">
@@ -601,6 +643,17 @@ export default function MiSillaPage() {
           onSuccess={loadData}
           empleados={[{ id: currentUser.id, nombreCompleto: currentUser.nombreCompleto }]}
           initialDate={new Date()}
+        />
+      )}
+
+      {citaParaConsulta?.pacienteId && (
+        <ConsultaDialog
+          pacienteId={citaParaConsulta.pacienteId}
+          pacienteNombre={citaParaConsulta.pacienteNombre || 'la mascota'}
+          citaId={citaParaConsulta.id}
+          yaRegistrada={citaParaConsulta.tieneConsulta}
+          onClose={() => setCitaParaConsulta(null)}
+          onCreated={loadData}
         />
       )}
 

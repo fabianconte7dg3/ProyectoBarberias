@@ -1,6 +1,16 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 
+// Copia de lo reservado para la pantalla de éxito (el resto del flujo se limpia).
+export interface UltimaReserva {
+  fecha: string; // YYYY-MM-DD
+  hora: string; // HH:mm
+  servicioNombre: string;
+  precio: string;
+  empleadoNombre: string | null;
+  pacienteNombre: string | null;
+}
+
 export interface BookingState {
   servicioId?: string;
   comboId?: string;
@@ -16,11 +26,11 @@ export interface BookingState {
   duracionMinutos?: number;
   fecha?: string; // YYYY-MM-DD
   hora?: string; // HH:mm
-  ultimaReservaPacienteNombre?: string | null;
+  ultimaReserva?: UltimaReserva | null;
   setServicioYEmpleado: (servicioId: string, empleadoId: string | null, duracionMinutos: number, itemNombre: string, itemPrecio: string, empleadoNombre: string | null) => void;
   setComboYEmpleado: (comboId: string, empleadoId: string | null, duracionMinutos: number, itemNombre: string, itemPrecio: string, empleadoNombre: string | null) => void;
   setFechaYHora: (fecha: string, hora: string) => void;
-  setUltimaReservaPacienteNombre: (nombre: string | null) => void;
+  setUltimaReserva: (reserva: UltimaReserva | null) => void;
   clearEmpleado: () => void;
   reset: () => void;
 }
@@ -37,14 +47,14 @@ export const useBookingStore = create<BookingState>()(
       duracionMinutos: undefined,
       fecha: undefined,
       hora: undefined,
-      ultimaReservaPacienteNombre: undefined,
+      ultimaReserva: undefined,
 
       setServicioYEmpleado: (servicioId, empleadoId, duracionMinutos, itemNombre, itemPrecio, empleadoNombre) =>
-        set({ servicioId, comboId: undefined, empleadoId, duracionMinutos, itemNombre, itemPrecio, empleadoNombre, ultimaReservaPacienteNombre: undefined }),
+        set({ servicioId, comboId: undefined, empleadoId, duracionMinutos, itemNombre, itemPrecio, empleadoNombre, ultimaReserva: undefined }),
       setComboYEmpleado: (comboId, empleadoId, duracionMinutos, itemNombre, itemPrecio, empleadoNombre) =>
-        set({ comboId, servicioId: undefined, empleadoId, duracionMinutos, itemNombre, itemPrecio, empleadoNombre, ultimaReservaPacienteNombre: undefined }),
+        set({ comboId, servicioId: undefined, empleadoId, duracionMinutos, itemNombre, itemPrecio, empleadoNombre, ultimaReserva: undefined }),
       setFechaYHora: (fecha, hora) => set({ fecha, hora }),
-      setUltimaReservaPacienteNombre: (ultimaReservaPacienteNombre) => set({ ultimaReservaPacienteNombre }),
+      setUltimaReserva: (ultimaReserva) => set({ ultimaReserva }),
       clearEmpleado: () => set({ empleadoId: undefined, empleadoNombre: undefined, fecha: undefined, hora: undefined }),
       reset: () => set({ servicioId: undefined, comboId: undefined, empleadoId: undefined, itemNombre: undefined, itemPrecio: undefined, empleadoNombre: undefined, duracionMinutos: undefined, fecha: undefined, hora: undefined })
     }),

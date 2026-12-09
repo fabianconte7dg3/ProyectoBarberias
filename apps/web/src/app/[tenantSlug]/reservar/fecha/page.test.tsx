@@ -261,3 +261,64 @@ describe('FechaPage - filtro recibeReservas y store previo', () => {
     });
   });
 });
+
+describe('FechaPage - por qué un día no tiene horarios', () => {
+  const jornada = { inicio: '09:00:00', fin: '18:00:00' };
+  const abierto = { disponible: true, jornada, ocupados: [], almuerzo: null };
+  const cerrado = { disponible: false, jornada: null, ocupados: [], almuerzo: null };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // 8:00 p. m. en Panamá: la jornada de hoy ya terminó.
+    vi.setSystemTime(new Date('2026-12-08T20:00:00-05:00'));
+    vi.stubGlobal('EventSource', MockEventSource);
+    useBookingStore.getState().reset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    cleanup();
+  });
+
+  function abrir(fecha: string, disponibilidad: object | Error) {
+    useBookingStore.setState({ servicioId: 'srv-1', empleadoId: null, duracionMinutos: 30, fecha });
+    mockedFetchPublic.mockImplementation(async (path: string) => {
+      if (path.startsWith('/auth/staff/')) return [{ id: 'emp-1', rol: 'empleado' }];
+      if (disponibilidad instanceof Error) throw disponibilidad;
+      return disponibilidad;
+    });
+    render(
+      <TenantProvider tenant={tenantDemo}>
+        <FechaPage />
+      </TenantProvider>,
+    );
+  }
+
+  it('hoy con la jornada ya pasada', async () => {
+    abrir('2026-12-08', abierto);
+    expect(await screen.findByText('Hoy ya no quedan horarios, elige otro día.')).toBeTruthy();
+  });
+
+  it('un día en que no se atiende', async () => {
+    abrir('2026-12-10', cerrado);
+    expect(await screen.findByText(/Este día no se atiende/)).toBeTruthy();
+  });
+
+  it('un día lleno', async () => {
+    abrir('2026-12-10', {
+      ...abierto,
+      ocupados: [
+        { tipo: 'bloqueo', id: 'b1', inicio: '2026-12-10T09:00:00-05:00', fin: '2026-12-10T18:00:00-05:00' },
+      ],
+    });
+    expect(await screen.findByText(/ya no queda espacio para tu servicio/)).toBeTruthy();
+  });
+
+  it('si falla la consulta no inventa la causa', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    abrir('2026-12-10', new Error('red'));
+    expect(await screen.findByText(/No pudimos cargar los horarios/)).toBeTruthy();
+  });
+});

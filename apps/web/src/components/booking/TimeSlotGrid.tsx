@@ -12,6 +12,7 @@ interface Props {
   onSelect: (time: string) => void;
   duracionMinutos: number;
   loading?: boolean;
+  mensajeVacio?: string;
 }
 
 const GRUPOS: Array<{ label: string; icon: typeof Sunrise; enRango: (hora: number) => boolean }> = [
@@ -20,7 +21,14 @@ const GRUPOS: Array<{ label: string; icon: typeof Sunrise; enRango: (hora: numbe
   { label: 'Noche', icon: Moon, enRango: (h) => h >= 19 },
 ];
 
-export function TimeSlotGrid({ slots, selectedTime, onSelect, duracionMinutos, loading }: Props) {
+export function TimeSlotGrid({
+  slots,
+  selectedTime,
+  onSelect,
+  duracionMinutos,
+  loading,
+  mensajeVacio = 'No hay espacios libres para este día. Prueba seleccionando otra fecha.',
+}: Props) {
   if (loading) {
     return (
       <section aria-label="Cargando horarios" className="space-y-3">
@@ -42,7 +50,7 @@ export function TimeSlotGrid({ slots, selectedTime, onSelect, duracionMinutos, l
       <EmptyState
         icon={<Clock className="size-6" />}
         title="Sin horarios disponibles"
-        description="No hay espacios libres para este día. Prueba seleccionando otra fecha."
+        description={mensajeVacio}
       />
     );
   }

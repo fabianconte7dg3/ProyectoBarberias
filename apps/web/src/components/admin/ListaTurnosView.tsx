@@ -13,6 +13,7 @@ interface ListaTurnosViewProps {
   currentUserRole: string;
   onStatusChange: (citaId: string, nuevoEstado: CitaAgenda['estado']) => void;
   onCobrarClick?: (cita: CitaAgenda) => void;
+  onConsultaClick?: (cita: CitaAgenda) => void;
 }
 
 export function ListaTurnosView({
@@ -21,6 +22,7 @@ export function ListaTurnosView({
   currentUserRole,
   onStatusChange,
   onCobrarClick,
+  onConsultaClick,
 }: ListaTurnosViewProps) {
   const { terminologiaServicio } = useTenant();
 
@@ -70,6 +72,7 @@ export function ListaTurnosView({
                   cita={cita}
                   onStatusChange={onStatusChange}
                   onCobrarClick={onCobrarClick}
+                  onConsultaClick={onConsultaClick}
                   canEdit={canEdit}
                   showEmpleado
                 />

@@ -4,6 +4,7 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 import AdminEmpleadosPage from './page';
 import { TenantProvider, type TenantPublica } from '@/lib/tenant-context';
 import { fetchApi } from '@/lib/api';
+import { useAdminStore } from '@/lib/adminStore';
 
 let mockedRol: 'admin' | 'empleado' | 'recepcion' = 'admin';
 
@@ -235,5 +236,67 @@ describe('AdminEmpleadosPage - interruptor Recibe reservas', () => {
     expect(avisos).toHaveLength(1);
     expect(mockedFetchApi).toHaveBeenCalledTimes(1);
     expect(mockedFetchApi).toHaveBeenCalledWith('/usuarios');
+  });
+});
+
+describe('AdminEmpleadosPage - idoneidad', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedRol = 'admin';
+  });
+
+  afterEach(() => cleanup());
+
+  it('en veterinaria el admin guarda el número de idoneidad', async () => {
+    mockedFetchApi.mockResolvedValue(staffFixture);
+
+    render(
+      <TenantProvider tenant={{ ...tenantDemo, industria: 'veterinaria' }}>
+        <AdminEmpleadosPage />
+      </TenantProvider>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Número de idoneidad de Carlos Barbero' }),
+    );
+    fireEvent.change(await screen.findByLabelText('Número de idoneidad'), {
+      target: { value: ' MV-55 ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar idoneidad' }));
+
+    await waitFor(() =>
+      expect(mockedFetchApi).toHaveBeenCalledWith('/usuarios/emp-1/registro-profesional', {
+        method: 'PATCH',
+        body: JSON.stringify({ registroProfesional: 'MV-55' }),
+      }),
+    );
+  });
+});
+
+describe('AdminEmpleadosPage - modo soporte', () => {
+  afterEach(() => {
+    cleanup();
+    useAdminStore.setState({ impersonation: null });
+  });
+
+  it.each([false, true])('accesos deshabilitados con explicación: %s', async (soporte) => {
+    mockedRol = 'admin';
+    useAdminStore.setState({
+      impersonation: soporte ? { active: true, superAdminEmail: 'a@b.c' } : null,
+    });
+    mockedFetchApi.mockResolvedValue(staffFixture);
+
+    render(
+      <TenantProvider tenant={tenantDemo}>
+        <AdminEmpleadosPage />
+      </TenantProvider>,
+    );
+
+    const botones = [
+      ...(await screen.findAllByRole('button', { name: /Resetear PIN/ })),
+      screen.getByRole('button', { name: /Invitar Barbero/ }),
+    ] as HTMLButtonElement[];
+    expect(botones.map((b) => b.disabled)).toEqual(botones.map(() => soporte));
+    expect(screen.queryByText(/En modo soporte/) !== null).toBe(soporte);
   });
 });

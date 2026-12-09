@@ -250,5 +250,9 @@
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
+    /* Al imprimir, nada se estira a la altura de la pantalla (evita hojas en blanco). */
+    .min-h-screen {
+      min-height: 0 !important;
+    }
   }
 }

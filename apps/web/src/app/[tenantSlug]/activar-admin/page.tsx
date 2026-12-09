@@ -24,6 +24,7 @@ function ActivarAdminContent() {
   const searchParams = useSearchParams();
   const { nombreComercial } = useTenant();
   const token = searchParams.get('token') || '';
+  const esRecuperacion = token.startsWith('rec_');
   const estadoToken = useVerificarTokenActivacion(token);
 
   const [password, setPassword] = useState('');
@@ -74,7 +75,7 @@ function ActivarAdminContent() {
             </div>
             <p className="text-xs font-medium text-muted-foreground">{nombreComercial}</p>
             <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
-              Activa tu Cuenta de Administrador
+              {esRecuperacion ? 'Crea tu Nueva Contraseña' : 'Activa tu Cuenta de Administrador'}
             </h1>
             {!exito && estadoToken === 'valido' && (
               <p className="text-sm text-muted-foreground">
@@ -90,7 +91,7 @@ function ActivarAdminContent() {
               </div>
               <div className="space-y-1">
                 <h2 className="text-lg font-semibold text-foreground">
-                  ¡Cuenta Activada con Éxito!
+                  {esRecuperacion ? '¡Contraseña Actualizada!' : '¡Cuenta Activada con Éxito!'}
                 </h2>
                 <p className="text-sm text-muted-foreground">
                   Tu contraseña ha sido guardada de forma segura. Ya puedes ingresar a tu administración.
@@ -149,7 +150,13 @@ function ActivarAdminContent() {
                   disabled={!password || password !== confirmPassword}
                   className="w-full"
                 >
-                  <span>{loading ? 'Guardando y Activando...' : 'Establecer Contraseña y Activar'}</span>
+                  <span>
+                    {loading
+                      ? 'Guardando...'
+                      : esRecuperacion
+                        ? 'Guardar Nueva Contraseña'
+                        : 'Establecer Contraseña y Activar'}
+                  </span>
                   <ShieldCheck size={16} aria-hidden="true" />
                 </Button>
               </form>

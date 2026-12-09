@@ -278,6 +278,43 @@ describe('fetchApi (aislamiento de limpieza 401)', () => {
     expect(sessionStorage.getItem('volumetrix:sesion-vencida')).toBe(SESSION_EXPIRED_NOTICE);
   });
 
+  it('tras cerrar sesión a propósito redirige sin decir que la sesión venció', async () => {
+    seedSessions();
+    window.history.replaceState({}, '', '/negocio-a/admin/agenda');
+    const respuesta = (status: number) =>
+      new Response(JSON.stringify({}), { status, headers: { 'Content-Type': 'application/json' } });
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(respuesta(200))
+      .mockResolvedValueOnce(respuesta(401));
+
+    await fetchApi('/auth/logout', { method: 'POST' });
+    await expect(fetchApi('/citas')).rejects.toBeInstanceOf(ApiError);
+
+    expect(navigateSpy).toHaveBeenCalledWith('/negocio-a/admin/login');
+    expect(sessionStorage.getItem('volumetrix:sesion-vencida')).toBeNull();
+  });
+
+  it.each(['/auth/login/admin', '/auth/me', '/super-admin/tenants/t1/impersonar'])(
+    'si tras salir vuelve a haber sesión (%s), una expiración sí se avisa',
+    async (entrada) => {
+      seedSessions();
+      window.history.replaceState({}, '', '/negocio-a/admin/agenda');
+      const respuesta = (status: number) =>
+        new Response(JSON.stringify({}), { status, headers: { 'Content-Type': 'application/json' } });
+      vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(respuesta(200))
+        .mockResolvedValueOnce(respuesta(200))
+        .mockResolvedValueOnce(respuesta(401));
+
+      await fetchApi('/auth/logout', { method: 'POST' });
+      await fetchApi(entrada);
+      seedSessions();
+      await expect(fetchApi('/citas')).rejects.toBeInstanceOf(ApiError);
+
+      expect(sessionStorage.getItem('volumetrix:sesion-vencida')).toBe(SESSION_EXPIRED_NOTICE);
+    },
+  );
+
   it('no limpia admin-storage si el tenantSlug almacenado ya pertenece a otro negocio', async () => {
     seedSessions(); // tenantSlug: 'negocio-a'
     window.history.replaceState({}, '', '/negocio-b/admin/agenda');

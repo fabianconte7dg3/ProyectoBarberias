@@ -7,13 +7,15 @@ import { format } from 'date-fns';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { useTenant } from '@/lib/tenant-context';
-import { getTerminologiaAtencion } from '@/lib/industrias';
+import { useAdminStore } from '@/lib/adminStore';
+import { getTerminologiaAtencion, tieneCarnetSalud } from '@/lib/industrias';
 import { DateNavigator } from '@/components/admin/DateNavigator';
 import { TimelineGrid } from '@/components/admin/TimelineGrid';
 import { ListaTurnosView } from '@/components/admin/ListaTurnosView';
 import { CitaAgenda } from '@/components/admin/CitaCard';
 import { QuickWalkInModal } from '@/components/admin/QuickWalkInModal';
 import { CobrarCitaModal } from '@/components/admin/CobrarCitaModal';
+import { ConsultaDialog } from '@/components/clinica/ConsultaDialog';
 import { MiDesempenoModal } from '@/components/admin/MiDesempenoModal';
 import { VentaMostradorModal } from '@/components/admin/VentaMostradorModal';
 import { Button } from '@/components/ui/button';
@@ -60,6 +62,12 @@ function AdminAgendaContent() {
   const [loading, setLoading] = useState(true);
   const [isWalkInOpen, setIsWalkInOpen] = useState(false);
   const [citaParaCobrar, setCitaParaCobrar] = useState<CitaAgenda | null>(null);
+  const [citaParaConsulta, setCitaParaConsulta] = useState<CitaAgenda | null>(null);
+  const esSoporte = useAdminStore((s) => Boolean(s.impersonation?.active));
+  const puedeConsultar =
+    tieneCarnetSalud(industria) &&
+    !esSoporte &&
+    (currentUser?.rol === 'admin' || currentUser?.rol === 'empleado');
   const [isMiDesempenoOpen, setIsMiDesempenoOpen] = useState(false);
   const [isVentaMostradorOpen, setIsVentaMostradorOpen] = useState(false);
 
@@ -377,6 +385,7 @@ function AdminAgendaContent() {
             currentUserRole={currentUser.rol}
             onStatusChange={handleStatusChange}
             onCobrarClick={(cita) => setCitaParaCobrar(cita)}
+            onConsultaClick={puedeConsultar ? setCitaParaConsulta : undefined}
           />
         ) : (
           <ListaTurnosView
@@ -385,6 +394,7 @@ function AdminAgendaContent() {
             currentUserRole={currentUser.rol}
             onStatusChange={handleStatusChange}
             onCobrarClick={(cita) => setCitaParaCobrar(cita)}
+            onConsultaClick={puedeConsultar ? setCitaParaConsulta : undefined}
           />
         )}
       </main>
@@ -396,6 +406,17 @@ function AdminAgendaContent() {
           onSuccess={loadCitas}
           empleados={empleados}
           initialDate={selectedDate}
+        />
+      )}
+
+      {citaParaConsulta?.pacienteId && (
+        <ConsultaDialog
+          pacienteId={citaParaConsulta.pacienteId}
+          pacienteNombre={citaParaConsulta.pacienteNombre || 'la mascota'}
+          citaId={citaParaConsulta.id}
+          yaRegistrada={citaParaConsulta.tieneConsulta}
+          onClose={() => setCitaParaConsulta(null)}
+          onCreated={loadCitas}
         />
       )}
 

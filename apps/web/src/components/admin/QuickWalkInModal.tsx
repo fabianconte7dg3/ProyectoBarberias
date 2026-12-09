@@ -25,7 +25,7 @@ import { Alert } from '@/components/ui/alert';
 import { Switch } from '@/components/ui/switch';
 import { MAX_ESPECIE_PACIENTE, MAX_NOMBRE_PACIENTE, reservaClienteSchema } from '@/lib/types';
 import { coincideTelefonoExactoPorDigitos } from '@/lib/telefono';
-import { formatNumeroExpediente } from '@/lib/carnet-salud';
+import { formatNumeroExpediente, normalizarNombreSalud } from '@/lib/carnet-salud';
 
 interface Empleado {
   id: string;
@@ -79,6 +79,13 @@ function esMismoTelefonoBusqueda(a: string, b: string): boolean {
   const trimB = b.trim();
   if (!trimA || !trimB) return false;
   return trimA === trimB || coincideTelefonoExactoPorDigitos(trimA, trimB);
+}
+
+// ¿Se escribió un nombre que no es el del dueño del teléfono? Ignora tildes y mayúsculas.
+function esOtroNombre(registrado: string | null | undefined, escrito: string): boolean {
+  const a = normalizarNombreSalud(registrado);
+  const b = normalizarNombreSalud(escrito);
+  return Boolean(a && b && a !== b);
 }
 
 interface QuickWalkInModalProps {
@@ -140,6 +147,7 @@ export function QuickWalkInModal({
   const nombreAutocompletadoRef = useRef(false);
   const sinMascotaRef = useRef(false);
   const nuevaMascotaNombreRef = useRef('');
+  const bloqueTelefonoRef = useRef<HTMLDivElement>(null);
 
   const actualizarNombre = useCallback((valor: string, autocompletado: boolean) => {
     nombreCompletoRef.current = valor;
@@ -411,6 +419,14 @@ export function QuickWalkInModal({
               !c.telefonoWhatsapp ||
               coincideTelefonoExactoPorDigitos(c.telefonoWhatsapp, telefonoLimpio!),
           );
+          if (match && esOtroNombre(match.nombreCompleto, nombreCompleto)) {
+            // Se confirmó antes de que llegara la búsqueda: mostrar el aviso (y las
+            // mascotas del cliente) y esperar a que se vuelva a confirmar.
+            ultimaBusquedaRef.current = '';
+            await buscarClientePorTelefono(telefonoWhatsapp);
+            bloqueTelefonoRef.current?.scrollIntoView?.({ block: 'center' });
+            return;
+          }
           if (match) {
             clienteExistenteIdRef.current = match.id;
             ultimaBusquedaRef.current = telefonoWhatsapp.trim();
@@ -494,6 +510,7 @@ export function QuickWalkInModal({
         if (!open && !isLoading) onClose();
       }}
       disablePointerDismissal={isLoading}
+      protegerDatos
     >
       <DialogContent size="md" className="overflow-hidden">
         <DialogHeader>
@@ -520,7 +537,7 @@ export function QuickWalkInModal({
               />
             </Field>
 
-            <div className="space-y-2">
+            <div ref={bloqueTelefonoRef} className="space-y-2">
               <Field label="Teléfono WhatsApp" required error={telefonoError}>
                 <Input
                   type="tel"
@@ -556,6 +573,15 @@ export function QuickWalkInModal({
                   onBlur={handleTelefonoBlur}
                 />
               </Field>
+
+              {clienteEncontrado &&
+                esOtroNombre(clienteEncontrado.nombreCompleto, nombreCompleto) && (
+                  <Alert variant="warning">
+                    Este teléfono ya está registrado a nombre de{' '}
+                    <strong>{clienteEncontrado.nombreCompleto}</strong>. La cita quedará a su
+                    nombre; si es otra persona, usa otro teléfono.
+                  </Alert>
+                )}
 
               {/* Alerta de inasistencias/bloqueo — no bloquea automático, solo informa al
                   staff (ver Plan_Sistema_Agenda_AntiAbuso_Confirmacion.md §3) */}

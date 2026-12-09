@@ -9,7 +9,6 @@ import {
   BellRing,
   Bug,
   Check,
-  ClipboardList,
   Copy,
   Edit,
   ExternalLink,
@@ -52,6 +51,7 @@ import {
 } from '@/lib/carnet-salud';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { PesoChart } from '@/components/carnet/PesoChart';
+import { HistoriaClinica } from '@/components/clinica/HistoriaClinica';
 import { RegistrarSaludDialog } from '@/components/carnet/RegistrarSaludDialog';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -73,16 +73,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { ToastProvider, useToast } from '@/components/ui/toast';
 import { cn } from '@/lib/utils';
-
-interface NotaClinicaMias {
-  id: string;
-  pacienteId: string;
-  diagnostico: string | null;
-  tratamiento: string | null;
-  proximaRevisionEn: string | null;
-  createdAt: string;
-  cita: { inicioEstimado: string; notas: string | null } | null;
-}
 
 interface FichaFormState {
   nombre: string;
@@ -126,11 +116,6 @@ function FichaPacienteContent() {
   const [ficha, setFicha] = useState<PacienteFichaResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  // Notas clínicas propias del usuario actual filtradas por esta mascota
-  const [misNotas, setMisNotas] = useState<NotaClinicaMias[]>([]);
-  const [loadingNotas, setLoadingNotas] = useState(true);
-  const [errorNotas, setErrorNotas] = useState<string | null>(null);
 
   // Diálogo de nuevo registro
   const [dialogAbierto, setDialogAbierto] = useState(false);
@@ -229,26 +214,10 @@ function FichaPacienteContent() {
     }
   }, [pacienteId, ensureCarnetToken]);
 
-  const cargarMisNotas = useCallback(async () => {
-    setLoadingNotas(true);
-    setErrorNotas(null);
-    try {
-      const res = await fetchApi<NotaClinicaMias[]>('/notas-clinicas/mias');
-      setMisNotas((res || []).filter((n) => n.pacienteId === pacienteId));
-    } catch (err) {
-      setErrorNotas(mensajeDeError(err, 'No se pudieron cargar tus notas de consulta.'));
-    } finally {
-      setLoadingNotas(false);
-    }
-  }, [pacienteId]);
-
   useEffect(() => {
     if (!canRender || !esVeterinaria) return;
-    void Promise.resolve().then(() => {
-      void cargarFicha();
-      void cargarMisNotas();
-    });
-  }, [canRender, esVeterinaria, cargarFicha, cargarMisNotas]);
+    void Promise.resolve().then(cargarFicha);
+  }, [canRender, esVeterinaria, cargarFicha]);
 
   const vacunas = useMemo(
     () => (ficha?.registros || []).filter((r) => r.tipo === 'vacuna'),
@@ -663,10 +632,7 @@ function FichaPacienteContent() {
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => {
-            void cargarFicha();
-            void cargarMisNotas();
-          }}
+          onClick={() => void cargarFicha()}
         >
           <RefreshCw aria-hidden="true" />
           <span>Actualizar</span>
@@ -871,6 +837,15 @@ function FichaPacienteContent() {
               </Button>
             </div>
           </section>
+        )}
+
+        {!esRecepcion && (
+          <HistoriaClinica
+            tenantSlug={tenantSlug}
+            pacienteId={pacienteId}
+            pacienteNombre={paciente.nombre}
+            activo={paciente.activo}
+          />
         )}
 
         {/* Vacunas */}
@@ -1278,72 +1253,6 @@ function FichaPacienteContent() {
                   </dd>
                 </div>
               </dl>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Mis notas de consulta */}
-        <Card>
-          <CardHeader className="border-b border-border pb-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <ClipboardList className="size-4 text-primary shrink-0" aria-hidden="true" />
-                <CardTitle>Mis notas de consulta</CardTitle>
-              </div>
-              <CardDescription className="mt-1">
-                Solo ves las notas clínicas que tú escribiste para {paciente.nombre}.
-              </CardDescription>
-            </div>
-            <CardAction>
-              <Badge variant="neutral" className="tabular">
-                {misNotas.length}
-              </Badge>
-            </CardAction>
-          </CardHeader>
-          <CardContent className="pt-4">
-            {errorNotas ? (
-              <Alert variant="warning">{errorNotas}</Alert>
-            ) : loadingNotas ? (
-              <Skeleton className="h-20 w-full rounded-xl" />
-            ) : misNotas.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No tienes notas clínicas registradas para esta mascota.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {misNotas.map((nota) => (
-                  <div
-                    key={nota.id}
-                    className="rounded-xl border border-border bg-surface p-3.5 space-y-2"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-muted-foreground tabular">
-                        {formatFechaHoraCorta(nota.cita?.inicioEstimado || nota.createdAt)}
-                      </span>
-                      {nota.proximaRevisionEn && (
-                        <Badge variant="primary" className="tabular">
-                          Próx. revisión: {formatFechaCorta(nota.proximaRevisionEn)}
-                        </Badge>
-                      )}
-                    </div>
-                    {nota.cita?.notas && (
-                      <p className="text-xs text-muted-foreground">
-                        <strong>Motivo:</strong> {nota.cita.notas}
-                      </p>
-                    )}
-                    {nota.diagnostico && (
-                      <p className="text-sm text-foreground whitespace-pre-wrap">
-                        <strong>Diagnóstico:</strong> {nota.diagnostico}
-                      </p>
-                    )}
-                    {nota.tratamiento && (
-                      <p className="text-sm text-foreground whitespace-pre-wrap">
-                        <strong>Tratamiento:</strong> {nota.tratamiento}
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
             )}
           </CardContent>
         </Card>

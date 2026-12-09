@@ -137,7 +137,7 @@ describe('AdminPacienteFichaPage', () => {
     vi.restoreAllMocks();
   });
 
-  it('muestra cabecera, alergias, gráfica de peso, notas propias filtradas y oculta botones clínicos a recepción', async () => {
+  it('muestra cabecera, alergias, gráfica de peso, historia clínica y oculta botones clínicos a recepción', async () => {
     mockedFetchApi.mockImplementation(async (path: string) => {
       if (path === '/auth/me') {
         return {
@@ -150,28 +150,6 @@ describe('AdminPacienteFichaPage', () => {
       }
       if (path === '/pacientes/pac-1/ficha') {
         return makeFichaBase();
-      }
-      if (path === '/notas-clinicas/mias') {
-        return [
-          {
-            id: 'nc-1',
-            pacienteId: 'pac-1',
-            diagnostico: 'Otitis leve',
-            tratamiento: 'Gotas óticas 7 días',
-            proximaRevisionEn: null,
-            createdAt: '2026-10-01T10:30:00.000Z',
-            cita: { inicioEstimado: '2026-10-01T10:00:00.000Z', notas: 'Se rasca la oreja' },
-          },
-          {
-            id: 'nc-otra',
-            pacienteId: 'pac-999',
-            diagnostico: 'Nota de otra mascota',
-            tratamiento: null,
-            proximaRevisionEn: null,
-            createdAt: '2026-10-01T11:00:00.000Z',
-            cita: null,
-          },
-        ];
       }
       throw new Error(`Unexpected path: ${path}`);
     });
@@ -204,9 +182,10 @@ describe('AdminPacienteFichaPage', () => {
     expect(screen.queryByRole('button', { name: 'Desparasitación' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Peso y temperatura' })).toBeTruthy();
 
-    // Notas filtradas por pacienteId
-    expect(screen.getByText(/Otitis leve/)).toBeTruthy();
-    expect(screen.queryByText(/Nota de otra mascota/)).toBeNull();
+    // Recepción no ve ni pide la historia clínica
+    expect(screen.queryByText('Historia clínica')).toBeNull();
+    expect(mockedFetchApi).not.toHaveBeenCalledWith('/notas-clinicas/paciente/pac-1');
+    expect(mockedFetchApi).not.toHaveBeenCalledWith('/recetas/paciente/pac-1');
     // No se muestra peso_kg
     expect(screen.queryByText(/peso_kg/i)).toBeNull();
   });
@@ -231,7 +210,7 @@ describe('AdminPacienteFichaPage', () => {
       if (path === '/pacientes/pac-1/ficha' && (!opts?.method || opts.method === 'GET')) {
         return makeFichaBase();
       }
-      if (path === '/notas-clinicas/mias') {
+      if (path === '/notas-clinicas/paciente/pac-1' || path === '/recetas/paciente/pac-1') {
         return [];
       }
       if (path === '/pacientes/pac-1/registros' && opts?.method === 'POST') {
@@ -404,7 +383,7 @@ describe('AdminPacienteFichaPage', () => {
       if (path === '/pacientes/pac-1/ficha') {
         return fichaConPendiente;
       }
-      if (path === '/notas-clinicas/mias') {
+      if (path === '/notas-clinicas/paciente/pac-1' || path === '/recetas/paciente/pac-1') {
         return [];
       }
       if (path === '/pacientes/pac-1/carnet-enlace' && opts?.method === 'POST') {
@@ -494,7 +473,7 @@ describe('AdminPacienteFichaPage', () => {
         };
       }
       if (path === '/pacientes/pac-1/ficha') return fichaInactiva;
-      if (path === '/notas-clinicas/mias') return [];
+      if (path === '/notas-clinicas/paciente/pac-1' || path === '/recetas/paciente/pac-1') return [];
       throw new Error(`Unexpected path: ${path}`);
     });
 

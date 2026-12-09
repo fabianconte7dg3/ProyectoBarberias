@@ -1,17 +1,45 @@
 'use client';
 
-import type { ComponentProps } from 'react';
+import { createContext, useContext, useState, type ComponentProps } from 'react';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-export type DialogProps = ComponentProps<typeof DialogPrimitive.Root>;
+export type DialogProps = ComponentProps<typeof DialogPrimitive.Root> & {
+  /**
+   * Para formularios: en cuanto se escribe o elige algo, tocar fuera ya no cierra
+   * el diálogo (la X, «Cancelar» y Escape sí).
+   */
+  protegerDatos?: boolean;
+};
+
+const MarcarDatosContext = createContext<(() => void) | undefined>(undefined);
 
 /**
  * Modal accesible con focus trap, cierre por Escape, bloqueo de scroll y hoja inferior en móvil.
  */
-export function Dialog({ modal = true, ...props }: DialogProps) {
-  return <DialogPrimitive.Root modal={modal} {...props} />;
+export function Dialog({
+  modal = true,
+  protegerDatos = false,
+  disablePointerDismissal,
+  onOpenChangeComplete,
+  ...props
+}: DialogProps) {
+  const [conDatos, setConDatos] = useState(false);
+
+  return (
+    <MarcarDatosContext.Provider value={protegerDatos ? () => setConDatos(true) : undefined}>
+      <DialogPrimitive.Root
+        modal={modal}
+        disablePointerDismissal={disablePointerDismissal || conDatos}
+        onOpenChangeComplete={(open) => {
+          if (!open) setConDatos(false);
+          onOpenChangeComplete?.(open);
+        }}
+        {...props}
+      />
+    </MarcarDatosContext.Provider>
+  );
 }
 
 export const DialogTrigger = DialogPrimitive.Trigger;
@@ -39,6 +67,8 @@ export function DialogContent({
   closeLabel = 'Cerrar diálogo',
   ...props
 }: DialogContentProps) {
+  const marcarDatos = useContext(MarcarDatosContext);
+
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop
@@ -56,6 +86,11 @@ export function DialogContent({
             sizeClasses[size],
             className,
           )}
+          // Los botones cuentan: sugerencias y atajos rellenan campos sin evento de cambio.
+          onChangeCapture={marcarDatos}
+          onClickCapture={(e) => {
+            if ((e.target as Element).closest('button')) marcarDatos?.();
+          }}
           {...props}
         >
           {/* Indicador visual de hoja inferior solo en móvil */}

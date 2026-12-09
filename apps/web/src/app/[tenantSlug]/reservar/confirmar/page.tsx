@@ -51,8 +51,8 @@ function ConfirmarContent() {
     empleadoNombre,
     fecha,
     hora,
-    ultimaReservaPacienteNombre,
-    setUltimaReservaPacienteNombre,
+    ultimaReserva,
+    setUltimaReserva,
     clearEmpleado,
     reset,
   } = useBookingStore();
@@ -217,7 +217,7 @@ function ConfirmarContent() {
       if (empleadoId && empleadoId.trim().length > 0) {
         citaPayload.empleadoId = empleadoId;
       }
-      await fetchPublic('/citas/publica', {
+      const cita = await fetchPublic<{ empleadoId?: string } | null>('/citas/publica', {
         method: 'POST',
         headers: {
           'x-tenant-slug': tenantSlug,
@@ -225,8 +225,28 @@ function ConfirmarContent() {
         body: JSON.stringify(citaPayload),
       });
 
+      // Con «Cualquiera», quien atiende lo asigna el servidor al crear la cita.
+      let atiende = empleadoNombre || null;
+      if (!atiende && cita?.empleadoId) {
+        try {
+          const staff = await fetchPublic<Array<{ id: string; nombreCompleto?: string }>>(
+            `/auth/staff/${tenantSlug}`,
+          );
+          atiende = staff.find((s) => s.id === cita.empleadoId)?.nombreCompleto ?? null;
+        } catch {
+          // La cita ya quedó creada: se confirma sin ese dato.
+        }
+      }
+
       reset();
-      setUltimaReservaPacienteNombre(nombrePacienteFinal || null);
+      setUltimaReserva({
+        fecha: fecha!,
+        hora: hora!,
+        servicioNombre: itemNombre || tenant.terminologiaServicio,
+        precio: itemPrecio || '0.00',
+        empleadoNombre: atiende,
+        pacienteNombre: nombrePacienteFinal || null,
+      });
       router.replace(`/${tenantSlug}/reservar/confirmar?status=success`);
       setStatus('success');
     } catch (error) {
@@ -253,12 +273,7 @@ function ConfirmarContent() {
   }
 
   if (status === 'success') {
-    return (
-      <SuccessView
-        tenantSlug={tenantSlug}
-        pacienteNombre={ultimaReservaPacienteNombre}
-      />
-    );
+    return <SuccessView tenantSlug={tenantSlug} reserva={ultimaReserva} />;
   }
 
   if (profesionalNoDisponible) {

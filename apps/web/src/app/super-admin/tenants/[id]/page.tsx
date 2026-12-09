@@ -5,6 +5,7 @@ import { mensajeDeError } from '@/lib/errores';
 import { useRouter } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminStore } from '@/lib/adminStore';
+import { RecuperarAccesoDueno } from '@/components/super-admin/RecuperarAccesoDueno';
 import {
   Users,
   AlertTriangle,
@@ -43,6 +44,7 @@ interface TenantDetail {
     planId: 'independiente' | 'basico' | 'pro' | 'premium';
     planSuscripcion: 'independiente' | 'basico' | 'pro' | 'premium';
     bloqueadoPorPlataforma: boolean;
+    telefonoNegocio?: string | null;
     createdAt: string;
   };
   staff: Array<{
@@ -228,6 +230,11 @@ export default function TenantDetailPage({ params }: { params: Promise<{ id: str
               <ShieldCheck aria-hidden="true" />
               <span>{impersonando ? 'Iniciando sesión...' : 'Entrar como negocio'}</span>
             </Button>
+
+            <RecuperarAccesoDueno
+              tenantId={barberia.id}
+              nombreComercial={barberia.nombreComercial}
+            />
 
             <a
               href={`/${barberia.slug}/admin`}

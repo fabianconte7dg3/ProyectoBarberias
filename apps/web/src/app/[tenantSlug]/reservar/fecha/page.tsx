@@ -15,7 +15,12 @@ import { ArrowLeft, ArrowRight, CalendarOff } from 'lucide-react';
 import { format, parse } from 'date-fns';
 import { reservaFechaHoraSchema } from '@/lib/types';
 import { fetchPublic, API_URL } from '@/lib/api';
-import { calcularSlotsDisponibles, DisponibilidadDia } from '@/lib/disponibilidad';
+import { formatInTimeZone } from 'date-fns-tz';
+import {
+  calcularSlotsDisponibles,
+  DisponibilidadDia,
+  PANAMA_TIME_ZONE,
+} from '@/lib/disponibilidad';
 
 export default function FechaPage() {
   const router = useRouter();
@@ -40,6 +45,8 @@ export default function FechaPage() {
   const [eleccionLocal, setEleccionLocal] = useState<{ fecha: string; hora?: string } | null>(null);
   const [slots, setSlots] = useState<string[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(true);
+  // Por qué la lista puede venir vacía, cuando no es simplemente falta de espacio.
+  const [causaSinSlots, setCausaSinSlots] = useState<'error' | 'sin_atencion' | null>(null);
   const [sinEquipoDisponible, setSinEquipoDisponible] = useState(false);
   const [profesionalDeshabilitado, setProfesionalDeshabilitado] = useState<string | null>(null);
 
@@ -80,38 +87,35 @@ export default function FechaPage() {
 
       setSinEquipoDisponible(false);
 
-      if (empleadoIdStore) {
-        if (!habilitados.some((e) => e.id === empleadoIdStore)) {
-          const nombreExcluido =
-            empleadoNombre ||
-            staffData?.find((s) => s.id === empleadoIdStore)?.nombreCompleto ||
-            tenant.terminologiaEmpleado;
-          setProfesionalDeshabilitado(nombreExcluido);
-          clearEmpleado();
-          setSlots([]);
-          return;
-        }
-        const disp = await fetchPublic<DisponibilidadDia>(
-          `/horarios/disponibilidad?empleadoId=${empleadoIdStore}&fecha=${selectedDate}`,
-        );
-        setSlots(calcularSlotsDisponibles(selectedDate, duracionMinutos, disp));
-      } else {
-        const disponibilidades = await Promise.all(
-          habilitados.map((e) =>
-            fetchPublic<DisponibilidadDia>(
-              `/horarios/disponibilidad?empleadoId=${e.id}&fecha=${selectedDate}`,
-            ),
-          ),
-        );
-        const union = new Set<string>();
-        disponibilidades.forEach((d) =>
-          calcularSlotsDisponibles(selectedDate, duracionMinutos, d).forEach((s) => union.add(s)),
-        );
-        setSlots(Array.from(union).sort());
+      if (empleadoIdStore && !habilitados.some((e) => e.id === empleadoIdStore)) {
+        const nombreExcluido =
+          empleadoNombre ||
+          staffData?.find((s) => s.id === empleadoIdStore)?.nombreCompleto ||
+          tenant.terminologiaEmpleado;
+        setProfesionalDeshabilitado(nombreExcluido);
+        clearEmpleado();
+        setSlots([]);
+        return;
       }
+
+      const empleadoIds = empleadoIdStore ? [empleadoIdStore] : habilitados.map((e) => e.id);
+      const disponibilidades = await Promise.all(
+        empleadoIds.map((id) =>
+          fetchPublic<DisponibilidadDia>(
+            `/horarios/disponibilidad?empleadoId=${id}&fecha=${selectedDate}`,
+          ),
+        ),
+      );
+      const union = new Set<string>();
+      disponibilidades.forEach((d) =>
+        calcularSlotsDisponibles(selectedDate, duracionMinutos, d).forEach((s) => union.add(s)),
+      );
+      setSlots(Array.from(union).sort());
+      setCausaSinSlots(disponibilidades.every((d) => !d.disponible) ? 'sin_atencion' : null);
     } catch (err) {
       console.error('Error cargando disponibilidad:', err);
       setSlots([]);
+      setCausaSinSlots('error');
     } finally {
       setLoadingSlots(false);
     }
@@ -249,6 +253,17 @@ export default function FechaPage() {
     );
   }
 
+  const mensajeSinSlots =
+    causaSinSlots === 'error'
+      ? 'No pudimos cargar los horarios. Revisa tu conexión y vuelve a elegir el día.'
+      : causaSinSlots === 'sin_atencion'
+        ? empleadoNombre
+          ? `${empleadoNombre} no atiende este día. Elige otra fecha.`
+          : 'Este día no se atiende. Elige otra fecha.'
+        : selectedDate === formatInTimeZone(new Date(), PANAMA_TIME_ZONE, 'yyyy-MM-dd')
+          ? 'Hoy ya no quedan horarios, elige otro día.'
+          : `Este día ya no queda espacio para tu ${tenant.terminologiaServicio.toLowerCase()}. Elige otra fecha.`;
+
   const formattedSelectedTime = selectedTime
     ? format(parse(selectedTime, 'HH:mm', new Date()), 'hh:mm a')
     : null;
@@ -300,6 +315,7 @@ export default function FechaPage() {
               onSelect={handleTimeSelect}
               duracionMinutos={duracionMinutos}
               loading={loadingSlots}
+              mensajeVacio={mensajeSinSlots}
             />
           )}
         </div>

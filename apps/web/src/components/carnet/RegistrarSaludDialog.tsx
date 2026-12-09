@@ -506,6 +506,7 @@ export function RegistrarSaludDialog({
         if (!saving) onOpenChange(next);
       }}
       disablePointerDismissal={saving}
+      protegerDatos
     >
       <DialogContent size="md" showCloseButton={!saving}>
         {open && (

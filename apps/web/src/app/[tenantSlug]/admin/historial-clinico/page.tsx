@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { useTenant } from '@/lib/tenant-context';
+import { tieneCarnetSalud } from '@/lib/industrias';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { RefreshCw, Stethoscope, ClipboardList } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,7 @@ interface NotaClinicaPropia {
   tratamiento: string | null;
   proximaRevisionEn: string | null;
   createdAt: string;
+  motivo?: string | null;
   paciente: { nombre: string; cliente: { nombreCompleto: string | null } | null } | null;
   cita: { inicioEstimado: string; notas: string | null } | null;
 }
@@ -28,7 +30,7 @@ interface NotaClinicaPropia {
 export default function HistorialClinicoPage() {
   const params = useParams();
   const tenantSlug = params.tenantSlug as string;
-  const { terminologiaCliente } = useTenant();
+  const { terminologiaCliente, industria } = useTenant();
 
   const { currentUser, isChecking, isAuthorized } = useAdminAuth({ tenantSlug });
   const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
@@ -73,7 +75,11 @@ export default function HistorialClinicoPage() {
     <div className="min-h-screen min-w-0 bg-background text-foreground flex flex-col font-sans">
       <AdminPageHeader
         title="Historial Clínico"
-        description="Tus propias notas clínicas — el diagnóstico y tratamiento son visibles solo para ti."
+        description={
+          tieneCarnetSalud(industria)
+            ? 'Las notas clínicas que tú escribiste. En la ficha de cada mascota las ven los veterinarios y la dirección.'
+            : 'Tus propias notas clínicas — el diagnóstico y tratamiento son visibles solo para ti.'
+        }
       >
         <Button type="button" variant="outline" size="sm" onClick={loadNotas} disabled={loading}>
           <RefreshCw className={loading ? 'animate-spin' : ''} />
@@ -102,7 +108,7 @@ export default function HistorialClinicoPage() {
           <EmptyState
             icon={<Stethoscope />}
             title="Aún no has registrado notas clínicas"
-            description="Se crean al cobrar/cerrar una cita con un paciente asignado — quedarán aquí, visibles solo para ti."
+            description="Se crean desde la cita, la ficha o al cobrar. Las que escribas quedarán aquí."
           />
         ) : (
           notas.length > 0 && (
@@ -188,10 +194,12 @@ export default function HistorialClinicoPage() {
                     </CardHeader>
 
                     <CardContent className="space-y-5 pt-5">
-                      {selected.cita?.notas && (
+                      {(selected.motivo || selected.cita?.notas) && (
                         <div>
                           <h4 className="text-xs font-medium text-muted-foreground mb-1">Motivo de la visita</h4>
-                          <p className="text-sm text-foreground">{selected.cita.notas}</p>
+                          <p className="text-sm text-foreground">
+                            {selected.motivo || selected.cita?.notas}
+                          </p>
                         </div>
                       )}
 

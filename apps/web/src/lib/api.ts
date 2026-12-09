@@ -21,6 +21,23 @@ export class ApiError extends Error {
   }
 }
 
+export const ESPERA_RENOVACION_MS = 2000;
+const SALIDA_VOLUNTARIA_KEY = 'volumetrix:salida-voluntaria';
+
+function esSesionViva(endpoint: string): boolean {
+  const ruta = endpoint.split('?')[0];
+  return ruta.startsWith('/auth/login/') || ruta === '/auth/me' || ruta.endsWith('/impersonar');
+}
+
+function marcarSalidaVoluntaria(salio: boolean) {
+  try {
+    if (salio) window.sessionStorage?.setItem(SALIDA_VOLUNTARIA_KEY, '1');
+    else window.sessionStorage?.removeItem(SALIDA_VOLUNTARIA_KEY);
+  } catch {
+    // Ignorar si sessionStorage no está disponible
+  }
+}
+let renovacionEnCurso: Promise<unknown> = Promise.resolve();
 let activeAdminTenantSlug: string | null = null;
 let redirigiendoPor401 = false;
 let navegarALogin = (url: string) => {
@@ -231,7 +248,10 @@ function manejar401(
 
   redirigiendoPor401 = true;
   try {
-    window.sessionStorage?.setItem(SESSION_EXPIRED_STORAGE_KEY, SESSION_EXPIRED_NOTICE);
+    // Tras cerrar sesión a propósito, «atrás» no debe decir que la sesión venció.
+    if (!window.sessionStorage?.getItem(SALIDA_VOLUNTARIA_KEY)) {
+      window.sessionStorage?.setItem(SESSION_EXPIRED_STORAGE_KEY, SESSION_EXPIRED_NOTICE);
+    }
   } catch {
     // Ignorar si sessionStorage no está disponible
   }
@@ -274,6 +294,16 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
     }
   }
 
+  // Cerrar sesión espera a la renovación en curso para que su cookie no llegue
+  // después; con tope, para no quedarse colgado.
+  if (normalizedEndpoint === '/auth/logout') {
+    marcarSalidaVoluntaria(true);
+    await Promise.race([
+      renovacionEnCurso,
+      new Promise((resolve) => setTimeout(resolve, ESPERA_RENOVACION_MS)),
+    ]);
+  }
+
   const method = (options.method || 'GET').toUpperCase();
   const response = await fetch(url, {
     ...options,
@@ -302,8 +332,21 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
     clearSuperAdminToken();
     redirigiendoPor401 = false;
   }
+  // Hay sesión viva (login, otra pestaña o soporte): una expiración vuelve a avisarse.
+  if (esSesionViva(normalizedEndpoint)) marcarSalidaVoluntaria(false);
 
   return response.json() as Promise<T>;
+}
+
+/**
+ * Renueva la cookie de sesión del negocio. Silenciosa a propósito: usa `fetch`
+ * directo para que un fallo no pase por `manejar401` (ni limpia ni redirige).
+ */
+export function renovarSesion(): void {
+  renovacionEnCurso = fetch(`${API_URL}/auth/renovar`, {
+    method: 'POST',
+    credentials: 'include',
+  }).catch(() => {});
 }
 
 async function leerMensajeError(response: Response): Promise<string> {

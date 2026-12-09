@@ -86,7 +86,7 @@ describe('ConfirmarReservaPage - validación de motivo, mascota/paciente y enví
       empleadoNombre: 'Dr. Vet',
       fecha: '2099-06-15',
       hora: '10:00',
-      ultimaReservaPacienteNombre: undefined,
+      ultimaReserva: undefined,
     });
   });
 
@@ -170,6 +170,10 @@ describe('ConfirmarReservaPage - validación de motivo, mascota/paciente y enví
 
     expect(await screen.findByText(/¡Reserva confirmada!/i)).toBeTruthy();
     expect(screen.getByText('Firulais')).toBeTruthy();
+    expect(screen.getByText('lunes 15 de junio')).toBeTruthy();
+    expect(screen.getByText('10:00 AM')).toBeTruthy();
+    expect(screen.getByText('Consulta', { selector: 'p.truncate' })).toBeTruthy();
+    expect(screen.getByText('Dr. Vet')).toBeTruthy();
   });
 
   it('veterinaria sin especie en configCamposPersonalizados no muestra campo especie', () => {
@@ -340,6 +344,31 @@ describe('ConfirmarReservaPage - validación de motivo, mascota/paciente y enví
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Ya tienes una reserva pendiente');
-    expect(scrollIntoViewMock).toHaveBeenCalled();
+    await waitFor(() => expect(scrollIntoViewMock).toHaveBeenCalled());
+  });
+
+  it('con «Cualquiera» muestra en la confirmación a quien asignó el servidor', async () => {
+    useBookingStore.setState({ empleadoId: null, empleadoNombre: null, itemNombre: 'Corte' });
+    mockedFetchPublic.mockImplementation(async (path: string) => {
+      if (path === '/clientes/publico') return { id: 'cli-1' };
+      if (path === '/citas/publica') return { id: 'cita-1', empleadoId: 'emp-2' };
+      return [{ id: 'emp-2', nombreCompleto: 'Pedro Asignado', rol: 'empleado' }];
+    });
+
+    render(
+      <TenantProvider tenant={tenantBarberia}>
+        <ConfirmarReservaPage />
+      </TenantProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Nombre y apellido/i), {
+      target: { value: 'Ana López' },
+    });
+    fireEvent.change(screen.getByLabelText(/WhatsApp/i), { target: { value: '61234567' } });
+    fireEvent.click(screen.getAllByRole('button', { name: /Confirmar reserva/i })[0]);
+
+    expect(await screen.findByText('Pedro Asignado')).toBeTruthy();
+    expect(screen.getByText('Corte')).toBeTruthy();
   });
 });
+
