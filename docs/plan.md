@@ -1419,3 +1419,28 @@ Servidor propio que ya tiene un proxy inverso en los puertos 80 y 443, con un so
 - [x] Buscar mascotas por número de expediente o microchip
 - [x] Gráfica de peso con la separación real entre fechas
 - [x] En móvil, la lista de pesos y los nombres largos de la lista de pacientes se leen completos
+
+## Fase 26 — Sesión que se renueva mientras se usa
+
+- [x] La sesión del negocio se renueva sola con el uso: se cierra tras 2 horas sin actividad y, en todo caso, a las 12 horas de haber entrado
+- [x] Cerrar sesión, desactivar a la persona o cambiarle la clave, el PIN o el rol termina su sesión
+
+## Fase 27 — Incomodidades halladas por los expertos
+
+- [x] La confirmación de la reserva muestra fecha, hora, servicio y quién atiende
+- [x] Cita sin reserva: avisar cuando el teléfono ya es de un cliente con otro nombre
+- [x] Los formularios con datos escritos no se cierran al tocar fuera
+- [x] Reserva: explicar por qué un día no tiene horarios (hoy ya pasaron, o no se atiende)
+
+## Fase 28 — Historia clínica veterinaria: consulta y receta
+
+- [x] Registrar la consulta (motivo, diagnóstico, tratamiento, próxima revisión) desde la ficha o la cita, sin tener que cobrar
+- [x] En veterinaria, la ven los veterinarios y la dirección; recepción no. Otros rubros siguen igual (solo el autor)
+- [x] Receta con medicamentos e indicaciones, ligada a la mascota; se anula, no se borra
+- [x] Receta para imprimir o guardar en PDF y compartir por WhatsApp; no aparece en el carnet público
+- [x] Número de idoneidad del profesional (opcional) para que salga en la receta
+
+## Fase 29 — Accesos en modo soporte y recuperación del dueño
+
+- [x] Entrando como soporte desde Super admin no se pueden crear ni cambiar accesos del negocio
+- [x] Super admin puede generar un enlace de un solo uso (24 h) para que el dueño ponga una contraseña nueva; queda registrado

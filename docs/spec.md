@@ -91,8 +91,10 @@ base de datos, no solo de aplicación.
 - Kill-switch de plataforma sobre un tenant → bloquea toda mutación (`503` a cualquier verbo que no sea
   `GET`) sin afectar a otros tenants.
 - Cliente de veterinaria/clínica con varias mascotas/pacientes, cada una con historial clínico propio →
-  entidad `pacientes` + `notas_clinicas` estructurada, confidencialidad a nivel de aplicación (solo el
-  profesional autor ve el contenido; el admin ve metadata, nunca diagnóstico/tratamiento), motor de
+  entidad `pacientes` + `notas_clinicas` estructurada, privacidad a nivel de API: en veterinaria las
+  consultas y recetas las ven dirección y veterinarios (recepción no); en los demás rubros solo el
+  profesional autor ve el contenido y el admin ve metadata; el acceso de soporte (impersonación) no ve
+  ni crea contenido clínico y las recetas nunca salen en el carnet ni en rutas públicas. Motor de
   campos personalizados por tenant para que agregar un vertical nuevo no requiera tocar código — ver
   [`Plan_Multi_Industria_Fase3_DatosPorVertical.md`](./02-arquitectura-y-db/Plan_Multi_Industria_Fase3_DatosPorVertical.md).
 - Combo de servicios (corte+barba+tinte) cobrado como un solo bloque pero con comisión desglosada por
