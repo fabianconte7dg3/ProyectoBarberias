@@ -116,6 +116,11 @@ export function QuickWalkInModal({
   const [telefonoTouched, setTelefonoTouched] = useState(false);
   const [servicioId, setServicioId] = useState('');
   const [empleadoId, setEmpleadoId] = useState(empleados[0]?.id || '');
+  // La lista de empleados puede llegar después del montaje (el modal se monta al abrirse):
+  // si no hay uno elegido, asignar el primero para que el valor del estado coincida con lo visible.
+  useEffect(() => {
+    if (!empleadoId && empleados.length > 0) setEmpleadoId(empleados[0].id);
+  }, [empleados, empleadoId]);
   const [notas, setNotas] = useState('');
 
   // Prellenado de la apertura: el día que el admin está mirando en la agenda (o hoy)
@@ -139,6 +144,11 @@ export function QuickWalkInModal({
   const [acompanantes, setAcompanantes] = useState<Acompanante[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const errorRef = useRef<HTMLDivElement>(null);
+  // Mostrar el error donde el usuario lo pueda ver: el formulario hace scroll y el botón está abajo.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [error]);
   const buscarSeqRef = useRef(0);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ultimaBusquedaRef = useRef('');
@@ -536,7 +546,11 @@ export function QuickWalkInModal({
           className="flex flex-1 min-h-0 max-h-[calc(90dvh-7rem)] flex-col overflow-y-auto sm:max-h-[calc(85vh-6rem)]"
         >
           <DialogBody className="space-y-4">
-            {error && <Alert variant="destructive">{error}</Alert>}
+            {error && (
+              <div ref={errorRef}>
+                <Alert variant="destructive">{error}</Alert>
+              </div>
+            )}
 
             <Field label={`Nombre (${terminologiaCliente.toLowerCase()})`} required>
               <Input
@@ -560,7 +574,7 @@ export function QuickWalkInModal({
                     </span>
                   }
                   className="pl-[4.5rem]"
-                  placeholder="61234567"
+                  placeholder="Ej. 6123-4567"
                   value={telefonoWhatsapp}
                   onChange={(e) => {
                     const nextVal = e.target.value;

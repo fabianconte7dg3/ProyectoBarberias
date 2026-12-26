@@ -43,6 +43,7 @@ export interface CitaAgenda {
   pacienteNombre?: string | null;
   grupoReservaId?: string | null;
   tieneConsulta?: boolean;
+  confirmada?: boolean;
 }
 
 interface CitaCardProps {
@@ -100,6 +101,8 @@ export function CitaCard({
 }: CitaCardProps) {
   const [showPopover, setShowPopover] = useState(false);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [confirmNoLlegoOpen, setConfirmNoLlegoOpen] = useState(false);
+  const [marcandoNoLlego, setMarcandoNoLlego] = useState(false);
   const [canceling, setCanceling] = useState(false);
   const cancelLockRef = useRef(false);
   const { slug: tenantSlug, industria } = useTenant();
@@ -327,8 +330,8 @@ export function CitaCard({
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  onStatusChange(cita.id, 'ausente_strike');
                   setShowPopover(false);
+                  setConfirmNoLlegoOpen(true);
                 }}
                 className="w-full flex items-center gap-2 min-h-10 sm:min-h-8 px-2.5 py-1.5 text-xs font-medium rounded-lg text-destructive hover:bg-destructive-soft transition-colors cursor-pointer"
               >
@@ -364,6 +367,28 @@ export function CitaCard({
           </div>
         </>
       )}
+
+      {/* Confirmación antes de registrar inasistencia: suma un strike al cliente */}
+      <ConfirmDialog
+        open={confirmNoLlegoOpen}
+        onOpenChange={setConfirmNoLlegoOpen}
+        title="¿Marcar como no llegó?"
+        description={`Se registrará una inasistencia (strike) para ${cita.clienteNombre} y la cita de las ${format(inicio, 'HH:mm')} quedará como ausente.`}
+        confirmLabel="Marcar no llegó"
+        cancelLabel="Volver"
+        variant="destructive"
+        loading={marcandoNoLlego}
+        onConfirm={async () => {
+          if (marcandoNoLlego) return;
+          setMarcandoNoLlego(true);
+          try {
+            await onStatusChange(cita.id, 'ausente_strike');
+            setConfirmNoLlegoOpen(false);
+          } finally {
+            setMarcandoNoLlego(false);
+          }
+        }}
+      />
 
       <ConfirmDialog
         open={confirmCancelOpen}

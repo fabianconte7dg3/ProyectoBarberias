@@ -39,6 +39,24 @@ describe('QuickWalkInModal', () => {
     cleanup();
   });
 
+  it('asigna el barbero cuando la lista de empleados llega después de abrir el modal', async () => {
+    const onSuccess = vi.fn();
+    const renderModal = (empleados: { id: string; nombreCompleto: string }[]) => (
+      <TenantProvider tenant={tenantDemo}>
+        <QuickWalkInModal onClose={vi.fn()} onSuccess={onSuccess} empleados={empleados} />
+      </TenantProvider>
+    );
+    const { rerender } = render(renderModal([]));
+    await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
+
+    rerender(renderModal([{ id: 'emp-1', nombreCompleto: 'Carlos' }]));
+
+    await waitFor(() => {
+      const select = screen.getByDisplayValue(/Carlos/) as HTMLSelectElement;
+      expect(select.value).toBe('emp-1');
+    });
+  });
+
   it('limita la cantidad de acompañantes a MAX_ACOMPANANTES_POR_GRUPO (coherente con @ArrayMaxSize(10))', async () => {
     render(
       <TenantProvider tenant={tenantDemo}>
@@ -77,7 +95,7 @@ describe('QuickWalkInModal', () => {
     fireEvent.change(screen.getByPlaceholderText('Ej. Pedro Gómez'), {
       target: { value: 'Pedro Gómez' },
     });
-    const telInput = screen.getByPlaceholderText('61234567');
+    const telInput = screen.getByPlaceholderText('Ej. 6123-4567');
     fireEvent.change(telInput, { target: { value: '123' } });
 
     fireEvent.click(screen.getByRole('button', { name: /Confirmar cita/i }));
@@ -127,7 +145,7 @@ describe('QuickWalkInModal', () => {
       },
     ]);
 
-    const telInput = screen.getByPlaceholderText('61234567');
+    const telInput = screen.getByPlaceholderText('Ej. 6123-4567');
     fireEvent.change(telInput, { target: { value: '1234' } });
     fireEvent.blur(telInput);
 
@@ -176,7 +194,7 @@ describe('QuickWalkInModal', () => {
       },
     ]);
 
-    const telInput = screen.getByPlaceholderText('61234567');
+    const telInput = screen.getByPlaceholderText('Ej. 6123-4567');
     fireEvent.change(telInput, { target: { value: '6123-4567' } });
     fireEvent.blur(telInput);
 
@@ -239,7 +257,7 @@ describe('QuickWalkInModal (ajustes móvil)', () => {
     renderModal();
     await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
 
-    const telInput = screen.getByPlaceholderText('61234567') as HTMLInputElement;
+    const telInput = screen.getByPlaceholderText('Ej. 6123-4567') as HTMLInputElement;
     const campo = telInput.closest('[data-slot="field"]') as HTMLElement;
     expect(campo.textContent).toContain('+507');
     expect(telInput.value).toBe('');
@@ -304,7 +322,7 @@ describe('QuickWalkInModal (veterinaria)', () => {
     await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
 
     fireEvent.change(screen.getByPlaceholderText('Ej. Pedro Gómez'), { target: { value: 'Luis' } });
-    fireEvent.change(screen.getByPlaceholderText('61234567'), { target: { value: '61234567' } });
+    fireEvent.change(screen.getByPlaceholderText('Ej. 6123-4567'), { target: { value: '61234567' } });
     fireEvent.change(screen.getByPlaceholderText('Ej. Chequeo de rutina, vacunación...'), {
       target: { value: 'Control anual' },
     });
@@ -361,7 +379,7 @@ describe('QuickWalkInModal (veterinaria)', () => {
 
     await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
 
-    const telInput = screen.getByPlaceholderText('61234567');
+    const telInput = screen.getByPlaceholderText('Ej. 6123-4567');
     fireEvent.change(telInput, { target: { value: '61234567' } });
     fireEvent.blur(telInput);
 
@@ -411,7 +429,7 @@ describe('QuickWalkInModal (veterinaria)', () => {
 
     await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
 
-    const telInput = screen.getByPlaceholderText('61234567');
+    const telInput = screen.getByPlaceholderText('Ej. 6123-4567');
     fireEvent.change(telInput, { target: { value: '61234567' } });
     fireEvent.blur(telInput);
 
@@ -474,7 +492,7 @@ describe('QuickWalkInModal (veterinaria)', () => {
     await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
 
     fireEvent.change(screen.getByPlaceholderText('Ej. Pedro Gómez'), { target: { value: 'Marta' } });
-    fireEvent.change(screen.getByPlaceholderText('61234567'), { target: { value: '61234567' } });
+    fireEvent.change(screen.getByPlaceholderText('Ej. 6123-4567'), { target: { value: '61234567' } });
     fireEvent.change(screen.getByLabelText(/Nombre de la mascota/i), { target: { value: 'Nala' } });
     fireEvent.change(screen.getByLabelText(/Especie/i), { target: { value: 'Gato' } });
     fireEvent.change(screen.getByPlaceholderText('Ej. Chequeo de rutina, vacunación...'), {
@@ -536,7 +554,7 @@ describe('QuickWalkInModal (veterinaria)', () => {
     await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
 
     fireEvent.change(screen.getByPlaceholderText('Ej. Pedro Gómez'), { target: { value: 'Marta' } });
-    fireEvent.change(screen.getByPlaceholderText('61234567'), { target: { value: '61234567' } });
+    fireEvent.change(screen.getByPlaceholderText('Ej. 6123-4567'), { target: { value: '61234567' } });
     fireEvent.change(screen.getByLabelText(/Nombre de la mascota/i), { target: { value: 'Nala' } });
     fireEvent.change(screen.getByLabelText(/Especie/i), { target: { value: 'Gato' } });
     fireEvent.change(screen.getByPlaceholderText('Ej. Chequeo de rutina, vacunación...'), {
@@ -590,7 +608,7 @@ describe('QuickWalkInModal (veterinaria)', () => {
 
     await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
 
-    const telInput = screen.getByPlaceholderText('61234567');
+    const telInput = screen.getByPlaceholderText('Ej. 6123-4567');
     fireEvent.change(telInput, { target: { value: '61111111' } });
     fireEvent.blur(telInput);
 
@@ -672,7 +690,7 @@ describe('QuickWalkInModal (veterinaria)', () => {
     });
     expect(mockedFetchApi).toHaveBeenCalledWith('/servicios');
 
-    const telInput = screen.getByPlaceholderText('61234567');
+    const telInput = screen.getByPlaceholderText('Ej. 6123-4567');
     fireEvent.change(telInput, { target: { value: '612' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(400);
@@ -732,7 +750,7 @@ describe('QuickWalkInModal (veterinaria)', () => {
 
     await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
 
-    const telInput = screen.getByPlaceholderText('61234567');
+    const telInput = screen.getByPlaceholderText('Ej. 6123-4567');
     fireEvent.change(telInput, { target: { value: '61111111' } });
     fireEvent.blur(telInput);
 
@@ -790,7 +808,7 @@ describe('QuickWalkInModal (veterinaria)', () => {
 
     await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
 
-    const telInput1 = screen.getByPlaceholderText('61234567');
+    const telInput1 = screen.getByPlaceholderText('Ej. 6123-4567');
     fireEvent.change(telInput1, { target: { value: '61234567' } });
     fireEvent.blur(telInput1);
 
@@ -823,7 +841,7 @@ describe('QuickWalkInModal (veterinaria)', () => {
     );
 
     await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
-    const telInput2 = screen.getByPlaceholderText('61234567');
+    const telInput2 = screen.getByPlaceholderText('Ej. 6123-4567');
     fireEvent.change(telInput2, { target: { value: '61234567' } });
     fireEvent.blur(telInput2);
 
@@ -889,7 +907,7 @@ describe('QuickWalkInModal (veterinaria)', () => {
 
     await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
 
-    const telInput = screen.getByPlaceholderText('61234567');
+    const telInput = screen.getByPlaceholderText('Ej. 6123-4567');
     fireEvent.change(telInput, { target: { value: '61234567' } });
     fireEvent.blur(telInput);
 
@@ -972,7 +990,7 @@ describe('QuickWalkInModal (veterinaria)', () => {
     await waitFor(() => expect(mockedFetchApi).toHaveBeenCalledWith('/servicios'));
 
     const nombreInput = screen.getByPlaceholderText('Ej. Pedro Gómez') as HTMLInputElement;
-    const telInput = screen.getByPlaceholderText('61234567');
+    const telInput = screen.getByPlaceholderText('Ej. 6123-4567');
 
     // 1. Autocompleta desde cliente 1
     fireEvent.change(telInput, { target: { value: '61111111' } });
@@ -1050,7 +1068,7 @@ describe('QuickWalkInModal - teléfono de otro nombre y cierre accidental', () =
   const escribirNombre = (value: string) =>
     fireEvent.change(screen.getByPlaceholderText('Ej. Pedro Gómez'), { target: { value } });
   const escribirTelefono = () =>
-    fireEvent.change(screen.getByPlaceholderText('61234567'), { target: { value: '61234567' } });
+    fireEvent.change(screen.getByPlaceholderText('Ej. 6123-4567'), { target: { value: '61234567' } });
   const tocarFuera = () => {
     const fondo = document.querySelector('[data-slot="dialog-viewport"]')!;
     fireEvent.pointerDown(fondo, { button: 0, pointerType: 'mouse' });

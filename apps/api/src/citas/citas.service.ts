@@ -1739,9 +1739,15 @@ export class CitasService {
             )
           : and(eq(citas.id, citaId), ne(citas.estado, 'completada'));
 
+      // Al pasar a "en curso" se registra la hora real de inicio: la tolerancia de retraso
+      // (calcularMaxRetrasoMinutos) la usa en las citas siguientes del día.
       const [cita] = await tx
         .update(citas)
-        .set({ estado: nuevoEstado })
+        .set(
+          nuevoEstado === 'en_curso'
+            ? { estado: nuevoEstado, inicioReal: sql`coalesce(${citas.inicioReal}, now())` }
+            : { estado: nuevoEstado },
+        )
         .where(whereClause)
         .returning(CITA_PUBLIC_SELECT);
 

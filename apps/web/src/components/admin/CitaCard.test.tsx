@@ -114,6 +114,33 @@ describe('CitaCard (terminología por industria)', () => {
     expect(screen.getByRole('menuitem', { name: 'Pasar a silla' })).toBeTruthy();
   });
 
+  it('marcar ausente desde el menú pide confirmación antes de llamar a onStatusChange', async () => {
+    const onStatusChange = vi.fn().mockResolvedValue(undefined);
+    render(
+      <TenantProvider tenant={baseTenant}>
+        <CitaCard
+          cita={makeCita('programada')}
+          onStatusChange={onStatusChange}
+          onCobrarClick={vi.fn()}
+          canEdit
+        />
+      </TenantProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Opciones de cita' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Marcar ausente/ }));
+
+    // No debe registrar el strike en un toque
+    expect(onStatusChange).not.toHaveBeenCalled();
+    expect(screen.getByText('¿Marcar como no llegó?')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar no llegó' }));
+
+    await waitFor(() => {
+      expect(onStatusChange).toHaveBeenCalledWith('cita-programada', 'ausente_strike');
+    });
+  });
+
   it('oculta las acciones de cambio de estado y cancelación cuando la cita ya está completada', () => {
     render(
       <TenantProvider tenant={baseTenant}>

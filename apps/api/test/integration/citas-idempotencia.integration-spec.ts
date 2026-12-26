@@ -119,6 +119,31 @@ describe('Idempotencia de CitasService', () => {
     expect(resultado.cita.empleadoId).toBe(empleado.id);
   });
 
+  it('una cita completada no bloquea un walk-in que se solapa con su horario (migración 0037)', async () => {
+    const inicio = new Date(Date.now() + 11 * 24 * 60 * 60 * 1000);
+    const original = await runInTenantScope(appDb, tenant.id, () =>
+      citasService.crearCita(dtoBase(inicio), crypto.randomUUID(), false),
+    );
+    await runInTenantScope(appDb, tenant.id, (tx) =>
+      tx
+        .update(schema.citas)
+        .set({ estado: 'completada' })
+        .where(eq(schema.citas.id, original.cita.id)),
+    );
+
+    // Se solapa con la cita completada: debe poder crearse porque la anterior ya terminó.
+    const inicioSolapado = new Date(inicio.getTime() + 10 * 60000);
+    const walkIn = await runInTenantScope(appDb, tenant.id, () =>
+      citasService.crearCita(
+        dtoBase(inicioSolapado),
+        crypto.randomUUID(),
+        false,
+      ),
+    );
+    expect(walkIn.isExisting).toBe(false);
+    expect(walkIn.cita.empleadoId).toBe(empleado.id);
+  });
+
   it('crearCitasGrupales: reintentar con el mismo idempotencyKeyBase devuelve el mismo grupo', async () => {
     const inicio1 = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
     const inicio2 = new Date(
