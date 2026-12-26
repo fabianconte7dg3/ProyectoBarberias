@@ -17,14 +17,14 @@ export function calcularDimensiones(ancho: number, alto: number, max = FOTO_MAX_
   };
 }
 
-type Fuente = { source: CanvasImageSource; ancho: number; alto: number; cerrar: () => void };
+export type Fuente = { source: CanvasImageSource; ancho: number; alto: number; cerrar: () => void };
 
 /**
  * Decodifica una sola vez y conserva solo la versión reducida: un bitmap completo
  * de una foto de 12-48 MP agotaría la memoria en teléfonos modestos.
  * `<img>` aplica la orientación EXIF por defecto, también en Safari.
  */
-async function decodificar(file: File): Promise<Fuente> {
+export async function decodificar(file: File, maxLado = FOTO_MAX_LADO): Promise<Fuente> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -33,7 +33,7 @@ async function decodificar(file: File): Promise<Fuente> {
       el.onerror = () => reject(new FotoNoLegibleError());
       el.src = url;
     });
-    const dim = calcularDimensiones(img.naturalWidth, img.naturalHeight);
+    const dim = calcularDimensiones(img.naturalWidth, img.naturalHeight, maxLado);
     const canvas = document.createElement('canvas');
     canvas.width = dim.ancho;
     canvas.height = dim.alto;

@@ -21,8 +21,12 @@ function invalido(motivo: string): never {
  * Valida la estructura de un JPEG a nivel de bytes (sin fiarse del mime declarado)
  * y devuelve una copia limpia SIN segmentos de metadatos (EXIF/GPS, XMP, ICC,
  * comentarios, miniaturas) ni bytes sobrantes tras EOI.
+ * `maxDimension` acota el lado mayor (por defecto 2000 px, el de las fotos).
  */
-export function sanearJpeg(input: Buffer): Buffer {
+export function sanearJpeg(
+  input: Buffer,
+  maxDimension: number = MAX_DIMENSION,
+): Buffer {
   if (!Buffer.isBuffer(input) || input.length < 4) {
     invalido('archivo vacío o demasiado pequeño');
   }
@@ -76,8 +80,8 @@ export function sanearJpeg(input: Buffer): Buffer {
       if (
         alto === 0 ||
         ancho === 0 ||
-        alto > MAX_DIMENSION ||
-        ancho > MAX_DIMENSION
+        alto > maxDimension ||
+        ancho > maxDimension
       ) {
         invalido('dimensiones fuera de rango');
       }
