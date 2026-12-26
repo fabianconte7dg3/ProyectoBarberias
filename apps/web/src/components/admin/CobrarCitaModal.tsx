@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { mensajeDeError } from '@/lib/errores';
+import React from 'react';
 import {
   DollarSign,
   CreditCard,
@@ -13,12 +12,10 @@ import {
   Stethoscope,
   Users,
 } from 'lucide-react';
-import { fetchApi } from '@/lib/api';
-import { idAleatorio } from '@/lib/id-aleatorio';
 import { CitaAgenda } from './CitaCard';
 import { useTenant } from '@/lib/tenant-context';
-import { useAdminStore } from '@/lib/adminStore';
-import { requierePaciente, tieneCarnetSalud } from '@/lib/industrias';
+import { tieneCarnetSalud } from '@/lib/industrias';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { cn } from '@/lib/utils';
 import {
   Dialog,
@@ -35,6 +32,8 @@ import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/alert';
+import { CobrarCitaMovil } from './CobrarCitaMovil';
+import { useCobroCita } from './useCobroCita';
 
 interface CobrarCitaModalProps {
   cita: CitaAgenda | null;
@@ -48,301 +47,51 @@ interface CobrarCitaModalProps {
   onSuccess: () => void;
 }
 
-interface ProductoCatalog {
-  id: string;
-  nombre: string;
-  precioVenta: number;
-  stockActual: number;
-  activo: boolean;
-}
-
-interface ItemProductoSeleccionado {
-  productoId: string;
-  nombre: string;
-  precioVenta: number;
-  cantidad: number;
-  stockActual: number;
-}
-
-type MetodoPago = 'efectivo' | 'yappy' | 'mixto';
-
-export function CobrarCitaModal({
+function CobrarCitaDialogDesktop({
   cita,
   citasDelGrupo,
   isOpen,
   onClose,
   onSuccess,
-}: CobrarCitaModalProps) {
-  const { terminologiaEmpleado, terminologiaServicio, industria, slug: tenantSlug } = useTenant();
-  const currentUser = useAdminStore((state) =>
-    !state.tenantSlug || state.tenantSlug === tenantSlug ? state.user : null,
-  );
-  const esSoporte = useAdminStore((state) => Boolean(state.impersonation?.active));
-  const [metodoPago, setMetodoPago] = useState<MetodoPago>('efectivo');
-  const [montoEfectivo, setMontoEfectivo] = useState<string>('');
-  const [propinaEmpleado, setPropinaEmpleado] = useState<string>('');
-  const [rucCliente, setRucCliente] = useState('');
-  const [nombreFiscalCliente, setNombreFiscalCliente] = useState('');
-
-  // Multi-industria: nota clínica — solo visible/editable por el empleado
-  // asignado a la cita (ver docs/.../Plan_Multi_Industria_Fase3_DatosPorVertical.md §4).
-  const [diagnostico, setDiagnostico] = useState('');
-  const [tratamiento, setTratamiento] = useState('');
-  const [proximaRevisionEn, setProximaRevisionEn] = useState('');
-
-  // Productos catálogo e ítems seleccionados
-  const [catalogProductos, setCatalogProductos] = useState<ProductoCatalog[]>([]);
-  const [productosSeleccionados, setProductosSeleccionados] = useState<ItemProductoSeleccionado[]>([]);
-
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
-  // Con valor: el cobro ya se hizo y la nota clínica quedó sin guardar.
-  const [errorNota, setErrorNota] = useState('');
-
-  useEffect(() => {
-    if (!isOpen) return;
-    let cancelado = false;
-    (async () => {
-      try {
-        const res = await fetchApi<ProductoCatalog[]>('/productos');
-        if (!cancelado) setCatalogProductos(res.filter((p) => p.activo && p.stockActual > 0));
-      } catch (err) {
-        console.error('Error cargando catálogo de productos:', err);
-      }
-    })();
-    return () => {
-      cancelado = true;
-    };
-  }, [isOpen]);
-
-  const resetForm = () => {
-    setMetodoPago('efectivo');
-    setMontoEfectivo('');
-    setPropinaEmpleado('');
-    setRucCliente('');
-    setNombreFiscalCliente('');
-    setDiagnostico('');
-    setTratamiento('');
-    setProximaRevisionEn('');
-    setProductosSeleccionados([]);
-    setError('');
-    setErrorNota('');
-  };
-
-  const handleClose = () => {
-    if (isLoading) return;
-    resetForm();
-    onClose();
-  };
-
-  if (!isOpen || !cita) return null;
-
-  // Si la consulta ya se registró desde la cita o la ficha, no se vuelve a pedir.
-  const mostrarNotaClinica =
-    requierePaciente(industria) &&
-    !!cita.pacienteId &&
-    currentUser?.id === cita.empleadoId &&
-    !cita.tieneConsulta &&
-    !esSoporte;
-
-  // Cobro grupal: 2+ citas del mismo grupoReservaId cobradas en una sola transacción.
-  // No admite productos adicionales (ver TransaccionesService.cobrarGrupo) ni captura de
-  // nota clínica por ahora (solo la de `cita`, la principal) — alcance de esta primera versión.
-  const esGrupal = Boolean(citasDelGrupo && citasDelGrupo.length > 1);
-  const citasParaCobrar = esGrupal ? citasDelGrupo! : [cita];
-
-  const totalServicioCentavos = Math.round(Number(cita.comboPrecio ?? cita.servicioPrecio ?? 0) * 100);
-  const totalServicio = totalServicioCentavos / 100;
-  const totalServiciosCentavos = citasParaCobrar.reduce(
-    (acc, c) => acc + Math.round(Number(c.comboPrecio ?? c.servicioPrecio ?? 0) * 100),
-    0,
-  );
-  const totalProductosCentavos = esGrupal
-    ? 0
-    : productosSeleccionados.reduce(
-        (acc, p) => acc + Math.round(p.precioVenta * 100) * p.cantidad,
-        0,
-      );
-  const subtotalCobroCentavos = totalServiciosCentavos + totalProductosCentavos;
-
-  const parseCentavos = (raw: string): number => {
-    const n = Number(raw);
-    if (!raw.trim() || !Number.isFinite(n) || n <= 0) return 0;
-    return Math.round(n * 100);
-  };
-
-  // Cálculo exacto en centavos enteros para evitar imprecisiones de coma flotante
-  const propinaCentavos = parseCentavos(propinaEmpleado);
-  const totalCentavos = subtotalCobroCentavos + propinaCentavos;
-  const efectivoCentavos = parseCentavos(montoEfectivo);
-  const vueltoCentavos = Math.max(0, efectivoCentavos - totalCentavos);
-  const restanteMixtoCentavos = Math.max(0, totalCentavos - efectivoCentavos);
-
-  const subtotalCobroStr = (subtotalCobroCentavos / 100).toFixed(2);
-  const propinaStr = (propinaCentavos / 100).toFixed(2);
-  const totalCobroStr = (totalCentavos / 100).toFixed(2);
-  const vuelto = (vueltoCentavos / 100).toFixed(2);
-  const restanteMixto = (restanteMixtoCentavos / 100).toFixed(2);
-
-  const handleAddProducto = (prodId: string) => {
-    const p = catalogProductos.find((item) => item.id === prodId);
-    if (!p) return;
-
-    setProductosSeleccionados((prev) => {
-      const exist = prev.find((item) => item.productoId === prodId);
-      if (exist) {
-        if (exist.cantidad >= p.stockActual) return prev;
-        return prev.map((item) =>
-          item.productoId === prodId ? { ...item, cantidad: item.cantidad + 1 } : item,
-        );
-      }
-      return [
-        ...prev,
-        {
-          productoId: p.id,
-          nombre: p.nombre,
-          precioVenta: p.precioVenta,
-          cantidad: 1,
-          stockActual: p.stockActual,
-        },
-      ];
-    });
-  };
-
-  const handleRemoveProducto = (prodId: string) => {
-    setProductosSeleccionados((prev) => {
-      const exist = prev.find((item) => item.productoId === prodId);
-      if (exist && exist.cantidad > 1) {
-        return prev.map((item) =>
-          item.productoId === prodId ? { ...item, cantidad: item.cantidad - 1 } : item,
-        );
-      }
-      return prev.filter((item) => item.productoId !== prodId);
-    });
-  };
-
-  const guardarNota = async () => {
-    try {
-      await fetchApi('/notas-clinicas', {
-        method: 'POST',
-        body: JSON.stringify({
-          citaId: cita.id,
-          pacienteId: cita.pacienteId,
-          diagnostico: diagnostico.trim() || undefined,
-          tratamiento: tratamiento.trim() || undefined,
-          proximaRevisionEn: proximaRevisionEn || undefined,
-        }),
-      });
-      return true;
-    } catch (err) {
-      console.error('Error guardando nota clínica:', err);
-      setErrorNota(mensajeDeError(err) || 'Error de conexión');
-      return false;
-    }
-  };
-
-  const terminar = () => {
-    resetForm();
-    onSuccess();
-    onClose();
-  };
-
-  const reintentarNota = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isLoading) return;
-    setIsLoading(true);
-    if (await guardarNota()) terminar();
-    setIsLoading(false);
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isLoading) return;
-
-    const efectivoNum = parseFloat(montoEfectivo);
-    if (
-      (metodoPago === 'efectivo' || metodoPago === 'mixto') &&
-      Number.isFinite(efectivoNum) &&
-      efectivoNum < 0
-    ) {
-      setError('El efectivo ingresado no puede ser negativo');
-      return;
-    }
-
-    const propinaNum = parseFloat(propinaEmpleado);
-    if (Number.isFinite(propinaNum) && propinaNum < 0) {
-      setError('La propina no puede ser negativa');
-      return;
-    }
-
-    if (metodoPago === 'efectivo' && efectivoCentavos < totalCentavos) {
-      setError(
-        propinaCentavos > 0
-          ? 'El efectivo ingresado es menor al total del cobro (incluyendo propina)'
-          : 'El efectivo ingresado es menor al total del cobro',
-      );
-      return;
-    }
-
-    if (metodoPago === 'mixto') {
-      if (efectivoCentavos <= 0) {
-        setError('En pago mixto, la parte pagada en efectivo debe ser mayor a $0.00');
-        return;
-      }
-      if (efectivoCentavos >= totalCentavos) {
-        setError(
-          `En pago mixto, la parte pagada en efectivo debe ser menor al total combinado ($${totalCobroStr})`,
-        );
-        return;
-      }
-    }
-
-    setIsLoading(true);
-    setError('');
-
-    try {
-      const idempotencyKey = `tx_cita_${cita.id}_${idAleatorio()}`;
-
-      const endpoint = esGrupal
-        ? `/citas/grupo/${cita.grupoReservaId}/cobrar`
-        : `/citas/${cita.id}/cobrar`;
-
-      await fetchApi(endpoint, {
-        method: 'POST',
-        body: JSON.stringify({
-          idempotencyKey,
-          metodoPago,
-          montoEfectivoIngresado:
-            metodoPago === 'efectivo' || metodoPago === 'mixto'
-              ? efectivoCentavos / 100
-              : undefined,
-          propinaEmpleado: propinaCentavos / 100,
-          rucCliente: rucCliente.trim() || undefined,
-          nombreFiscalCliente: nombreFiscalCliente.trim() || undefined,
-          ...(!esGrupal && {
-            productosAdicionales: productosSeleccionados.map((p) => ({
-              productoId: p.productoId,
-              cantidad: p.cantidad,
-            })),
-          }),
-        }),
-      });
-
-      if (mostrarNotaClinica && (diagnostico.trim() || tratamiento.trim() || proximaRevisionEn)) {
-        if (!(await guardarNota())) {
-          onSuccess(); // el cobro ya está hecho: que la agenda lo refleje
-          return;
-        }
-      }
-
-      terminar();
-    } catch (err) {
-      console.error('Error procesando cobro:', err);
-      setError(mensajeDeError(err) || 'Error al procesar el pago');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+}: CobrarCitaModalProps & { cita: CitaAgenda }) {
+  const { terminologiaEmpleado, terminologiaServicio, industria } = useTenant();
+  const {
+    metodoPago,
+    setMetodoPago,
+    montoEfectivo,
+    setMontoEfectivo,
+    propinaEmpleado,
+    setPropinaEmpleado,
+    rucCliente,
+    setRucCliente,
+    nombreFiscalCliente,
+    setNombreFiscalCliente,
+    diagnostico,
+    setDiagnostico,
+    tratamiento,
+    setTratamiento,
+    proximaRevisionEn,
+    setProximaRevisionEn,
+    catalogProductos,
+    productosSeleccionados,
+    isLoading,
+    error,
+    errorNota,
+    mostrarNotaClinica,
+    esGrupal,
+    citasParaCobrar,
+    totalServicio,
+    subtotalCobroStr,
+    propinaStr,
+    totalCobroStr,
+    vuelto,
+    restanteMixto,
+    handleAddProducto,
+    handleRemoveProducto,
+    handleClose,
+    reintentarNota,
+    handleSubmit,
+  } = useCobroCita({ cita, citasDelGrupo, isOpen, onClose, onSuccess });
 
   const camposNota = (
     <>
@@ -751,4 +500,24 @@ export function CobrarCitaModal({
       </DialogContent>
     </Dialog>
   );
+}
+
+export function CobrarCitaModal(props: CobrarCitaModalProps) {
+  const isMobile = useIsMobile();
+
+  if (!props.isOpen || !props.cita) return null;
+
+  if (isMobile) {
+    return (
+      <CobrarCitaMovil
+        cita={props.cita}
+        citasDelGrupo={props.citasDelGrupo}
+        isOpen={props.isOpen}
+        onClose={props.onClose}
+        onSuccess={props.onSuccess}
+      />
+    );
+  }
+
+  return <CobrarCitaDialogDesktop {...props} cita={props.cita} />;
 }

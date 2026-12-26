@@ -378,4 +378,44 @@ describe('CobrarCitaModal', () => {
     expect(llamadas.filter((url) => url === '/notas-clinicas')).toHaveLength(2);
     expect(mockedFetchApi.mock.calls.at(-1)?.[1]?.body).toContain('Otitis leve');
   });
+
+  it('en viewport móvil (< 768px) renderiza la pantalla Cobrar móvil con propinas rápidas y botón Cobrar $X · método', async () => {
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: true,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    try {
+      render(
+        <TenantProvider tenant={tenantDemo}>
+          <CobrarCitaModal cita={citaDemo} isOpen={true} onClose={vi.fn()} onSuccess={vi.fn()} />
+        </TenantProvider>,
+      );
+
+      await waitFor(() => {
+        expect(mockedFetchApi).toHaveBeenCalledWith('/productos');
+      });
+
+      expect(screen.getByRole('button', { name: 'Sin' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: '$5' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Cobrar $10.00 · Efectivo' })).toBeTruthy();
+    } finally {
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
+  });
 });

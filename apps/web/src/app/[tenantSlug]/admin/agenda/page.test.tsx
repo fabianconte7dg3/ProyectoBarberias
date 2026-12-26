@@ -125,4 +125,32 @@ describe('AdminAgendaPage', () => {
       expect(screen.queryAllByText('Dr. Mateo').length).toBeGreaterThan(0);
     });
   });
+
+  it('en viewport móvil (< 768px) muestra la vista Hoy sin parrilla, filtros por profesional ni venta mostrador', async () => {
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: true,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    render(
+      <TenantProvider tenant={tenantVet}>
+        <AdminAgendaPage />
+      </TenantProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Hoy' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sin reserva' })).toBeTruthy();
+    expect(screen.queryByText('Parrilla')).toBeNull();
+    expect(screen.queryByText('Venta mostrador')).toBeNull();
+  });
 });

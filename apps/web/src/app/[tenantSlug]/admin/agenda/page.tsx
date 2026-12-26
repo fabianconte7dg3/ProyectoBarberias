@@ -1,14 +1,16 @@
 'use client';
 
-import React, { useEffect, useState, useCallback, useSyncExternalStore } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { mensajeDeError } from '@/lib/errores';
 import { useParams } from 'next/navigation';
 import { format } from 'date-fns';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useTenant } from '@/lib/tenant-context';
 import { useAdminStore } from '@/lib/adminStore';
 import { getTerminologiaAtencion, tieneCarnetSalud } from '@/lib/industrias';
+import { AgendaHoyMovil } from '@/components/admin/AgendaHoyMovil';
 import { DateNavigator } from '@/components/admin/DateNavigator';
 import { TimelineGrid } from '@/components/admin/TimelineGrid';
 import { ListaTurnosView } from '@/components/admin/ListaTurnosView';
@@ -31,15 +33,6 @@ interface Empleado {
   rol: string;
 }
 
-const subscribeViewport = (callback: () => void) => {
-  const mq = window.matchMedia('(max-width: 767px)');
-  mq.addEventListener('change', callback);
-  return () => mq.removeEventListener('change', callback);
-};
-
-const getIsMobileViewport = () => window.matchMedia('(max-width: 767px)').matches;
-const getServerIsMobile = () => false;
-
 function AdminAgendaContent() {
   const params = useParams();
   const tenantSlug = params.tenantSlug as string;
@@ -50,11 +43,7 @@ function AdminAgendaContent() {
   const terminologiaAtencion = getTerminologiaAtencion(industria);
   const canRender = isAuthorized ?? (!isChecking && Boolean(currentUser));
 
-  const isMobile = useSyncExternalStore(
-    subscribeViewport,
-    getIsMobileViewport,
-    getServerIsMobile,
-  );
+  const isMobile = useIsMobile();
 
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
@@ -214,7 +203,20 @@ function AdminAgendaContent() {
 
   return (
     <div className="min-h-screen min-w-0 flex flex-col bg-background text-foreground">
-      {/* Cabecera principal limpia y sobria */}
+      {isMobile ? (
+        <AgendaHoyMovil
+          citas={citas}
+          currentUserId={currentUser.id}
+          currentUserRole={currentUser.rol}
+          onStatusChange={handleStatusChange}
+          onCobrarClick={(cita) => setCitaParaCobrar(cita)}
+          onConsultaClick={puedeConsultar ? setCitaParaConsulta : undefined}
+          onOpenWalkIn={() => setIsWalkInOpen(true)}
+          showEmpleado={empleados.length > 1 && currentUser.rol !== 'empleado'}
+        />
+      ) : (
+        <>
+          {/* Cabecera principal limpia y sobria */}
       <header className="border-b border-border bg-background px-4 py-3.5 sm:px-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center justify-between gap-3 min-w-0">
           <div className="min-w-0 flex flex-col sm:flex-row sm:items-baseline sm:gap-3">
@@ -398,6 +400,8 @@ function AdminAgendaContent() {
           />
         )}
       </main>
+        </>
+      )}
 
       {/* Modal de Registro Rápido Walk-in */}
       {isWalkInOpen && (

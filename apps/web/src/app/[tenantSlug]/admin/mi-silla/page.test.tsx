@@ -589,4 +589,106 @@ describe('MiSillaPage (sin layout)', () => {
       expect(screen.queryByRole('alertdialog')).toBeNull();
     });
   });
+
+  it('en viewport móvil (< 768px) muestra la vista Hoy sin cifras ni Mi desempeño y abre Cobrar móvil', async () => {
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: true,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    try {
+      useAdminStore.getState().login(
+        { id: 'v-emp', nombreCompleto: 'Dr. Mateo', rol: 'empleado' },
+        'veterinaria-piloto',
+      );
+      const now = Date.now();
+      const iso = (offsetMin: number) => new Date(now + offsetMin * 60_000).toISOString();
+
+      mockedFetchApi.mockImplementation(async (path: string) => {
+        if (path === '/auth/me') {
+          return {
+            userId: 'v-emp',
+            tenantId: 't-vet',
+            tenantSlug: 'veterinaria-piloto',
+            rol: 'empleado',
+            nombreCompleto: 'Dr. Mateo',
+          };
+        }
+        if (path.startsWith('/citas')) {
+          return [
+            {
+              id: 'c-1',
+              inicioEstimado: iso(-10),
+              finEstimado: iso(20),
+              estado: 'en_curso',
+              origen: 'manual',
+              empleadoId: 'v-emp',
+              empleadoNombre: 'Dr. Mateo',
+              clienteId: 'cli-1',
+              clienteNombre: 'Carlos Mendoza',
+              clienteTelefono: '60000001',
+              servicioId: 's-1',
+              servicioNombre: 'Consulta general',
+              servicioPrecio: 35,
+              servicioDuracion: 30,
+              pacienteId: 'pac-1',
+              pacienteNombre: 'Firulais',
+            },
+            {
+              id: 'c-done',
+              inicioEstimado: iso(-90),
+              finEstimado: iso(-60),
+              estado: 'completada',
+              origen: 'manual',
+              empleadoId: 'v-emp',
+              empleadoNombre: 'Dr. Mateo',
+              clienteId: 'cli-3',
+              clienteNombre: 'Laura Gómez',
+              clienteTelefono: '60000003',
+              servicioId: 's-1',
+              servicioNombre: 'Consulta general',
+              servicioPrecio: 30,
+              servicioDuracion: 30,
+            },
+          ];
+        }
+        if (path.startsWith('/reportes/mi-desempeno')) {
+          return { totalCitas: 1, comisionTotal: 15, propinaTotal: 5 };
+        }
+        return [];
+      });
+
+      render(
+        <TenantProvider tenant={tenantVet}>
+          <MiSillaPage />
+        </TenantProvider>,
+      );
+
+      expect(await screen.findByRole('heading', { name: 'Hoy' })).toBeTruthy();
+      expect(screen.getByText('Ahora · en atención')).toBeTruthy();
+      expect(screen.getByText('Atendidos hoy (1)')).toBeTruthy();
+      expect(screen.queryByText('Mi desempeño')).toBeNull();
+      expect(screen.queryByText('Resumen del día')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cobrar $35.00' }));
+      expect(await screen.findByRole('button', { name: 'Cobrar $35.00 · Efectivo' })).toBeTruthy();
+    } finally {
+      Object.defineProperty(window, 'matchMedia', {
+        writable: true,
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
+  });
 });

@@ -9,11 +9,13 @@ import { format, differenceInMinutes } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { fetchApi } from '@/lib/api';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import { useTenant } from '@/lib/tenant-context';
 import { getTerminologiaAtencion, tieneCarnetSalud } from '@/lib/industrias';
 import { construirUrlWhatsApp } from '@/lib/telefono';
 import { IndustryIcon } from '@/components/shared/IndustryIcon';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { AgendaHoyMovil } from '@/components/admin/AgendaHoyMovil';
 import { CitaAgenda } from '@/components/admin/CitaCard';
 import { QuickWalkInModal } from '@/components/admin/QuickWalkInModal';
 import { CobrarCitaModal } from '@/components/admin/CobrarCitaModal';
@@ -68,6 +70,7 @@ export default function MiSillaPage() {
   const mostrarCarnetSalud = tieneCarnetSalud(industria);
   const esSoporte = useAdminStore((s) => Boolean(s.impersonation?.active));
   const puedeConsultar = mostrarCarnetSalud && !esSoporte;
+  const isMobile = useIsMobile();
 
   const { currentUser, isChecking, isAuthorized } = useAdminAuth({
     tenantSlug,
@@ -214,7 +217,21 @@ export default function MiSillaPage() {
 
   return (
     <div className="flex-1 min-w-0 flex flex-col bg-background text-foreground">
-      <AdminPageHeader
+      {isMobile ? (
+        <AgendaHoyMovil
+          citas={citas}
+          currentUserId={currentUser.id}
+          currentUserRole={currentUser.rol}
+          onStatusChange={handleStatusChange}
+          onCobrarClick={(cita) => setCitaParaCobrar(cita)}
+          onConsultaClick={puedeConsultar ? setCitaParaConsulta : undefined}
+          onOpenWalkIn={() => setIsWalkInOpen(true)}
+          errorMessage={actionError}
+          onDismissError={() => setActionError(null)}
+        />
+      ) : (
+        <>
+          <AdminPageHeader
         eyebrow={
           <>
             <span aria-hidden="true" className="size-2 rounded-full bg-primary shrink-0" />
@@ -635,6 +652,8 @@ export default function MiSillaPage() {
           </section>
         )}
       </main>
+        </>
+      )}
 
       {/* Modal de Registro Rápido Walk-in (bloqueado a mi propio usuario) */}
       {isWalkInOpen && (
