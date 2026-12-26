@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { API_URL } from '@/lib/api';
 import { getTenantThemeVars } from '@/lib/color';
 import { TenantProvider, type TenantPublica } from '@/lib/tenant-context';
+import { resolverLogoUrl } from '@/lib/logo-negocio';
 import { isValidTenantSlug } from '@/lib/tenant-routing';
 import { TenantThemeSync } from './TenantThemeSync';
 
@@ -79,7 +80,9 @@ const getTenantConfig = cache(async (slug: string): Promise<TenantFetchResult> =
       return { status: 'error' };
     }
 
-    const tenant = (await res.json()) as TenantPublica;
+    const datos = (await res.json()) as TenantPublica;
+    // El logo subido llega como ruta relativa de la API; se completa con su URL pública.
+    const tenant: TenantPublica = { ...datos, logoUrl: resolverLogoUrl(datos.logoUrl) };
     rememberTenant(slug, tenant);
     return { status: 'ok', tenant };
   } catch {

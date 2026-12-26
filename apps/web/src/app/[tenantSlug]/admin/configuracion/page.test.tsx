@@ -5,9 +5,11 @@ import AdminConfiguracionPage from './page';
 import { TenantProvider, type TenantPublica } from '@/lib/tenant-context';
 import { fetchApi } from '@/lib/api';
 
+const mockRefresh = vi.hoisted(() => vi.fn());
+
 vi.mock('next/navigation', () => ({
   useParams: () => ({ tenantSlug: 'barberia-demo' }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), refresh: mockRefresh }),
 }));
 
 vi.mock('@/hooks/useAdminAuth', () => ({
@@ -31,9 +33,10 @@ vi.mock('@/components/admin/HorarioLocalCard', () => ({
   HorarioLocalCard: () => <div data-testid="horario-local-card" />,
 }));
 
-vi.mock('@/lib/api', () => ({
-  fetchApi: vi.fn(),
-}));
+vi.mock('@/lib/api', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
+  return { ...actual, fetchApi: vi.fn(), fetchApiForm: vi.fn() };
+});
 
 const mockedFetchApi = vi.mocked(fetchApi);
 
@@ -153,5 +156,38 @@ describe('AdminConfiguracionPage - Ausencias', () => {
         'Avenida Central 10',
       );
     });
+  });
+
+  it('la pestaña Identidad muestra el editor de logo con el archivo subido y el enlace plegado', async () => {
+    mockedFetchApi.mockImplementation(async (path: string) => {
+      if (path.startsWith('/audit')) return [];
+      if (path === '/horarios/bloqueos-historial') return [];
+      if (path === '/usuarios/configuracion/identidad') {
+        return {
+          nombreComercial: 'Barbería Demo',
+          ruc: null,
+          telefonoNegocio: null,
+          direccion: null,
+          colorPrimario: '#0f766e',
+          logoUrl: 'https://cdn.example/l.png',
+          logoArchivoUrl: '/tenants/publico/barberia-demo/logo?v=9',
+        };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+    render(
+      <TenantProvider tenant={tenantDemo}>
+        <AdminConfiguracionPage />
+      </TenantProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Identidad/i }));
+    expect(await screen.findByRole('button', { name: /Cambiar logo/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Quitar logo/ })).toBeTruthy();
+    expect(screen.getByText(/Se usa el archivo subido/)).toBeTruthy();
+    expect(screen.getByText('Usar un enlace en vez de un archivo').closest('details')?.hasAttribute('open')).toBe(false);
+    expect((screen.getByTestId('logo-vista-previa') as HTMLImageElement).src).toContain(
+      '/tenants/publico/barberia-demo/logo?v=9',
+    );
   });
 });

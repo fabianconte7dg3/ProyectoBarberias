@@ -20,6 +20,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // Con el teclado del móvil abierto, el área útil se encoge (los formularios no quedan tapados).
+  interactiveWidget: "resizes-content",
 };
 
 export default function RootLayout({

@@ -15,7 +15,6 @@ import {
   Calendar,
   Building2,
   Settings2,
-  Image as ImageIcon,
   ArrowRight,
   Sparkles,
   Trash2,
@@ -23,6 +22,7 @@ import {
 import { useTenant } from '@/lib/tenant-context';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { HorarioLocalCard } from '@/components/admin/HorarioLocalCard';
+import { LogoNegocioEditor } from '@/components/admin/LogoNegocioEditor';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -76,6 +76,8 @@ interface IdentidadNegocio {
   direccion: string | null;
   colorPrimario: string | null;
   logoUrl: string | null;
+  // Ruta del logo subido como archivo (null si no hay). Tiene prioridad sobre logoUrl.
+  logoArchivoUrl: string | null;
 }
 
 const LABEL_TIPO_BLOQUEO: Record<string, string> = {
@@ -110,6 +112,7 @@ export default function AdminConfiguracionPage() {
     colorPrimario: '#0f766e',
     logoUrl: '',
   });
+  const [logoArchivoUrl, setLogoArchivoUrl] = useState<string | null>(null);
   const [savingIdentidad, setSavingIdentidad] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -150,6 +153,7 @@ export default function AdminConfiguracionPage() {
         colorPrimario: resIdentidad.colorPrimario || '#0f766e',
         logoUrl: resIdentidad.logoUrl || '',
       });
+      setLogoArchivoUrl(resIdentidad.logoArchivoUrl ?? null);
     } catch (err) {
       console.error('Error cargando configuración:', err);
       setError(mensajeDeError(err) || 'Error al conectar con la configuración.');
@@ -549,37 +553,31 @@ export default function AdminConfiguracionPage() {
                           </div>
                         </Field>
 
-                        <Field
-                          label="URL del logo"
-                          hint="Se muestra en el encabezado del portal público en lugar de la inicial."
-                          className="sm:col-span-2"
-                        >
-                          <div className="flex items-center gap-3">
-                            {identidadForm.logoUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={identidadForm.logoUrl}
-                                alt="Logo del negocio"
-                                className="size-11 rounded-lg object-cover border border-border shrink-0"
-                                onError={(e) => {
-                                  (e.target as HTMLImageElement).style.visibility = 'hidden';
-                                }}
-                              />
-                            ) : (
-                              <div className="size-11 rounded-lg border border-dashed border-border bg-surface flex items-center justify-center text-muted-foreground shrink-0">
-                                <ImageIcon className="size-4" aria-hidden="true" />
-                              </div>
-                            )}
-                            <Input
-                              type="url"
-                              value={identidadForm.logoUrl}
-                              onChange={(e) =>
-                                setIdentidadForm({ ...identidadForm, logoUrl: e.target.value })
-                              }
-                              placeholder="https://..."
-                            />
-                          </div>
-                        </Field>
+                        <div className="sm:col-span-2 flex flex-col gap-1.5">
+                          <span className="text-[13px] font-medium leading-none text-foreground">
+                            Logo del negocio
+                          </span>
+                          <p className="text-xs text-muted-foreground">
+                            PNG o JPG. Se muestra en el encabezado del portal público y en el panel
+                            en lugar de la inicial; se ajusta solo al subirlo.
+                          </p>
+                          <LogoNegocioEditor
+                            logoArchivoUrl={logoArchivoUrl}
+                            logoUrlExterno={identidadForm.logoUrl}
+                            onLogoUrlExternoChange={(valor) =>
+                              setIdentidadForm({ ...identidadForm, logoUrl: valor })
+                            }
+                            onCambio={(nuevaUrl) => {
+                              setLogoArchivoUrl(nuevaUrl);
+                              setError('');
+                              setSuccessMsg(
+                                nuevaUrl ? 'Logo actualizado.' : 'Logo quitado.',
+                              );
+                              // El logo del panel y del portal viene del servidor: refrescar.
+                              router.refresh();
+                            }}
+                          />
+                        </div>
                       </div>
 
                       <div className="flex justify-end pt-2 border-t border-border">
