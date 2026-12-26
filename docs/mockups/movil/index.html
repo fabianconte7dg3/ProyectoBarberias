@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volumetrix · Mockup modo móvil</title>
+<style>
+/* Tokens copiados de apps/web/src/app/globals.css (tema claro) */
+:root{
+  --background:#fff;--foreground:#111827;--surface:#fafafa;--surface-hover:#f4f4f5;--card:#fff;
+  --primary:#0f766e;--primary-foreground:#fff;
+  --primary-soft:color-mix(in srgb,var(--primary) 9%,var(--background));
+  --primary-border:color-mix(in srgb,var(--primary) 28%,var(--border));
+  --muted:#f4f4f5;--muted-foreground:#52525b;--outline:#6b7280;
+  --success:#15803d;--success-soft:#f0fdf4;--success-border:#bbf7d0;
+  --warning:#b45309;--warning-soft:#fffbeb;--warning-border:#fde68a;
+  --destructive:#b91c1c;--destructive-soft:#fef2f2;--destructive-border:#fecaca;
+  --border:#e4e4e7;--border-strong:#d4d4d8;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:0.875rem/1.45 Inter,system-ui,-apple-system,sans-serif;color:var(--foreground);background:#e4e4e7;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid color-mix(in srgb,var(--primary) 45%,transparent);outline-offset:1px}
+[hidden]{display:none!important}
+
+/* Controles de la maqueta (no son parte de la app) */
+.demo{width:390px;max-width:100%;margin:0 auto;padding:10px 8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
+.demo a,.demo button{border:1px solid #a1a1aa;background:#fff;border-radius:999px;padding:5px 10px;color:#111827;text-decoration:none}
+.demo .on{background:#111827;color:#fff;border-color:#111827}
+.demo i{flex-basis:100%;color:#52525b}
+
+.phone{width:390px;max-width:100%;height:min(844px,calc(100dvh - 100px));margin:0 auto 12px;background:var(--background);display:flex;flex-direction:column;overflow:hidden;position:relative;border:1px solid var(--border-strong);border-radius:24px}
+.screen{flex:1;min-height:0;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;border-bottom:1px solid var(--border);min-height:60px}
+.top h1{font-size:18px;font-weight:600;letter-spacing:-.01em;line-height:1.25}
+.sub{font-size:12px;color:var(--muted-foreground)}
+.scroll{flex:1;min-height:0;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.scroll>*{flex-shrink:0}
+h2{font-size:14px;font-weight:600}
+.row{display:flex;align-items:center;gap:10px}
+.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Button: h-11 / lg h-12, rounded-lg / xl */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid transparent;background:var(--primary);color:var(--primary-foreground);font-weight:600;text-decoration:none;white-space:nowrap}
+.btn.lg{min-height:52px;border-radius:12px;font-size:15px}
+.btn.outline{background:var(--card);border-color:var(--border);color:var(--foreground)}
+.btn.ghost{background:transparent;color:var(--foreground)}
+.btn.dsoft{background:var(--destructive-soft);border-color:var(--destructive-border);color:var(--destructive)}
+.btn.icon{width:52px;padding:0;flex:none}
+.btn.block{width:100%}
+.btn:disabled{background:var(--muted);color:var(--muted-foreground);border-color:var(--border);cursor:not-allowed}
+
+.badge{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface);color:var(--muted-foreground);border-radius:999px;padding:0 10px;font-size:12px;font-weight:500;line-height:20px;white-space:nowrap}
+.badge.primary{border-color:var(--primary-border);background:var(--primary-soft);color:var(--primary);font-weight:600}
+.badge.success{border-color:var(--success-border);background:var(--success-soft);color:var(--success)}
+.badge.warning{border-color:var(--warning-border);background:var(--warning-soft);color:var(--warning)}
+.badge.destructive{border-color:var(--destructive-border);background:var(--destructive-soft);color:var(--destructive)}
+
+.card{border:1px solid var(--border);border-radius:12px;background:var(--card);padding:14px;display:flex;flex-direction:column;gap:10px}
+.card.now{border-color:var(--primary-border)}
+.card.wait{border-left:3px solid var(--warning)}
+.card.done{opacity:.65}
+.time{font-weight:600;width:44px;flex:none}
+.name{font-size:15px;font-weight:600}
+.big{font-size:22px;font-weight:600;letter-spacing:-.01em}
+
+.alert{border:1px solid var(--destructive-border);background:var(--destructive-soft);color:var(--destructive);border-radius:12px;padding:10px 14px;font-size:13px}
+
+.link{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:48px;border:1px solid var(--primary-border);background:var(--primary-soft);border-radius:12px;padding:8px 14px;text-align:left;text-decoration:none;color:var(--foreground)}
+
+/* Barra inferior: ocupa su propio espacio, nunca tapa contenido */
+.action{border-top:1px solid var(--border);background:var(--background);padding:10px 16px 14px;display:flex;flex-direction:column;gap:8px}
+.nav{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--border);padding:4px 4px 8px}
+.nav a,.nav span{min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:500;color:var(--muted-foreground);text-decoration:none}
+.nav .on{color:var(--primary);font-weight:600}
+.nav span{opacity:.55}
+
+.toast{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 12px 8px;padding:6px 8px 6px 14px;min-height:48px;border-radius:12px;background:var(--foreground);color:#fff;font-size:13px}
+.toast button{background:transparent;border:0;color:#5eead4;font-weight:700;min-height:44px;padding:0 10px}
+
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;background:var(--muted);border-radius:12px;padding:4px}
+.seg button{min-height:44px;border:0;background:transparent;border-radius:9px;color:var(--muted-foreground);font-weight:500}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--foreground);font-weight:600;box-shadow:0 1px 2px rgb(0 0 0/.08)}
+.chips{display:flex;gap:8px}
+.chip{flex:1;min-height:44px;border:1px solid var(--border);background:var(--card);border-radius:10px;font-weight:500}
+.chip[aria-pressed=true]{border-color:var(--primary);background:var(--primary-soft);color:var(--primary);font-weight:700}
+input[type=number],textarea{width:100%;min-height:44px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 12px;font-size:16px;background:var(--card)}
+details{border:1px solid var(--border);border-radius:12px}
+summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-weight:500;cursor:pointer;list-style:none}
+summary::after{content:"+";color:var(--outline);font-size:18px}
+details[open] summary::after{content:"−"}
+details .in{padding:0 14px 14px;display:flex;flex-direction:column;gap:8px}
+.total{text-align:center;padding:4px 0}
+.total b{display:block;font-size:40px;font-weight:600;color:var(--primary);letter-spacing:-.02em;line-height:1.15}
+.avatar{width:52px;height:52px;border-radius:12px;background:var(--primary-soft);border:1px solid var(--primary-border);color:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;flex:none}
+dl{display:grid;gap:6px}
+dt{font-size:12px;color:var(--muted-foreground)}
+svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+body.barberia .vet{display:none!important}
+body:not(.barberia) .barb{display:none!important}
+</style>
+</head>
+<body>
+
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 10h18M8 2v4M16 2v4"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 010 8M22 21c0-3-2-5-4-5.5"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M16 13h2M3 10h18"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 01-12 7l-5 2 2-5a8 8 0 1115-4z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+</svg>
+
+<div class="demo">
+  <a href="#agenda">1 Hoy</a><a href="#cobrar">2 Cobrar</a><a href="#ficha">3 Ficha</a><a href="#confirmar">4 Confirmar</a>
+  <button type="button" id="rubro">Ver barbería</button>
+  <i>Controles de la maqueta. Datos ficticios. La app es solo lo que está dentro del marco.</i>
+</div>
+
+<div class="phone">
+
+  <!-- 1. AGENDA DEL DÍA -->
+  <section class="screen" id="agenda">
+    <header class="top">
+      <div><h1>Hoy</h1><p class="sub">sáb 26 dic · 10:40</p></div>
+      <button class="btn outline" type="button" data-toast="Aquí se abre la cita sin reserva (QuickWalkInModal)"><svg><use href="#i-plus"/></svg>Sin reserva</button>
+    </header>
+    <div class="scroll">
+      <a class="link" href="#confirmar"><span><strong><span data-pend>2</span> citas sin confirmar</strong><br><span class="sub">Hoy 11:45 y mañana 09:00</span></span><span aria-hidden="true">›</span></a>
+
+      <h2 class="vet">Ahora · en atención</h2><h2 class="barb">Ahora · en la silla</h2>
+      <article class="card now">
+        <div class="row between"><span class="badge primary"><span class="vet">En atención</span><span class="barb">En la silla</span></span><span class="sub">10:30 – 11:00</span></div>
+        <div class="row">
+          <div class="avatar vet">F</div>
+          <div class="grow">
+            <p class="big trunc"><span class="vet">Firulais</span><span class="barb">Marco Ríos</span></p>
+            <p class="sub"><span class="vet">Consulta general · Ana Pérez</span><span class="barb">Corte y barba · 30 min</span></p>
+          </div>
+          <span class="big">$<span class="vet">25.00</span><span class="barb">15.00</span></span>
+        </div>
+        <p class="alert vet">Alergia: penicilina</p>
+        <div class="row">
+          <a class="btn outline grow" href="#ficha"><span class="vet">Ficha y consulta</span><span class="barb">Ficha del cliente</span></a>
+          <button class="btn outline icon" type="button" aria-label="WhatsApp" data-toast="Abre WhatsApp del cliente"><svg><use href="#i-chat"/></svg></button>
+        </div>
+      </article>
+
+      <h2>Sigue</h2>
+      <article class="card wait">
+        <div class="row">
+          <span class="time">11:00</span>
+          <div class="grow"><p class="name trunc"><span class="vet">Luna · Carlos Vega</span><span class="barb">Carlos Vega</span></p><p class="sub trunc"><span class="vet">Vacuna antirrábica · $18.00</span><span class="barb">Corte clásico · $10.00</span></p></div>
+          <span class="badge success">Confirmada</span>
+        </div>
+        <details>
+          <summary>Opciones</summary>
+          <div class="in">
+            <button class="btn outline" type="button" data-toast="Primero cobra la atención en curso"><span class="vet">Iniciar atención</span><span class="barb">Pasar a silla</span></button>
+            <a class="btn outline" href="#cobrar">Cobrar sin iniciar</a>
+            <a class="btn outline" href="#ficha">Ver ficha</a>
+            <button class="btn ghost" type="button" data-toast="Marcada como ausente (suma un strike)" data-undo>No llegó</button>
+          </div>
+        </details>
+      </article>
+
+      <article class="card wait" data-cita="nala">
+        <div class="row">
+          <span class="time">11:45</span>
+          <div class="grow"><p class="name trunc"><span class="vet">Nala · Rita Solís</span><span class="barb">Rita Solís</span></p><p class="sub trunc"><span class="vet">Control · $15.00</span><span class="barb">Barba · $8.00</span></p></div>
+          <span class="badge warning" data-estado>Sin confirmar</span>
+        </div>
+        <div class="row" data-botones>
+          <button class="btn grow" type="button" data-accion="confirmar"><svg><use href="#i-check"/></svg>Confirmar</button>
+          <button class="btn dsoft grow" type="button" data-accion="cancelar"><svg><use href="#i-x"/></svg>Cancelar</button>
+        </div>
+      </article>
+
+      <details>
+        <summary>Atendidos hoy (2)</summary>
+        <div class="in">
+          <div class="row between"><span>09:00 · <span class="vet">Toby</span><span class="barb">Luis Mora</span></span><span class="badge success">Pagado $12.00</span></div>
+          <div class="row between"><span>09:45 · <span class="vet">Mishi</span><span class="barb">Iván Cruz</span></span><span class="badge success">Pagado $20.00</span></div>
+        </div>
+      </details>
+    </div>
+    <div class="action">
+      <a class="btn lg block" href="#cobrar"><span>Cobrar $<span class="vet">25.00</span><span class="barb">15.00</span></span></a>
+    </div>
+  </section>
+
+  <!-- 2. COBRAR -->
+  <section class="screen" id="cobrar" hidden>
+    <header class="top">
+      <a class="btn ghost icon" href="#agenda" aria-label="Volver"><svg><use href="#i-back"/></svg></a>
+      <div class="grow"><h1>Cobrar</h1><p class="sub trunc"><span class="vet">Firulais · Ana Pérez · Consulta general</span><span class="barb">Marco Ríos · Corte y barba</span></p></div>
+    </header>
+    <div class="scroll">
+      <div class="total"><span class="sub">Total a cobrar</span><b id="total"></b><span class="sub" id="desglose"></span></div>
+
+      <h2>Propina</h2>
+      <div class="chips" data-grupo="propina">
+        <button class="chip" type="button" data-v="0" aria-pressed="true">Sin</button>
+        <button class="chip" type="button" data-v="1">$1</button>
+        <button class="chip" type="button" data-v="2">$2</button>
+        <button class="chip" type="button" data-v="5">$5</button>
+        <button class="chip" type="button" data-v="otra">Otra</button>
+      </div>
+      <input type="number" id="propinaOtra" min="0" step="0.01" inputmode="decimal" placeholder="Propina en $" aria-label="Otra propina" hidden>
+
+      <h2>Método</h2>
+      <div class="seg" data-grupo="metodo">
+        <button type="button" data-v="efectivo" aria-pressed="true">Efectivo</button>
+        <button type="button" data-v="yappy" aria-pressed="false">Yappy</button>
+        <button type="button" data-v="mixto" aria-pressed="false">Mixto</button>
+      </div>
+
+      <div class="card" id="efectivo">
+        <h2 id="rotulo">Recibido</h2>
+        <div class="chips" data-grupo="recibido">
+          <button class="chip" type="button" data-v="exacto" aria-pressed="true">Exacto</button>
+          <button class="chip" type="button" data-v="30">$30</button>
+          <button class="chip" type="button" data-v="40">$40</button>
+          <button class="chip" type="button" data-v="otro">Otro</button>
+        </div>
+        <input type="number" id="recibidoOtro" min="0" step="0.01" inputmode="decimal" placeholder="Monto en efectivo" aria-label="Monto recibido" hidden>
+        <div class="row between"><span class="sub" id="rotuloResto">Vuelto</span><span class="big" id="resto"></span></div>
+      </div>
+      <p class="sub" id="yappy" hidden>Comprueba en tu Yappy que el pago llegó antes de confirmar.</p>
+
+      <details><summary>Añadir producto</summary><div class="in"><button class="btn outline" type="button" data-toast="Lista de productos con stock"><svg><use href="#i-plus"/></svg>Elegir producto</button></div></details>
+      <details><summary>Factura con RUC o cédula</summary><div class="in"><textarea rows="1" placeholder="RUC / cédula" aria-label="RUC o cédula"></textarea><textarea rows="1" placeholder="Nombre o razón social" aria-label="Nombre fiscal"></textarea></div></details>
+      <details class="vet"><summary>Nota clínica (opcional)</summary><div class="in"><textarea rows="2" placeholder="Diagnóstico" aria-label="Diagnóstico"></textarea><textarea rows="2" placeholder="Tratamiento" aria-label="Tratamiento"></textarea></div></details>
+    </div>
+    <div class="action">
+      <button class="btn lg block" type="button" id="confirmarCobro"></button>
+    </div>
+  </section>
+
+  <!-- 3. FICHA -->
+  <section class="screen" id="ficha" hidden>
+    <header class="top">
+      <a class="btn ghost icon" href="#agenda" aria-label="Volver"><svg><use href="#i-back"/></svg></a>
+      <div class="avatar"><span class="vet">F</span><span class="barb">MR</span></div>
+      <div class="grow"><h1 class="trunc"><span class="vet">Firulais</span><span class="barb">Marco Ríos</span></h1><p class="sub trunc"><span class="vet">Perro · Beagle · 4 años · EXP-0042</span><span class="barb">+507 6000-0000 · 12 visitas</span></p></div>
+    </header>
+    <div class="scroll">
+      <p class="alert vet"><strong>Alergias conocidas:</strong> penicilina</p>
+
+      <article class="card vet">
+        <div class="row between"><h2>Última consulta</h2><span class="sub">12 nov · Dra. Gómez</span></div>
+        <dl>
+          <div><dt>Motivo</dt><dd>Rascado en oreja derecha</dd></div>
+          <div><dt>Diagnóstico</dt><dd>Otitis externa leve</dd></div>
+          <div><dt>Tratamiento</dt><dd>Gotas óticas cada 12 h por 7 días</dd></div>
+        </dl>
+        <span class="badge warning">Próxima revisión: 28 dic</span>
+      </article>
+
+      <article class="card barb">
+        <div class="row between"><h2>Última visita</h2><span class="sub">28 nov · Kevin</span></div>
+        <p>Corte y barba · $15.00</p>
+        <p class="sub">Nota: degradado bajo, máquina n.º 2. No perfilar con navaja.</p>
+      </article>
+
+      <div class="card vet">
+        <div class="row between"><span>Vacuna séxtuple</span><span class="badge destructive">Vencida 10 dic</span></div>
+        <div class="row between"><span>Último peso</span><strong>28.6 lb · 13.0 kg</strong></div>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <div class="grow"><p class="sub vet">Dueño</p><p class="name"><span class="vet">Ana Pérez</span><span class="barb">WhatsApp</span></p><p class="sub">+507 6000-0000</p></div>
+          <button class="btn outline icon" type="button" aria-label="WhatsApp" data-toast="Abre WhatsApp"><svg><use href="#i-chat"/></svg></button>
+        </div>
+      </div>
+
+      <details class="vet"><summary>Consultas y recetas anteriores</summary><div class="in"><span>03 ago · Control anual</span><span>02 may · Receta: desparasitante</span></div></details>
+      <details class="vet"><summary>Más: vacuna, desparasitación, peso, receta, carnet</summary><div class="in"><button class="btn outline" type="button" data-toast="Registrar vacuna">Vacuna</button><button class="btn outline" type="button" data-toast="Registrar desparasitación">Desparasitación</button><button class="btn outline" type="button" data-toast="Registrar peso y temperatura">Peso y temperatura</button><button class="btn outline" type="button" data-toast="Nueva receta">Nueva receta</button><button class="btn outline" type="button" data-toast="Enlace del carnet">Carnet del dueño</button></div></details>
+      <details class="barb"><summary>Visitas anteriores</summary><div class="in"><span>30 oct · Corte · $10.00</span><span>02 oct · Corte y barba · $15.00</span></div></details>
+    </div>
+    <div class="action">
+      <button class="btn lg block vet" type="button" data-toast="Se abre la consulta (ConsultaDialog), ligada a la cita de hoy">Registrar consulta</button>
+      <a class="btn lg block barb" href="#cobrar">Cobrar $15.00</a>
+    </div>
+  </section>
+
+  <!-- 4. CONFIRMAR / CANCELAR -->
+  <section class="screen" id="confirmar" hidden>
+    <header class="top">
+      <a class="btn ghost icon" href="#agenda" aria-label="Volver"><svg><use href="#i-back"/></svg></a>
+      <div class="grow"><h1>Por confirmar</h1><p class="sub"><span data-pend>2</span> pendientes</p></div>
+    </header>
+    <div class="scroll">
+      <h2>Hoy</h2>
+      <article class="card wait" data-cita="nala">
+        <div class="row"><span class="time">11:45</span><div class="grow"><p class="name trunc"><span class="vet">Nala · Rita Solís</span><span class="barb">Rita Solís</span></p><p class="sub"><span class="vet">Control</span><span class="barb">Barba</span></p></div><span class="badge warning" data-estado>Sin confirmar</span></div>
+        <div class="row" data-botones>
+          <button class="btn grow" type="button" data-accion="confirmar"><svg><use href="#i-check"/></svg>Confirmar</button>
+          <button class="btn dsoft grow" type="button" data-accion="cancelar"><svg><use href="#i-x"/></svg>Cancelar</button>
+          <button class="btn outline icon" type="button" aria-label="WhatsApp" data-toast="Abre WhatsApp para preguntar"><svg><use href="#i-chat"/></svg></button>
+        </div>
+      </article>
+      <h2>Mañana · dom 27</h2>
+      <article class="card wait" data-cita="rocky">
+        <div class="row"><span class="time">09:00</span><div class="grow"><p class="name trunc"><span class="vet">Rocky · José Lima</span><span class="barb">José Lima</span></p><p class="sub"><span class="vet">Desparasitación</span><span class="barb">Corte clásico</span></p></div><span class="badge warning" data-estado>Sin confirmar</span></div>
+        <div class="row" data-botones>
+          <button class="btn grow" type="button" data-accion="confirmar"><svg><use href="#i-check"/></svg>Confirmar</button>
+          <button class="btn dsoft grow" type="button" data-accion="cancelar"><svg><use href="#i-x"/></svg>Cancelar</button>
+          <button class="btn outline icon" type="button" aria-label="WhatsApp" data-toast="Abre WhatsApp para preguntar"><svg><use href="#i-chat"/></svg></button>
+        </div>
+      </article>
+      <p class="sub">Al cancelar tienes 5 segundos para deshacer. Después, el horario queda libre.</p>
+    </div>
+  </section>
+
+  <div class="toast" id="toast" role="status" hidden><span id="toastMsg"></span><button type="button" id="undo" hidden>Deshacer</button></div>
+
+  <nav class="nav" id="nav" aria-label="Navegación móvil">
+    <a href="#agenda" data-nav="agenda confirmar"><svg><use href="#i-cal"/></svg>Hoy</a>
+    <a href="#ficha" data-nav="ficha"><svg><use href="#i-users"/></svg><b class="vet" style="font-weight:inherit">Pacientes</b><b class="barb" style="font-weight:inherit">Clientes</b></a>
+    <span><svg><use href="#i-wallet"/></svg>Caja</span>
+    <span><svg><use href="#i-more"/></svg>Más</span>
+  </nav>
+</div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const screens = ['agenda', 'cobrar', 'ficha', 'confirmar'];
+
+function route() {
+  requestAnimationFrame(() => scrollTo(0, 0));
+  const id = screens.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'agenda';
+  screens.forEach(s => $('#' + s).hidden = s !== id);
+  $('#nav').hidden = id === 'cobrar';            // cobro a pantalla completa
+  $$('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav.includes(id)));
+  $$('.demo a').forEach(a => a.classList.toggle('on', a.hash === '#' + id));
+}
+addEventListener('hashchange', route);
+
+$('#rubro').onclick = () => {
+  const b = document.body.classList.toggle('barberia');
+  $('#rubro').textContent = b ? 'Ver veterinaria' : 'Ver barbería';
+  cobro();
+};
+
+/* Avisos: abajo, en su propio espacio, con Deshacer cuando aplica */
+let timer, deshacer;
+function toast(msg, undo) {
+  clearTimeout(timer);
+  $('#toastMsg').textContent = msg;
+  deshacer = undo;
+  $('#undo').hidden = !undo;
+  $('#toast').hidden = false;
+  timer = setTimeout(() => $('#toast').hidden = true, 5000);
+}
+$('#undo').onclick = () => { if (deshacer) deshacer(); $('#toast').hidden = true; };
+
+/* Confirmar / cancelar en un toque; se refleja en las dos pantallas */
+function pintar(id, estado) {
+  $$(`[data-cita="${id}"]`).forEach(card => {
+    card.dataset.estadoActual = estado;
+    const badge = $('[data-estado]', card);
+    badge.textContent = { '': 'Sin confirmar', confirmar: 'Confirmada', cancelar: 'Cancelada' }[estado];
+    badge.className = 'badge ' + { '': 'warning', confirmar: 'success', cancelar: '' }[estado];
+    card.classList.toggle('done', estado === 'cancelar');
+    $('[data-botones]', card).hidden = estado !== '';
+  });
+  const ids = new Set($$('#confirmar [data-cita]').filter(c => !c.dataset.estadoActual).map(c => c.dataset.cita));
+  $$('[data-pend]').forEach(e => e.textContent = ids.size);
+}
+
+document.addEventListener('click', e => {
+  const accion = e.target.closest('[data-accion]');
+  if (accion) {
+    const id = accion.closest('[data-cita]').dataset.cita;
+    const a = accion.dataset.accion;
+    pintar(id, a);
+    toast(a === 'confirmar' ? 'Cita confirmada' : 'Cita cancelada', () => pintar(id, ''));
+    return;
+  }
+  const t = e.target.closest('[data-toast]');
+  if (t) toast(t.dataset.toast, t.hasAttribute('data-undo') ? () => {} : null);
+});
+
+/* Cobro (en centavos, como CobrarCitaModal) */
+const sel = { propina: '0', metodo: 'efectivo', recibido: 'exacto' };
+$$('[data-grupo]').forEach(g => g.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  sel[g.dataset.grupo] = b.dataset.v;
+  $$('button', g).forEach(x => x.setAttribute('aria-pressed', x === b));
+  cobro();
+}));
+['#propinaOtra', '#recibidoOtro'].forEach(s => $(s).oninput = cobro);
+
+function cobro() {
+  const barber = document.body.classList.contains('barberia');
+  const base = barber ? 1500 : 2500;
+  const cents = v => Math.max(0, Math.round((Number(v) || 0) * 100));
+  const fmt = c => '$' + (c / 100).toFixed(2);
+  const propina = sel.propina === 'otra' ? cents($('#propinaOtra').value) : cents(sel.propina);
+  const total = base + propina;
+  const mixto = sel.metodo === 'mixto';
+  if (mixto && sel.recibido === 'exacto') sel.recibido = 'otro';
+  $('[data-v=exacto]').hidden = mixto;
+  $$('[data-grupo=recibido] button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === sel.recibido));
+  const recibido = sel.recibido === 'exacto' ? total : sel.recibido === 'otro' ? cents($('#recibidoOtro').value) : cents(sel.recibido);
+
+  $('#propinaOtra').hidden = sel.propina !== 'otra';
+  $('#recibidoOtro').hidden = sel.recibido !== 'otro';
+  $('#efectivo').hidden = sel.metodo === 'yappy';
+  $('#yappy').hidden = sel.metodo !== 'yappy';
+  $('#rotulo').textContent = mixto ? 'Parte en efectivo' : 'Recibido';
+  $('#rotuloResto').textContent = mixto ? 'Resto por Yappy u otro medio' : 'Vuelto';
+  $('#resto').textContent = fmt(mixto ? Math.max(0, total - recibido) : Math.max(0, recibido - total));
+  $('#total').textContent = fmt(total);
+  $('#desglose').textContent = `Servicio ${fmt(base)}` + (propina ? ` + propina ${fmt(propina)}` : '');
+
+  let falta = '';
+  if (sel.metodo === 'efectivo' && recibido < total) falta = `Faltan ${fmt(total - recibido)}`;
+  if (mixto && (recibido <= 0 || recibido >= total)) falta = 'Indica la parte en efectivo';
+  const btn = $('#confirmarCobro');
+  btn.disabled = Boolean(falta);
+  btn.textContent = falta || `Cobrar ${fmt(total)} · ${{ efectivo: 'Efectivo', yappy: 'Yappy', mixto: 'Mixto' }[sel.metodo]}`;
+}
+$('#confirmarCobro').onclick = () => { location.hash = 'agenda'; toast('Cobro registrado ' + $('#total').textContent); };
+
+cobro();
+route();
+</script>
+</body>
+</html>

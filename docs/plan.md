@@ -1451,3 +1451,10 @@ Servidor propio que ya tiene un proxy inverso en los puertos 80 y 443, con un so
 - [x] Cita sin reserva: el teléfono muestra el prefijo +507 y el formulario sigue visible con el teclado abierto
 - [x] La receta lleva la dirección del negocio (campo opcional en Configuración)
 - [x] Una consulta registrada desde la ficha de la mascota puede quedar ligada a la cita de ese día, para que el cobro no vuelva a ofrecer la nota
+- [x] Con el teclado del móvil abierto, el área útil de la página se encoge para que los botones no queden tapados (comprobado en un teléfono real)
+
+## Fase 31 — Logo del negocio como archivo
+
+- [x] El dueño sube su logo desde Configuración (JPEG o PNG, tamaño acotado) en vez de pegar un enlace; puede cambiarlo o quitarlo
+- [x] El logo se guarda en la base, por negocio, y se sirve a las páginas públicas (reserva, confirmación y carnet), al login y al panel
+- [x] El enlace externo sigue funcionando como alternativa; si hay archivo subido, tiene prioridad
