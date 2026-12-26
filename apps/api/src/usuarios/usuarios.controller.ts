@@ -1,6 +1,8 @@
 import {
   Controller,
   Post,
+  Put,
+  Delete,
   Patch,
   Body,
   Req,
@@ -11,9 +13,13 @@ import {
   HttpCode,
   HttpStatus,
   ParseUUIDPipe,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { Throttle } from '@nestjs/throttler';
 import { UsuariosService } from './usuarios.service';
+import { LOGO_MAX_BYTES } from './logo-imagen.util';
 import { InviteStaffDto } from './dto/invite-staff.dto';
 import { ActivateStaffDto } from './dto/activate-staff.dto';
 import { VerifyActivationTokenDto } from './dto/verify-activation-token.dto';
@@ -72,6 +78,43 @@ export class UsuariosController {
       req.user.tenantId,
       req.user.userId,
       dto,
+      ip,
+      userAgent,
+    );
+  }
+
+  @Roles('admin')
+  @Put('configuracion/logo')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: LOGO_MAX_BYTES, files: 1, fields: 0, parts: 2 },
+    }),
+  )
+  subirLogo(
+    @UploadedFile() file: { buffer?: Buffer } | undefined,
+    @Req() req: AuthenticatedRequest,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent: string,
+  ) {
+    return this.usuariosService.guardarLogo(
+      req.user.tenantId,
+      req.user.userId,
+      file?.buffer,
+      ip,
+      userAgent,
+    );
+  }
+
+  @Roles('admin')
+  @Delete('configuracion/logo')
+  quitarLogo(
+    @Req() req: AuthenticatedRequest,
+    @Ip() ip: string,
+    @Headers('user-agent') userAgent: string,
+  ) {
+    return this.usuariosService.quitarLogo(
+      req.user.tenantId,
+      req.user.userId,
       ip,
       userAgent,
     );

@@ -10,6 +10,8 @@ import { ROLES_KEY } from '../common/decorators/roles.decorator';
 import { AuditService } from '../audit/audit.service';
 import { DRIZZLE_POOL_DB } from '../database/tenant/database.constants';
 import { TenantContext } from '../database/tenant/tenant-context';
+import { crearJpeg } from '../../test/helpers/jpeg-fixture';
+import { crearPng } from '../../test/helpers/png-fixture';
 
 jest.mock('bcrypt', () => ({
   hash: jest.fn().mockResolvedValue('hashed-pin'),
@@ -176,13 +178,37 @@ describe('UsuariosService', () => {
     };
 
     it('obtenerIdentidad devuelve la dirección', async () => {
-      txDb.select.mockReturnValueOnce(
-        selectChainable([{ nombreComercial: 'Vet', direccion: 'Calle 5' }]),
-      );
-      await expect(service.obtenerIdentidad(TENANT_ID)).resolves.toMatchObject({
-        direccion: 'Calle 5',
-      });
+      txDb.select
+        .mockReturnValueOnce(
+          selectChainable([
+            { nombreComercial: 'Vet', direccion: 'Calle 5', slug: 'vet' },
+          ]),
+        )
+        .mockReturnValueOnce(selectChainable([]));
+      const identidad = await service.obtenerIdentidad(TENANT_ID);
+      expect(identidad).toMatchObject({ direccion: 'Calle 5' });
+      expect(identidad).not.toHaveProperty('slug');
       expect(txDb.select.mock.calls[0][0]).toHaveProperty('direccion');
+    });
+
+    it('obtenerIdentidad incluye la ruta del logo subido, versionada, sin tocar logoUrl', async () => {
+      txDb.select
+        .mockReturnValueOnce(
+          selectChainable([
+            {
+              nombreComercial: 'Vet',
+              logoUrl: 'https://externo.example/l.png',
+              slug: 'vet',
+            },
+          ]),
+        )
+        .mockReturnValueOnce(
+          selectChainable([{ actualizadoAt: new Date(1700000000000) }]),
+        );
+      await expect(service.obtenerIdentidad(TENANT_ID)).resolves.toMatchObject({
+        logoUrl: 'https://externo.example/l.png',
+        logoArchivoUrl: '/tenants/publico/vet/logo?v=1700000000000',
+      });
     });
 
     it('guarda la dirección recortada', async () => {
@@ -613,6 +639,99 @@ describe('UsuariosService', () => {
       await expect(service.findOne('no-existe')).rejects.toThrow(
         NotFoundException,
       );
+    });
+  });
+
+  describe('logo del negocio (archivo)', () => {
+    const valuesMock = jest.fn();
+    const onConflict = jest.fn();
+
+    beforeEach(() => {
+      valuesMock
+        .mockReset()
+        .mockReturnValue({ onConflictDoUpdate: onConflict });
+      onConflict.mockReset().mockResolvedValue(undefined);
+      txDb.insert.mockReturnValue({ values: valuesMock });
+    });
+
+    it('guarda un PNG saneado, audita y devuelve la ruta versionada', async () => {
+      txDb.select.mockReturnValueOnce(
+        selectChainable([{ slug: 'mi-negocio' }]),
+      );
+      const res = await service.guardarLogo(
+        TENANT_ID,
+        'admin-1',
+        crearPng({ bloquesExtra: true }),
+        '1.2.3.4',
+        'ua',
+      );
+      const guardado = valuesMock.mock.calls[0][0] as {
+        tenantId: string;
+        tipo: string;
+        subidoPor: string;
+        imagen: Buffer;
+      };
+      expect(guardado.tenantId).toBe(TENANT_ID);
+      expect(guardado.tipo).toBe('image/png');
+      expect(guardado.subidoPor).toBe('admin-1');
+      expect(guardado.imagen.includes(Buffer.from('tEXt'))).toBe(false);
+      expect(res.logoArchivoUrl).toMatch(
+        /^\/tenants\/publico\/mi-negocio\/logo\?v=\d+$/,
+      );
+      expect(auditService.logAction).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accion: 'actualizar_identidad',
+          payloadDespues: expect.objectContaining({ logoArchivo: 'subido' }),
+        }),
+      );
+    });
+
+    it('acepta JPEG', async () => {
+      txDb.select.mockReturnValueOnce(selectChainable([{ slug: 'x' }]));
+      await service.guardarLogo(TENANT_ID, 'a', crearJpeg());
+      expect(valuesMock.mock.calls[0][0].tipo).toBe('image/jpeg');
+    });
+
+    it('400 sin archivo, con SVG o con bytes que no son imagen; no escribe', async () => {
+      await expect(
+        service.guardarLogo(TENANT_ID, 'a', undefined),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.guardarLogo(
+          TENANT_ID,
+          'a',
+          Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(txDb.insert).not.toHaveBeenCalled();
+      expect(auditService.logAction).not.toHaveBeenCalled();
+    });
+
+    it('quitarLogo borra y audita solo si había logo', async () => {
+      const returning = jest
+        .fn()
+        .mockResolvedValueOnce([{ tenantId: TENANT_ID }])
+        .mockResolvedValueOnce([]);
+      txDb.delete = jest
+        .fn()
+        .mockReturnValue({ where: jest.fn().mockReturnValue({ returning }) });
+
+      await expect(service.quitarLogo(TENANT_ID, 'a')).resolves.toEqual({
+        logoArchivoUrl: null,
+      });
+      expect(auditService.logAction).toHaveBeenCalledTimes(1);
+      await service.quitarLogo(TENANT_ID, 'a');
+      expect(auditService.logAction).toHaveBeenCalledTimes(1);
+    });
+
+    it('subir y quitar el logo son solo para admin', () => {
+      for (const metodo of ['subirLogo', 'quitarLogo'] as const) {
+        const fn = Object.getOwnPropertyDescriptor(
+          UsuariosController.prototype,
+          metodo,
+        )?.value as object;
+        expect(Reflect.getMetadata(ROLES_KEY, fn)).toEqual(['admin']);
+      }
     });
   });
 });

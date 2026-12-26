@@ -480,6 +480,21 @@ export const pacientesFotos = pgTable('pacientes_fotos', {
     .defaultNow(),
 });
 
+// Logo del negocio subido como archivo (JPEG/PNG, máx. 300 KB). Tabla aparte
+// 1:1 con barberias para no cargar el binario en las lecturas normales; la
+// lectura pública por slug pasa por la función SQL logo_negocio_publico().
+export const barberiasLogos = pgTable('barberias_logos', {
+  tenantId: uuid('tenant_id')
+    .primaryKey()
+    .references(() => barberias.id, { onDelete: 'cascade' }),
+  imagen: bytea('imagen').notNull(),
+  tipo: varchar('tipo', { length: 20 }).notNull(),
+  subidoPor: uuid('subido_por').references(() => usuarios.id),
+  actualizadoAt: timestamp('actualizado_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
 // ============================================================================
 // TABLA 5: citas (núcleo operativo)
 // ============================================================================

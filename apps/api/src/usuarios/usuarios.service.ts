@@ -15,6 +15,7 @@ import { ActivateStaffDto } from './dto/activate-staff.dto';
 import { TenantContext } from '../database/tenant/tenant-context';
 import { AuditService } from '../audit/audit.service';
 import { tieneHorarioActivoEfectivo } from '../horarios/horario-efectivo.util';
+import { rutaLogoArchivo, sanearLogo } from './logo-imagen.util';
 
 const USUARIO_PUBLIC_COLUMNS = {
   id: true,
@@ -166,6 +167,7 @@ export class UsuariosService {
         direccion: schema.barberias.direccion,
         colorPrimario: schema.barberias.colorPrimario,
         logoUrl: schema.barberias.logoUrl,
+        slug: schema.barberias.slug,
       })
       .from(schema.barberias)
       .where(eq(schema.barberias.id, tenantId));
@@ -174,7 +176,104 @@ export class UsuariosService {
       throw new NotFoundException('Negocio no encontrado.');
     }
 
-    return barberia;
+    // `logoUrl` sigue siendo el enlace externo tal como se guardó; el archivo
+    // subido (que tiene prioridad al mostrarse) llega aparte, ya versionado.
+    const { slug, ...identidad } = barberia;
+    return {
+      ...identidad,
+      logoArchivoUrl: await this.rutaLogoArchivoActual(tenantId, slug),
+    };
+  }
+
+  private async rutaLogoArchivoActual(
+    tenantId: string,
+    slug: string,
+  ): Promise<string | null> {
+    const txDb = TenantContext.getDb();
+    const [logo] = await txDb
+      .select({ actualizadoAt: schema.barberiasLogos.actualizadoAt })
+      .from(schema.barberiasLogos)
+      .where(eq(schema.barberiasLogos.tenantId, tenantId))
+      .limit(1);
+    return logo ? rutaLogoArchivo(slug, logo.actualizadoAt) : null;
+  }
+
+  /** Guarda (o reemplaza) el logo subido como archivo; solo JPEG/PNG saneados. */
+  async guardarLogo(
+    tenantId: string,
+    adminId: string,
+    archivo: Buffer | undefined,
+    ipOrigen?: string,
+    userAgent?: string,
+  ): Promise<{ logoArchivoUrl: string }> {
+    if (!archivo || archivo.length === 0) {
+      throw new BadRequestException(
+        'Debes adjuntar una imagen PNG o JPG en el campo "file".',
+      );
+    }
+    const { imagen, tipo } = sanearLogo(archivo);
+    const txDb = TenantContext.getDb();
+
+    const [barberia] = await txDb
+      .select({ slug: schema.barberias.slug })
+      .from(schema.barberias)
+      .where(eq(schema.barberias.id, tenantId));
+    if (!barberia) throw new NotFoundException('Negocio no encontrado.');
+
+    const ahora = new Date();
+    await txDb
+      .insert(schema.barberiasLogos)
+      .values({
+        tenantId,
+        imagen,
+        tipo,
+        subidoPor: adminId,
+        actualizadoAt: ahora,
+      })
+      .onConflictDoUpdate({
+        target: schema.barberiasLogos.tenantId,
+        set: { imagen, tipo, subidoPor: adminId, actualizadoAt: ahora },
+      });
+
+    await this.auditService.logAction({
+      tenantId,
+      usuarioId: adminId,
+      tablaAfectada: 'barberias',
+      registroId: tenantId,
+      accion: 'actualizar_identidad',
+      payloadDespues: { logoArchivo: 'subido', tipo, bytes: imagen.length },
+      ipOrigen,
+      userAgent,
+    });
+
+    return { logoArchivoUrl: rutaLogoArchivo(barberia.slug, ahora) };
+  }
+
+  async quitarLogo(
+    tenantId: string,
+    adminId: string,
+    ipOrigen?: string,
+    userAgent?: string,
+  ): Promise<{ logoArchivoUrl: null }> {
+    const txDb = TenantContext.getDb();
+    const borrados = await txDb
+      .delete(schema.barberiasLogos)
+      .where(eq(schema.barberiasLogos.tenantId, tenantId))
+      .returning({ tenantId: schema.barberiasLogos.tenantId });
+
+    if (borrados.length > 0) {
+      await this.auditService.logAction({
+        tenantId,
+        usuarioId: adminId,
+        tablaAfectada: 'barberias',
+        registroId: tenantId,
+        accion: 'actualizar_identidad',
+        payloadDespues: { logoArchivo: 'quitado' },
+        ipOrigen,
+        userAgent,
+      });
+    }
+    return { logoArchivoUrl: null };
   }
 
   async actualizarIdentidad(
